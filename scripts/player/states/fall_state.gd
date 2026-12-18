@@ -34,6 +34,19 @@ func physics_update(delta: float) -> void:
 		state_machine.transition_to(&"JumpState", {"charge_ratio": 0.0})
 		return
 
+	if player.is_air_dash_requested() and player.can_air_dash():
+		state_machine.transition_to(&"AirDashState")
+		return
+
+	if (
+		player.is_jump_held()
+		and not player.has_coyote_time()
+		and player.velocity.y <= 0.0
+		and player.has_glide_clearance()
+	):
+		state_machine.transition_to(&"GlideState")
+		return
+
 	var move_dir := player.get_camera_relative_direction()
 	var air_cap := maxf(cfg.move_speed, player.air_horizontal_speed_cap)
 
@@ -50,6 +63,7 @@ func physics_update(delta: float) -> void:
 	var pre_slide_speed := player.get_horizontal_speed()
 	var gravity_mult := cfg.fall_gravity_multiplier if player.velocity.y <= 0.0 else 1.0
 	player.apply_gravity(delta, gravity_mult)
+	var pre_slide_vy := player.velocity.y
 	player.move_and_slide()
 
 	if player.can_start_wall_sprint(maxf(pre_slide_speed, player.get_horizontal_speed())):
@@ -57,6 +71,7 @@ func physics_update(delta: float) -> void:
 		return
 
 	if player.is_on_floor():
+		player.notify_landing(pre_slide_vy)
 		if player.is_jump_requested():
 			player.consume_jump_buffer()
 			if player.is_jump_held():

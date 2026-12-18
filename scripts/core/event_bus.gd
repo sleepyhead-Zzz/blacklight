@@ -10,6 +10,8 @@ static var instance: GameEventBus
 signal player_state_changed(previous_state: StringName, current_state: StringName)
 signal player_telemetry_updated(telemetry: Dictionary)
 signal debug_hud_toggled(is_visible: bool)
+signal player_heavy_landed(world_position: Vector3, impact_ratio: float)
+signal camera_shake_requested(trauma: float)
 
 
 func _enter_tree() -> void:

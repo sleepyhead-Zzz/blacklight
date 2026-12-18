@@ -8,6 +8,8 @@ extends Node3D
 @export var capture_state_name: String = "frame_state.json"
 @export var wall_sprint_capture_target_y: float = 10.0
 @export var wall_sprint_capture_max_frames: int = 240
+@export var glide_capture_hold_frames: int = 25
+@export var heavy_land_post_impact_frames: int = 6
 
 @onready var floor_mesh: MeshInstance3D = $Floor/FloorMesh
 @onready var player: Player = $Player
@@ -17,6 +19,8 @@ var _capture_scenario: String = ""
 var _active_image_name: String = "frame_check.png"
 var _active_state_name: String = "frame_state.json"
 var _frames_elapsed: int = 0
+var _scenario_phase_frames: int = 0
+var _heavy_land_triggered: bool = false
 var _capture_started: bool = false
 
 
@@ -25,6 +29,15 @@ func _ready() -> void:
 	_parse_capture_args()
 	if _capture_scenario == "wall_sprint":
 		_setup_wall_sprint_scenario()
+	elif _capture_scenario == "glide":
+		_setup_glide_scenario()
+	elif _capture_scenario == "heavy_land":
+		_setup_heavy_land_scenario()
+
+
+func _exit_tree() -> void:
+	if GameEventBus.instance != null and GameEventBus.instance.player_heavy_landed.is_connected(_on_capture_heavy_landed):
+		GameEventBus.instance.player_heavy_landed.disconnect(_on_capture_heavy_landed)
 
 
 func _parse_capture_args() -> void:
@@ -58,6 +71,35 @@ func _setup_wall_sprint_scenario() -> void:
 	player.camera_pivot.rotation.y = 0.0
 
 
+func _setup_glide_scenario() -> void:
+	if player == null:
+		return
+	player.velocity = Vector3(0.0, -5.0, -10.0)
+	player.global_position = Vector3(0.0, 35.0, 20.0)
+	player.body_pivot.rotation = Vector3.ZERO
+	player.camera_pivot.rotation.y = 0.0
+	player.coyote_timer = 0.0
+	player.state_machine.transition_to(&"FallState")
+
+
+func _setup_heavy_land_scenario() -> void:
+	if player == null:
+		return
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(0.0, 35.0, 6.0)
+	player.body_pivot.rotation = Vector3.ZERO
+	player.camera_pivot.rotation.y = 0.0
+	player.coyote_timer = 0.0
+	player.state_machine.transition_to(&"FallState")
+	if GameEventBus.instance != null and not GameEventBus.instance.player_heavy_landed.is_connected(_on_capture_heavy_landed):
+		GameEventBus.instance.player_heavy_landed.connect(_on_capture_heavy_landed)
+
+
+func _on_capture_heavy_landed(_world_position: Vector3, _impact_ratio: float) -> void:
+	_heavy_land_triggered = true
+	_scenario_phase_frames = 0
+
+
 func _process(_delta: float) -> void:
 	if not _capture_enabled or _capture_started:
 		return
@@ -69,8 +111,17 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if not _capture_enabled or _capture_started or _capture_scenario != "wall_sprint":
+	if not _capture_enabled or _capture_started:
 		return
+	if _capture_scenario == "wall_sprint":
+		_step_wall_sprint_capture()
+	elif _capture_scenario == "glide":
+		_step_glide_capture()
+	elif _capture_scenario == "heavy_land":
+		_step_heavy_land_capture()
+
+
+func _step_wall_sprint_capture() -> void:
 	_frames_elapsed += 1
 	Input.action_press(&"move_forward")
 	Input.action_press(&"sprint")
@@ -86,10 +137,50 @@ func _physics_process(_delta: float) -> void:
 
 	if _frames_elapsed >= wall_sprint_capture_max_frames:
 		_capture_started = true
-		Input.action_release(&"move_forward")
-		Input.action_release(&"sprint")
+		_release_capture_inputs()
 		push_error("GymController: wall_sprint capture timed out before reaching WallSprintState target height.")
 		get_tree().quit(1)
+
+
+func _step_glide_capture() -> void:
+	_frames_elapsed += 1
+	Input.action_press(&"move_forward")
+	Input.action_press(&"jump")
+
+	if player != null and player.state_machine.get_current_state_name() == &"GlideState":
+		_scenario_phase_frames += 1
+		if _scenario_phase_frames >= glide_capture_hold_frames:
+			_capture_started = true
+			_perform_capture_and_quit()
+			return
+
+	if _frames_elapsed >= wall_sprint_capture_max_frames:
+		_capture_started = true
+		_release_capture_inputs()
+		push_error("GymController: glide capture timed out before settling in GlideState.")
+		get_tree().quit(1)
+
+
+func _step_heavy_land_capture() -> void:
+	_frames_elapsed += 1
+	if _heavy_land_triggered:
+		_scenario_phase_frames += 1
+		if _scenario_phase_frames >= heavy_land_post_impact_frames:
+			_capture_started = true
+			_perform_capture_and_quit()
+			return
+
+	if _frames_elapsed >= wall_sprint_capture_max_frames:
+		_capture_started = true
+		_release_capture_inputs()
+		push_error("GymController: heavy_land capture timed out before player_heavy_landed fired.")
+		get_tree().quit(1)
+
+
+func _release_capture_inputs() -> void:
+	for action in [&"move_forward", &"sprint", &"jump"]:
+		if Input.is_action_pressed(action):
+			Input.action_release(action)
 
 
 func _apply_procedural_grid_material() -> void:
@@ -123,10 +214,7 @@ func _apply_procedural_grid_material() -> void:
 
 func _perform_capture_and_quit() -> void:
 	await RenderingServer.frame_post_draw
-
-	if _capture_scenario == "wall_sprint":
-		Input.action_release(&"move_forward")
-		Input.action_release(&"sprint")
+	_release_capture_inputs()
 
 	var abs_dir := ProjectSettings.globalize_path(capture_output_dir)
 	var mk_err := DirAccess.make_dir_recursive_absolute(abs_dir)
@@ -170,6 +258,8 @@ func _perform_capture_and_quit() -> void:
 		"wall_chest_hit": telemetry.get("wall_chest_hit", false),
 		"wall_foot_hit": telemetry.get("wall_foot_hit", false),
 		"wall_normal": [normal.x, normal.y, normal.z],
+		"air_dashes_remaining": telemetry.get("air_dashes_remaining", 0),
+		"last_impact_speed": telemetry.get("last_impact_speed", 0.0),
 	}
 
 	var json_path := abs_dir.path_join(_active_state_name)

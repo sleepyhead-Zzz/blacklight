@@ -21,6 +21,11 @@ func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 
 func physics_update(delta: float) -> void:
 	var cfg := get_config()
+
+	if player.is_air_dash_requested() and player.can_air_dash():
+		state_machine.transition_to(&"AirDashState")
+		return
+
 	var move_dir := player.get_camera_relative_direction()
 	var air_cap := maxf(cfg.move_speed, player.air_horizontal_speed_cap)
 
@@ -32,6 +37,7 @@ func physics_update(delta: float) -> void:
 
 	var pre_slide_speed := player.get_horizontal_speed()
 	player.apply_gravity(delta, 1.0)
+	var pre_slide_vy := player.velocity.y
 	player.move_and_slide()
 
 	if player.can_start_wall_sprint(maxf(pre_slide_speed, player.get_horizontal_speed())):
@@ -39,6 +45,7 @@ func physics_update(delta: float) -> void:
 		return
 
 	if player.is_on_floor():
+		player.notify_landing(pre_slide_vy)
 		if player.is_jump_requested():
 			player.consume_jump_buffer()
 			if player.is_jump_held():

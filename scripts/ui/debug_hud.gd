@@ -26,6 +26,8 @@ var _latest_telemetry: Dictionary = {
 	"fov": 75.0,
 	"wall_reattach_cooldown": 0.0,
 	"is_sprinting": false,
+	"air_dashes_remaining": 1,
+	"last_impact_speed": 0.0,
 }
 
 
@@ -96,6 +98,8 @@ func _refresh_text() -> void:
 	var fov: float = float(_latest_telemetry.get("fov", 75.0))
 	var wall_cd: float = float(_latest_telemetry.get("wall_reattach_cooldown", 0.0))
 	var is_sprinting: bool = bool(_latest_telemetry.get("is_sprinting", false))
+	var air_dashes: int = int(_latest_telemetry.get("air_dashes_remaining", 0))
+	var last_impact: float = float(_latest_telemetry.get("last_impact_speed", 0.0))
 
 	var hit_str := "HIT" if any_hit else "CLEAR"
 	var chest_str := "Y" if chest_hit else "-"
@@ -106,6 +110,7 @@ func _refresh_text() -> void:
 		+ "STATE    : %s\n"
 		+ "VEL H/V  : %.2f m/s | %+.2f m/s\n"
 		+ "SPRINT   : %s | FOV: %.1f\n"
+		+ "AIR_DASH : %d | IMPACT: %.1f m/s\n"
 		+ "ON_FLOOR : %s | WALL_CD: %.2fs\n"
 		+ "WALL_RAY : %s [CHEST:%s FOOT:%s]\n"
 		+ "WALL_NRM : (%.2f, %.2f, %.2f)"
@@ -116,6 +121,8 @@ func _refresh_text() -> void:
 		v_speed,
 		"ACTIVE" if is_sprinting else "OFF",
 		fov,
+		air_dashes,
+		last_impact,
 		"TRUE" if on_floor else "FALSE",
 		wall_cd,
 		hit_str,

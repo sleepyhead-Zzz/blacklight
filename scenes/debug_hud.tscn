@@ -26,7 +26,7 @@ theme_override_constants/separation = 6
 [node name="TitleLabel" type="Label" parent="RootPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "BLACKLIGHT // SLICE 1.2 TELEMETRY [F3]"
+text = "BLACKLIGHT // SLICE 1.3 TELEMETRY [F3]"
 
 [node name="MetricsLabel" type="Label" parent="RootPanel/Margin/VBox"]
 layout_mode = 2

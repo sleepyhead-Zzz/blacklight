@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Resource" path="res://resources/default_player_movement.tres" id="2_config"]
@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://scripts/player/states/sprint_state.gd" id="8_sprint"]
 [ext_resource type="Script" path="res://scripts/player/states/charge_jump_state.gd" id="9_charge"]
 [ext_resource type="Script" path="res://scripts/player/states/wall_sprint_state.gd" id="10_wall"]
+[ext_resource type="Script" path="res://scripts/player/states/glide_state.gd" id="11_glide"]
+[ext_resource type="Script" path="res://scripts/player/states/air_dash_state.gd" id="12_air_dash"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4
@@ -44,12 +46,14 @@ shape = SubResource("CapsuleShape3D_body")
 
 [node name="BodyPivot" type="Node3D" parent="."]
 
-[node name="BodyMesh" type="MeshInstance3D" parent="BodyPivot"]
+[node name="VisualRig" type="Node3D" parent="BodyPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+
+[node name="BodyMesh" type="MeshInstance3D" parent="BodyPivot/VisualRig"]
 mesh = SubResource("CapsuleMesh_body")
 
-[node name="FacingIndicator" type="MeshInstance3D" parent="BodyPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, -0.35)
+[node name="FacingIndicator" type="MeshInstance3D" parent="BodyPivot/VisualRig"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.48, -0.35)
 mesh = SubResource("BoxMesh_facing")
 
 [node name="WallRayChest" type="RayCast3D" parent="BodyPivot"]
@@ -100,3 +104,9 @@ script = ExtResource("9_charge")
 
 [node name="WallSprintState" type="Node" parent="StateMachine"]
 script = ExtResource("10_wall")
+
+[node name="GlideState" type="Node" parent="StateMachine"]
+script = ExtResource("11_glide")
+
+[node name="AirDashState" type="Node" parent="StateMachine"]
+script = ExtResource("12_air_dash")

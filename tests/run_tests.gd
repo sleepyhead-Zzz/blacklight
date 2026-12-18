@@ -1,6 +1,6 @@
 extends Node
 
-## Zero-dependency headless automated test suite for Slice 1.1 & Slice 1.2 physics, FSM, EventBus, and scene contracts.
+## Zero-dependency headless automated test suite for Slice 1.1, 1.2 & 1.3 physics, FSM, EventBus, and scene contracts.
 
 var _passed: int = 0
 var _failed: int = 0
@@ -14,7 +14,7 @@ func _ready() -> void:
 
 
 func _run_all_tests() -> void:
-	print("=== Blacklight Slice 1.2 Headless Test Suite ===")
+	print("=== Blacklight Slice 1.3 Headless Test Suite ===")
 
 	_test_layer_names_and_config()
 
@@ -50,6 +50,14 @@ func _run_all_tests() -> void:
 	await _test_wall_jump_and_reattach_cooldown()
 	await _test_ledge_topout_onto_roof()
 
+	# Slice 1.3 aerial mobility, Prototype 1 feel & heavy landing feedback suite
+	await _test_glide_slow_descent_and_forward_motion()
+	await _test_glide_mouse_follow_steering()
+	await _test_air_dash_burst_limit_and_refresh()
+	await _test_glide_seamless_wall_sprint()
+	await _test_low_speed_and_omnidirectional_wall_run()
+	await _test_heavy_landing_signal_and_low_jump_filter()
+
 	_finish()
 
 
@@ -73,11 +81,17 @@ func _reset_player(pos: Vector3, yaw: float = 0.0) -> void:
 	_player.velocity = Vector3.ZERO
 	_player.global_position = pos
 	_player.body_pivot.rotation = Vector3(0.0, yaw, 0.0)
+	_player.reset_visual_pose()
+	_player.reset_camera_offset()
 	_player.camera_pivot.rotation.y = yaw
 	_player.coyote_timer = 0.0
 	_player.jump_buffer_timer = 0.0
 	_player.wall_reattach_timer = 0.0
 	_player.jump_charge_ratio = 0.0
+	_player.air_dashes_remaining = _player.config.air_dash_max_charges
+	_player.air_dash_cooldown_timer = 0.0
+	_player.last_impact_speed = 0.0
+	_player.reset_camera_shake()
 	_player.camera.fov = _player.config.base_fov
 	_player.set_target_fov(_player.config.base_fov)
 	_player.state_machine.transition_to(&"IdleState")
@@ -130,6 +144,18 @@ func _test_layer_names_and_config() -> void:
 		_assert(
 			cfg.max_charge_jump_height >= 12.0 and cfg.wall_climb_speed > 10.0 and cfg.wall_reattach_cooldown > 0.0,
 			"Config Slice 1.2 jump charge and wall sprint parameters valid"
+		)
+		_assert(
+			cfg.glide_horizontal_speed > cfg.move_speed and cfg.glide_max_fall_speed > 0.0 and cfg.glide_max_fall_speed < 10.0,
+			"Config Slice 1.3 glide parameters valid"
+		)
+		_assert(
+			cfg.air_dash_speed > cfg.sprint_speed and cfg.air_dash_duration > 0.0 and cfg.air_dash_max_charges >= 1,
+			"Config Slice 1.3 air dash parameters valid"
+		)
+		_assert(
+			cfg.heavy_land_speed_threshold > 10.0 and cfg.shockwave_max_radius > 2.0 and cfg.camera_shake_decay_rate > 0.0,
+			"Config Slice 1.3 heavy landing & shake parameters valid"
 		)
 
 
@@ -482,6 +508,283 @@ func _test_ledge_topout_onto_roof() -> void:
 		"Ledge top-out lands safely on 15m roof",
 		"on_floor=%s pos=%s" % [str(_player.is_on_floor()), str(_player.global_position)]
 	)
+
+
+func _test_glide_slow_descent_and_forward_motion() -> void:
+	_reset_player(Vector3(0.0, 35.0, 20.0), 0.0)
+	_player.velocity = Vector3(0.0, -10.0, -4.0)
+	_player.state_machine.transition_to(&"FallState")
+	await _step_physics(2)
+	_player.coyote_timer = 0.0
+
+	var start_z := _player.global_position.z
+	Input.action_press(&"jump")
+	Input.action_press(&"move_forward")
+	await _step_physics(45)
+
+	var state_name := _player.state_machine.get_current_state_name()
+	var vy := _player.velocity.y
+	var h_speed := _player.get_horizontal_speed()
+	var forward_dist := start_z - _player.global_position.z
+	var visual_pitch := _player.visual_rig.rotation.x
+	_release_all_inputs()
+
+	_assert(state_name == &"GlideState", "Holding jump while falling at y=35 enters GlideState", "got %s" % state_name)
+	_assert(
+		vy <= 0.0 and vy >= -_player.config.glide_max_fall_speed - 0.5,
+		"Glide caps vertical descent within glide_min_fall_speed..glide_max_fall_speed",
+		"vy=%.2f max_cap=-%.2f" % [vy, _player.config.glide_max_fall_speed]
+	)
+	_assert(
+		forward_dist > 8.0 and h_speed >= _player.config.glide_min_speed,
+		"Glide produces sustained high-speed forward flight along -Z",
+		"dist=%.2f h_speed=%.2f" % [forward_dist, h_speed]
+	)
+	_assert(visual_pitch < -0.7, "Glide pitches VisualRig into flat horizontal dive pose", "pitch=%.3f" % visual_pitch)
+
+	await _step_physics(3)
+	_assert(
+		_player.state_machine.get_current_state_name() == &"FallState",
+		"Releasing jump exits GlideState back to FallState",
+		"got %s" % _player.state_machine.get_current_state_name()
+	)
+	_assert(
+		is_equal_approx(_player.visual_rig.rotation.x, 0.0),
+		"Exiting GlideState resets VisualRig pitch to 0",
+		"pitch=%.3f" % _player.visual_rig.rotation.x
+	)
+
+
+func _test_glide_mouse_follow_steering() -> void:
+	_reset_player(Vector3(0.0, 35.0, 20.0), 0.0)
+	_player.velocity = Vector3(0.0, -4.0, -16.0)
+	_player.state_machine.transition_to(&"FallState")
+	await _step_physics(2)
+
+	Input.action_press(&"jump")
+	await _step_physics(8)
+	# Rotate camera 90 degrees left (+PI/2 -> looking toward -X) without pressing WASD
+	_player.camera_pivot.rotation.y = PI * 0.5
+	var start_x := _player.global_position.x
+	await _step_physics(35)
+	var end_x := _player.global_position.x
+	_release_all_inputs()
+
+	_assert(
+		end_x < start_x - 3.0,
+		"Glide smoothly steers toward camera look direction without requiring WASD",
+		"start_x=%.2f end_x=%.2f" % [start_x, end_x]
+	)
+
+
+func _test_air_dash_burst_limit_and_refresh() -> void:
+	_reset_player(Vector3(0.0, 35.0, 20.0), 0.0)
+	_player.velocity = Vector3(0.0, -4.0, 0.0)
+	_player.state_machine.transition_to(&"FallState")
+	await _step_physics(2)
+
+	var start_z := _player.global_position.z
+	_send_action_event(&"sprint", true)
+	await _step_physics(2)
+	var entered_dash := _player.state_machine.get_current_state_name() == &"AirDashState"
+	var dashes_after_first := _player.air_dashes_remaining
+	var burst_speed := _player.get_horizontal_speed()
+	_send_action_event(&"sprint", false)
+
+	await _step_physics(16)
+	var dash_dist := start_z - _player.global_position.z
+
+	# Consume remaining air dash charges (Prototype 1 supports 2 charges)
+	var exhausted_correctly := true
+	while _player.air_dashes_remaining > 0:
+		_player.air_dash_cooldown_timer = 0.0
+		_send_action_event(&"sprint", true)
+		await _step_physics(2)
+		if _player.state_machine.get_current_state_name() != &"AirDashState":
+			exhausted_correctly = false
+			_send_action_event(&"sprint", false)
+			break
+		_send_action_event(&"sprint", false)
+		await _step_physics(16)
+
+	# Attempt an extra air dash when remaining == 0 (should be rejected)
+	_player.air_dash_cooldown_timer = 0.0
+	_send_action_event(&"sprint", true)
+	await _step_physics(2)
+	var extra_dash_blocked := _player.state_machine.get_current_state_name() != &"AirDashState"
+	_send_action_event(&"sprint", false)
+
+	_assert(entered_dash, "Pressing sprint midair enters AirDashState")
+	_assert(
+		burst_speed >= _player.config.air_dash_speed * 0.75 and dash_dist > 3.0,
+		"AirDash produces high-speed horizontal burst displacement",
+		"burst=%.2f dist=%.2f" % [burst_speed, dash_dist]
+	)
+	_assert(
+		dashes_after_first == _player.config.air_dash_max_charges - 1 and exhausted_correctly and _player.air_dashes_remaining == 0 and extra_dash_blocked,
+		"AirDash supports configured charges (2x) and blocks extra midair dash once exhausted",
+		"after_first=%d remaining=%d blocked=%s" % [dashes_after_first, _player.air_dashes_remaining, str(extra_dash_blocked)]
+	)
+
+	# Verify refresh on entering WallSprintState
+	_player.global_position = Vector3(38.0, 15.0, 29.0)
+	_player.velocity = Vector3(0.0, 0.0, -14.0)
+	_player.body_pivot.rotation = Vector3.ZERO
+	_player.camera_pivot.rotation.y = 0.0
+	_player.state_machine.transition_to(&"FallState")
+	Input.action_press(&"move_forward")
+	Input.action_press(&"sprint")
+	for _i in range(40):
+		await get_tree().physics_frame
+		if _player.state_machine.get_current_state_name() == &"WallSprintState":
+			break
+	var refreshed_on_wall := (
+		_player.state_machine.get_current_state_name() == &"WallSprintState"
+		and _player.air_dashes_remaining == _player.config.air_dash_max_charges
+	)
+	_release_all_inputs()
+	_assert(refreshed_on_wall, "Entering WallSprintState refreshes air_dashes_remaining", "state=%s dashes=%d" % [_player.state_machine.get_current_state_name(), _player.air_dashes_remaining])
+
+	# Verify refresh on landing on floor
+	_player.consume_air_dash()
+	_player.global_position = Vector3(0.0, 3.0, 0.0)
+	_player.velocity = Vector3(0.0, -6.0, 0.0)
+	_player.state_machine.transition_to(&"FallState")
+	for _i in range(60):
+		await get_tree().physics_frame
+		if _player.is_on_floor():
+			break
+	_assert(
+		_player.is_on_floor() and _player.air_dashes_remaining == _player.config.air_dash_max_charges,
+		"Landing on floor refreshes air_dashes_remaining",
+		"on_floor=%s dashes=%d" % [str(_player.is_on_floor()), _player.air_dashes_remaining]
+	)
+
+
+func _test_glide_seamless_wall_sprint() -> void:
+	# Building_07_60m +Z face is at z = 27.0, height = 60m. Start gliding at y = 35.0, z = 34.0 toward -Z.
+	_reset_player(Vector3(38.0, 35.0, 34.0), 0.0)
+	_player.velocity = Vector3(0.0, -4.0, -12.0)
+	_player.state_machine.transition_to(&"FallState")
+	_observed_transitions.clear()
+
+	# Hold W + Shift + Space (Prototype parkour+glide hold) so AirDash does not fire via just_pressed once held
+	Input.action_press(&"move_forward")
+	Input.action_press(&"sprint")
+	Input.action_press(&"jump")
+
+	var saw_glide := false
+	var saw_glide_to_wall := false
+	for _i in range(80):
+		await get_tree().physics_frame
+		var st := _player.state_machine.get_current_state_name()
+		if st == &"GlideState":
+			saw_glide = true
+		if _observed_transitions.has("GlideState->WallSprintState"):
+			saw_glide_to_wall = true
+			break
+
+	_release_all_inputs()
+
+	_assert(saw_glide, "High-altitude glide toward 60m building enters GlideState")
+	_assert(
+		saw_glide_to_wall,
+		"Gliding face-on into 60m building seamlessly transitions GlideState -> WallSprintState",
+		"transitions=%s" % [str(_observed_transitions)]
+	)
+
+
+func _test_low_speed_and_omnidirectional_wall_run() -> void:
+	# Stand right in front of Building_07_60m (+Z face at z=27.0) with zero initial speed
+	_reset_player(Vector3(35.0, 0.05, 27.6), 0.0)
+	await _step_physics(4)
+
+	Input.action_press(&"move_forward")
+	Input.action_press(&"sprint")
+	await _step_physics(15)
+
+	var entered_from_standstill := _player.state_machine.get_current_state_name() == &"WallSprintState"
+	var cam_offset_z := _player.camera_pivot.position.z
+	var visual_up_z := _player.visual_rig.basis.y.z
+
+	# Switch to pure horizontal wall run along +X (right across the 60m facade)
+	Input.action_release(&"move_forward")
+	Input.action_press(&"move_right")
+	var start_x := _player.global_position.x
+	var start_y := _player.global_position.y
+	await _step_physics(25)
+	var end_x := _player.global_position.x
+	var end_y := _player.global_position.y
+	var still_on_wall := _player.state_machine.get_current_state_name() == &"WallSprintState"
+	_release_all_inputs()
+
+	_assert(entered_from_standstill, "Holding W+Shift from standstill near wall snaps directly into WallSprintState")
+	_assert(
+		visual_up_z > 0.7 and cam_offset_z > 0.5,
+		"WallSprint aligns VisualRig perpendicular to wall normal and offsets camera outward",
+		"visual_up_z=%.2f cam_offset_z=%.2f" % [visual_up_z, cam_offset_z]
+	)
+	_assert(
+		still_on_wall and (end_x - start_x) > 3.5 and absf(end_y - start_y) < 1.0,
+		"WallSprint supports pure horizontal wall running along +X without forced vertical climb",
+		"dx=%.2f dy=%.2f state=%s" % [end_x - start_x, end_y - start_y, _player.state_machine.get_current_state_name()]
+	)
+
+
+func _test_heavy_landing_signal_and_low_jump_filter() -> void:
+	var heavy_events: Array[Dictionary] = []
+	var shake_events: Array[float] = []
+	var on_heavy := func(world_pos: Vector3, impact_ratio: float) -> void:
+		heavy_events.append({"pos": world_pos, "ratio": impact_ratio})
+	var on_shake := func(trauma: float) -> void:
+		shake_events.append(trauma)
+
+	GameEventBus.instance.player_heavy_landed.connect(on_heavy)
+	GameEventBus.instance.camera_shake_requested.connect(on_shake)
+
+	# 1. Free-fall drop from y = 35.0 must emit heavy landing + camera shake and spawn shockwave
+	_reset_player(Vector3(0.0, 35.0, 0.0), 0.0)
+	_player.state_machine.transition_to(&"FallState")
+	for _i in range(180):
+		await get_tree().physics_frame
+		if _player.is_on_floor():
+			break
+
+	var vfx_spawner := _gym.get_node_or_null("VfxSpawner")
+	var spawned_shockwave := vfx_spawner != null and vfx_spawner.get_child_count() > 0
+
+	_assert(
+		heavy_events.size() == 1 and float(heavy_events[0]["ratio"]) > 0.0,
+		"Free fall from y=35 emits EventBus.player_heavy_landed with impact_ratio > 0",
+		"events=%s last_impact=%.2f" % [str(heavy_events), _player.last_impact_speed]
+	)
+	_assert(
+		shake_events.size() == 1 and shake_events[0] > 0.0,
+		"Heavy landing emits EventBus.camera_shake_requested with positive trauma",
+		"shakes=%s" % [str(shake_events)]
+	)
+	_assert(spawned_shockwave, "VfxSpawner instantiates LandingShockwave on heavy landing")
+
+	# 2. Normal low tap jump landing must NOT trigger heavy landing
+	heavy_events.clear()
+	shake_events.clear()
+	await _step_physics(5)
+	_send_action_event(&"jump", true)
+	await _step_physics(2)
+	_send_action_event(&"jump", false)
+	for _i in range(90):
+		await get_tree().physics_frame
+		if _player.is_on_floor() and _player.state_machine.get_current_state_name() == &"IdleState":
+			break
+
+	_assert(
+		heavy_events.is_empty() and shake_events.is_empty(),
+		"Normal low tap jump landing does NOT trigger heavy landing or camera shake",
+		"heavy=%d shake=%d last_impact=%.2f" % [heavy_events.size(), shake_events.size(), _player.last_impact_speed]
+	)
+
+	GameEventBus.instance.player_heavy_landed.disconnect(on_heavy)
+	GameEventBus.instance.camera_shake_requested.disconnect(on_shake)
 
 
 func _finish() -> void:

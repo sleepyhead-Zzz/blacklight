@@ -33,17 +33,22 @@ extends Resource
 @export var max_fall_speed: float = 45.0
 
 @export_group("Wall Sprint")
-@export var wall_sprint_min_speed: float = 8.0
-@export var wall_entry_dot_threshold: float = -0.6
-@export var wall_climb_speed: float = 16.0
-@export var wall_strafe_speed_ratio: float = 0.45
-@export var wall_stick_speed: float = 4.0
+@export var wall_sprint_min_speed: float = 0.0
+@export var wall_entry_dot_threshold: float = -0.35
+@export var wall_climb_speed: float = 18.0
+@export var wall_strafe_speed_ratio: float = 1.0
+@export var wall_stick_speed: float = 4.5
 @export var wall_turn_speed: float = 16.0
-@export var ledge_topout_forward_speed: float = 6.0
-@export var ledge_topout_up_speed: float = 10.5
+@export var wall_pose_lerp_speed: float = 14.0
+@export var wall_visual_outward_offset: float = 0.42
+@export var wall_camera_normal_offset: float = 1.45
+@export var wall_camera_up_offset: float = 0.65
+@export var wall_camera_offset_lerp_speed: float = 8.0
+@export var ledge_topout_forward_speed: float = 8.5
+@export var ledge_topout_up_speed: float = 11.5
 @export var ledge_topout_assist_time: float = 0.28
-@export var wall_jump_horizontal_speed: float = 12.0
-@export var wall_jump_vertical_speed: float = 13.5
+@export var wall_jump_horizontal_speed: float = 15.0
+@export var wall_jump_vertical_speed: float = 16.0
 @export var wall_reattach_cooldown: float = 0.2
 
 @export_group("Camera")
@@ -58,3 +63,40 @@ extends Resource
 @export var wall_ray_length: float = 1.15
 @export var wall_ray_chest_height: float = 1.2
 @export var wall_ray_foot_height: float = 0.3
+
+@export_group("Glide")
+@export var glide_horizontal_speed: float = 19.0
+@export var glide_max_speed: float = 24.0
+@export var glide_min_speed: float = 11.5
+@export var glide_min_fall_speed: float = 1.2
+@export var glide_max_fall_speed: float = 5.5
+@export var glide_stall_duration: float = 3.0
+@export var glide_vertical_damp_rate: float = 12.0
+@export var glide_turn_speed: float = 5.5
+@export var glide_min_height: float = 1.5
+@export var glide_pitch_deg: float = 68.0
+@export var glide_max_bank_deg: float = 28.0
+@export var glide_pitch_lerp_speed: float = 12.0
+@export var glide_fov_offset: float = 9.0
+@export var glide_fov_lerp_speed: float = 6.5
+
+@export_group("Air Dash")
+@export var air_dash_speed: float = 28.0
+@export var air_dash_exit_speed: float = 20.5
+@export var air_dash_duration: float = 0.18
+@export var air_dash_max_charges: int = 2
+@export var air_dash_cooldown: float = 0.22
+@export var air_dash_decay_exponent: float = 2.0
+@export var air_dash_fov_offset: float = 14.0
+
+@export_group("Heavy Landing & Camera Shake")
+@export var heavy_land_speed_threshold: float = 18.0
+@export var heavy_land_max_speed: float = 40.0
+@export var shockwave_max_radius: float = 6.0
+@export var shockwave_duration: float = 0.35
+@export var camera_shake_max_offset: float = 0.35
+@export var camera_shake_max_roll_deg: float = 2.5
+@export var camera_shake_decay_rate: float = 4.5
+@export var camera_shake_frequency: float = 28.0
+@export var heavy_land_min_trauma: float = 0.35
+@export var heavy_land_max_trauma: float = 0.95

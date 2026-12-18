@@ -8,6 +8,7 @@ extends CharacterBody3D
 @export var capture_mouse_on_ready: bool = true
 
 @onready var body_pivot: Node3D = $BodyPivot
+@onready var visual_rig: Node3D = $BodyPivot/VisualRig
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
@@ -20,9 +21,17 @@ var jump_buffer_timer: float = 0.0
 var wall_reattach_timer: float = 0.0
 var jump_charge_ratio: float = 0.0
 var air_horizontal_speed_cap: float = 7.5
+var air_dashes_remaining: int = 1
+var air_dash_cooldown_timer: float = 0.0
+var last_impact_speed: float = 0.0
 
 var _camera_pitch: float = 0.0
 var _target_fov: float = 75.0
+var _target_fov_lerp_speed: float = 7.5
+var _target_camera_offset: Vector3 = Vector3.ZERO
+var _current_camera_offset: Vector3 = Vector3.ZERO
+var _camera_trauma: float = 0.0
+var _shake_time: float = 0.0
 var _is_automated_capture: bool = false
 
 
@@ -33,7 +42,14 @@ func _ready() -> void:
 	_is_automated_capture = _detect_automated_capture()
 	if capture_mouse_on_ready and not _is_automated_capture and DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	if GameEventBus.instance != null and not GameEventBus.instance.camera_shake_requested.is_connected(_on_camera_shake_requested):
+		GameEventBus.instance.camera_shake_requested.connect(_on_camera_shake_requested)
 	_emit_telemetry()
+
+
+func _exit_tree() -> void:
+	if GameEventBus.instance != null and GameEventBus.instance.camera_shake_requested.is_connected(_on_camera_shake_requested):
+		GameEventBus.instance.camera_shake_requested.disconnect(_on_camera_shake_requested)
 
 
 func _detect_automated_capture() -> bool:
@@ -56,7 +72,9 @@ func _apply_config_to_nodes() -> void:
 	spring_arm.spring_length = config.camera_spring_length
 	camera.fov = config.base_fov
 	_target_fov = config.base_fov
+	_target_fov_lerp_speed = config.fov_lerp_speed
 	air_horizontal_speed_cap = config.move_speed
+	air_dashes_remaining = config.air_dash_max_charges
 
 	wall_ray_chest.position.y = config.wall_ray_chest_height
 	wall_ray_chest.target_position = Vector3(0.0, 0.0, -config.wall_ray_length)
@@ -90,14 +108,19 @@ func _physics_process(delta: float) -> void:
 		coyote_timer = maxf(coyote_timer - delta, 0.0)
 
 	wall_reattach_timer = maxf(wall_reattach_timer - delta, 0.0)
+	air_dash_cooldown_timer = maxf(air_dash_cooldown_timer - delta, 0.0)
 	if Input.is_action_just_pressed(&"jump"):
 		jump_buffer_timer = config.jump_buffer_time
 
 	state_machine.physics_update(delta)
 
 	jump_buffer_timer = maxf(jump_buffer_timer - delta, 0.0)
-	var fov_weight := 1.0 - exp(-config.fov_lerp_speed * delta)
+	var fov_weight := 1.0 - exp(-_target_fov_lerp_speed * delta)
 	camera.fov = lerpf(camera.fov, _target_fov, fov_weight)
+	var cam_offset_weight := 1.0 - exp(-config.wall_camera_offset_lerp_speed * delta)
+	_current_camera_offset = _current_camera_offset.lerp(_target_camera_offset, cam_offset_weight)
+	camera_pivot.position = Vector3(0.0, config.camera_pivot_height, 0.0) + _current_camera_offset
+	_update_camera_shake(delta)
 	_emit_telemetry()
 
 
@@ -120,8 +143,55 @@ func _apply_camera_look(relative: Vector2) -> void:
 	camera_pivot.rotation.x = _camera_pitch
 
 
-func set_target_fov(target_fov: float) -> void:
+func set_target_fov(target_fov: float, lerp_speed: float = -1.0) -> void:
 	_target_fov = target_fov
+	_target_fov_lerp_speed = config.fov_lerp_speed if lerp_speed <= 0.0 else lerp_speed
+
+
+func set_camera_offset(world_offset: Vector3) -> void:
+	_target_camera_offset = world_offset
+
+
+func reset_camera_offset() -> void:
+	_target_camera_offset = Vector3.ZERO
+	_current_camera_offset = Vector3.ZERO
+	if camera_pivot != null:
+		camera_pivot.position = Vector3(0.0, config.camera_pivot_height, 0.0)
+
+
+func reset_visual_pose() -> void:
+	if visual_rig != null:
+		visual_rig.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.9, 0.0))
+
+
+func _on_camera_shake_requested(trauma: float) -> void:
+	_camera_trauma = clampf(_camera_trauma + maxf(trauma, 0.0), 0.0, 1.0)
+
+
+func reset_camera_shake() -> void:
+	_camera_trauma = 0.0
+	_shake_time = 0.0
+	if camera != null:
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+		camera.rotation.z = 0.0
+
+
+func _update_camera_shake(delta: float) -> void:
+	if camera == null:
+		return
+	if _camera_trauma <= 0.001:
+		if _camera_trauma > 0.0:
+			reset_camera_shake()
+		return
+	_shake_time += delta * config.camera_shake_frequency
+	var shake := _camera_trauma * _camera_trauma
+	camera.h_offset = sin(_shake_time * 1.0) * config.camera_shake_max_offset * shake
+	camera.v_offset = cos(_shake_time * 1.37) * config.camera_shake_max_offset * shake
+	camera.rotation.z = sin(_shake_time * 0.83) * deg_to_rad(config.camera_shake_max_roll_deg) * shake
+	_camera_trauma *= exp(-config.camera_shake_decay_rate * delta)
+	if _camera_trauma <= 0.001:
+		reset_camera_shake()
 
 
 func get_camera_relative_direction() -> Vector3:
@@ -142,6 +212,14 @@ func get_body_forward() -> Vector3:
 	return fwd.normalized()
 
 
+func get_camera_forward() -> Vector3:
+	var fwd := -camera_pivot.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.0001:
+		return get_body_forward()
+	return fwd.normalized()
+
+
 func is_jump_requested() -> bool:
 	return jump_buffer_timer > 0.0 or Input.is_action_just_pressed(&"jump")
 
@@ -152,6 +230,47 @@ func is_jump_held() -> bool:
 
 func is_sprint_pressed() -> bool:
 	return Input.is_action_pressed(&"sprint")
+
+
+func is_air_dash_requested() -> bool:
+	return Input.is_action_just_pressed(&"sprint")
+
+
+func can_air_dash() -> bool:
+	return air_dashes_remaining > 0 and air_dash_cooldown_timer <= 0.0
+
+
+func consume_air_dash() -> void:
+	air_dashes_remaining = maxi(air_dashes_remaining - 1, 0)
+	air_dash_cooldown_timer = config.air_dash_cooldown
+
+
+func refresh_air_dashes() -> void:
+	air_dashes_remaining = config.air_dash_max_charges
+
+
+func has_glide_clearance() -> bool:
+	var world := get_world_3d()
+	if world == null or world.direct_space_state == null:
+		return not is_on_floor()
+	var origin := global_position + Vector3(0.0, 0.1, 0.0)
+	var target := origin + Vector3.DOWN * (config.glide_min_height + 0.1)
+	var query := PhysicsRayQueryParameters3D.create(origin, target, 1, [get_rid()])
+	var hit := world.direct_space_state.intersect_ray(query)
+	return hit.is_empty()
+
+
+func notify_landing(impact_vy: float) -> void:
+	refresh_air_dashes()
+	var impact_speed := absf(minf(impact_vy, 0.0))
+	last_impact_speed = impact_speed
+	if impact_speed >= config.heavy_land_speed_threshold:
+		var denom := maxf(config.heavy_land_max_speed - config.heavy_land_speed_threshold, 0.001)
+		var impact_ratio := clampf((impact_speed - config.heavy_land_speed_threshold) / denom, 0.05, 1.0)
+		var trauma := lerpf(config.heavy_land_min_trauma, config.heavy_land_max_trauma, impact_ratio)
+		if GameEventBus.instance != null:
+			GameEventBus.instance.player_heavy_landed.emit(global_position, impact_ratio)
+			GameEventBus.instance.camera_shake_requested.emit(trauma)
 
 
 func consume_jump_buffer() -> void:
@@ -231,7 +350,10 @@ func get_wall_sensor_state() -> Dictionary:
 func can_start_wall_sprint(approach_speed: float = -1.0) -> bool:
 	if wall_reattach_timer > 0.0:
 		return false
-	if not Input.is_action_pressed(&"move_forward") or not is_sprint_pressed():
+	if not is_sprint_pressed():
+		return false
+	var input_dir := get_camera_relative_direction()
+	if input_dir.is_zero_approx():
 		return false
 	var speed := approach_speed if approach_speed >= 0.0 else get_horizontal_speed()
 	if speed < config.wall_sprint_min_speed:
@@ -244,7 +366,9 @@ func can_start_wall_sprint(approach_speed: float = -1.0) -> bool:
 	if normal.length_squared() < 0.0001:
 		return false
 	normal = normal.normalized()
-	return get_body_forward().dot(normal) < config.wall_entry_dot_threshold
+	var pushing_wall := input_dir.dot(normal) < config.wall_entry_dot_threshold
+	var facing_wall := get_body_forward().dot(normal) < config.wall_entry_dot_threshold
+	return pushing_wall or facing_wall
 
 
 func get_telemetry() -> Dictionary:
@@ -264,6 +388,8 @@ func get_telemetry() -> Dictionary:
 		"fov": camera.fov if camera != null else config.base_fov,
 		"wall_reattach_cooldown": wall_reattach_timer,
 		"is_sprinting": state_name == "SprintState" or state_name == "WallSprintState",
+		"air_dashes_remaining": air_dashes_remaining,
+		"last_impact_speed": last_impact_speed,
 	}
 
 
