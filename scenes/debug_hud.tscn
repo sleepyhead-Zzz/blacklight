@@ -1,0 +1,50 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/debug_hud.gd" id="1_hud"]
+
+[node name="DebugHUD" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_hud")
+
+[node name="RootPanel" type="PanelContainer" parent="."]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 388.0
+offset_bottom = 40.0
+
+[node name="Margin" type="MarginContainer" parent="RootPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="RootPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TitleLabel" type="Label" parent="RootPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "BLACKLIGHT // SLICE 1.2 TELEMETRY [F3]"
+
+[node name="MetricsLabel" type="Label" parent="RootPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "INITIALIZING..."
+
+[node name="ChargeContainer" type="VBoxContainer" parent="RootPanel/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="ChargeLabel" type="Label" parent="RootPanel/Margin/VBox/ChargeContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "JUMP CHARGE"
+
+[node name="ChargeBar" type="ProgressBar" parent="RootPanel/Margin/VBox/ChargeContainer"]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+max_value = 1.0
+show_percentage = false

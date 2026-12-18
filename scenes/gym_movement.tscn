@@ -1,0 +1,213 @@
+[gd_scene load_steps=28 format=3]
+
+[ext_resource type="Script" path="res://scripts/gym/gym_controller.gd" id="1_gym"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/debug_hud.tscn" id="3_hud"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_top_color = Color(0.28, 0.36, 0.48, 1)
+sky_horizon_color = Color(0.64, 0.68, 0.74, 1)
+ground_bottom_color = Color(0.16, 0.17, 0.19, 1)
+ground_horizon_color = Color(0.50, 0.53, 0.58, 1)
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+ambient_light_energy = 0.55
+tonemap_mode = 2
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(120, 1, 120)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+size = Vector3(120, 1, 120)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bldg_light"]
+albedo_color = Color(0.80, 0.81, 0.83, 1)
+roughness = 0.82
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bldg_mid"]
+albedo_color = Color(0.70, 0.72, 0.75, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bldg_pale"]
+albedo_color = Color(0.86, 0.87, 0.89, 1)
+roughness = 0.78
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b1"]
+size = Vector3(12, 15, 12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b1"]
+material = SubResource("StandardMaterial3D_bldg_light")
+size = Vector3(12, 15, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b2"]
+size = Vector3(14, 22, 12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b2"]
+material = SubResource("StandardMaterial3D_bldg_pale")
+size = Vector3(14, 22, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b3"]
+size = Vector3(16, 28, 16)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b3"]
+material = SubResource("StandardMaterial3D_bldg_mid")
+size = Vector3(16, 28, 16)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b4"]
+size = Vector3(18, 36, 16)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b4"]
+material = SubResource("StandardMaterial3D_bldg_light")
+size = Vector3(18, 36, 16)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b5"]
+size = Vector3(16, 44, 18)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b5"]
+material = SubResource("StandardMaterial3D_bldg_pale")
+size = Vector3(16, 44, 18)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b6"]
+size = Vector3(20, 52, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b6"]
+material = SubResource("StandardMaterial3D_bldg_mid")
+size = Vector3(20, 52, 20)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b7"]
+size = Vector3(22, 60, 22)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b7"]
+material = SubResource("StandardMaterial3D_bldg_light")
+size = Vector3(22, 60, 22)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b8"]
+size = Vector3(16, 30, 14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_b8"]
+material = SubResource("StandardMaterial3D_bldg_pale")
+size = Vector3(16, 30, 14)
+
+[node name="GymMovement" type="Node3D"]
+script = ExtResource("1_gym")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_main")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 40, 0)
+light_energy = 1.25
+shadow_enabled = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="FloorCollision" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="FloorMesh" type="MeshInstance3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("BoxMesh_floor")
+
+[node name="Buildings" type="Node3D" parent="."]
+
+[node name="Building_01_15m" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 7.5, -18)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/Building_01_15m"]
+shape = SubResource("BoxShape3D_b1")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/Building_01_15m"]
+mesh = SubResource("BoxMesh_b1")
+
+[node name="Building_02_22m" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 11, -20)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/Building_02_22m"]
+shape = SubResource("BoxShape3D_b2")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/Building_02_22m"]
+mesh = SubResource("BoxMesh_b2")
+
+[node name="Building_03_28m" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -34, 14, -34)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/Building_03_28m"]
+shape = SubResource("BoxShape3D_b3")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/Building_03_28m"]
+mesh = SubResource("BoxMesh_b3")
+
+[node name="Building_04_36m" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 18, -42)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/Building_04_36m"]
+shape = SubResource("BoxShape3D_b4")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/Building_04_36m"]
+mesh = SubResource("BoxMesh_b4")
+
+[node name="Building_05_44m" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34, 22, -36)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/Building_05_44m"]
+shape = SubResource("BoxShape3D_b5")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/Building_05_44m"]
+mesh = SubResource("BoxMesh_b5")
+
+[node name="Building_06_52m" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 26, 12)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/Building_06_52m"]
+shape = SubResource("BoxShape3D_b6")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/Building_06_52m"]
+mesh = SubResource("BoxMesh_b6")
+
+[node name="Building_07_60m" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38, 30, 16)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/Building_07_60m"]
+shape = SubResource("BoxShape3D_b7")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/Building_07_60m"]
+mesh = SubResource("BoxMesh_b7")
+
+[node name="Building_08_30m" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 15, 34)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/Building_08_30m"]
+shape = SubResource("BoxShape3D_b8")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/Building_08_30m"]
+mesh = SubResource("BoxMesh_b8")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+
+[node name="DebugHUD" parent="." instance=ExtResource("3_hud")]

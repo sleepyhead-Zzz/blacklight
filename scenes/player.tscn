@@ -1,0 +1,102 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
+[ext_resource type="Resource" path="res://resources/default_player_movement.tres" id="2_config"]
+[ext_resource type="Script" path="res://scripts/core/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://scripts/player/states/idle_state.gd" id="4_idle"]
+[ext_resource type="Script" path="res://scripts/player/states/move_state.gd" id="5_move"]
+[ext_resource type="Script" path="res://scripts/player/states/jump_state.gd" id="6_jump"]
+[ext_resource type="Script" path="res://scripts/player/states/fall_state.gd" id="7_fall"]
+[ext_resource type="Script" path="res://scripts/player/states/sprint_state.gd" id="8_sprint"]
+[ext_resource type="Script" path="res://scripts/player/states/charge_jump_state.gd" id="9_charge"]
+[ext_resource type="Script" path="res://scripts/player/states/wall_sprint_state.gd" id="10_wall"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.14, 0.15, 0.18, 1)
+roughness = 0.6
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
+material = SubResource("StandardMaterial3D_body")
+radius = 0.4
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_facing"]
+albedo_color = Color(0.92, 0.15, 0.16, 1)
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="BoxMesh_facing"]
+material = SubResource("StandardMaterial3D_facing")
+size = Vector3(0.44, 0.16, 0.52)
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player")
+config = ExtResource("2_config")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="BodyPivot" type="Node3D" parent="."]
+
+[node name="BodyMesh" type="MeshInstance3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("CapsuleMesh_body")
+
+[node name="FacingIndicator" type="MeshInstance3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, -0.35)
+mesh = SubResource("BoxMesh_facing")
+
+[node name="WallRayChest" type="RayCast3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+target_position = Vector3(0, 0, -1.15)
+collision_mask = 1
+
+[node name="WallRayFoot" type="RayCast3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+target_position = Vector3(0, 0, -1.15)
+collision_mask = 1
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot"]
+collision_mask = 1
+spring_length = 5.0
+margin = 0.25
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
+current = true
+fov = 75.0
+near = 0.1
+far = 500.0
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("initial_state")]
+script = ExtResource("3_sm")
+initial_state = NodePath("IdleState")
+
+[node name="IdleState" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+
+[node name="MoveState" type="Node" parent="StateMachine"]
+script = ExtResource("5_move")
+
+[node name="JumpState" type="Node" parent="StateMachine"]
+script = ExtResource("6_jump")
+
+[node name="FallState" type="Node" parent="StateMachine"]
+script = ExtResource("7_fall")
+
+[node name="SprintState" type="Node" parent="StateMachine"]
+script = ExtResource("8_sprint")
+
+[node name="ChargeJumpState" type="Node" parent="StateMachine"]
+script = ExtResource("9_charge")
+
+[node name="WallSprintState" type="Node" parent="StateMachine"]
+script = ExtResource("10_wall")

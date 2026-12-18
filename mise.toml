@@ -1,0 +1,2 @@
+[tools]
+"github:godotengine/godot" = { version = "4.8-stable", asset_pattern = "Godot_v*_macos.arm64.zip", bin_path = "Godot.app/Contents/MacOS" }

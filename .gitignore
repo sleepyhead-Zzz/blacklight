@@ -1,0 +1,11 @@
+# Godot 4 generated cache
+.godot/
+
+# Local verification & capture artifacts
+.tmp/
+
+# Read-only open-source reference repos
+_references/
+
+# macOS metadata
+.DS_Store

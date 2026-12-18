@@ -1,0 +1,21 @@
+class_name GameEventBus
+extends Node
+
+## Global event bus Autoload for decoupled cross-module communication.
+## Registered in project.godot as Autoload "EventBus" and exposed via GameEventBus.instance
+## so both runtime and `godot --check-only --script` stay strictly typed.
+
+static var instance: GameEventBus
+
+signal player_state_changed(previous_state: StringName, current_state: StringName)
+signal player_telemetry_updated(telemetry: Dictionary)
+signal debug_hud_toggled(is_visible: bool)
+
+
+func _enter_tree() -> void:
+	instance = self
+
+
+func _exit_tree() -> void:
+	if instance == self:
+		instance = null

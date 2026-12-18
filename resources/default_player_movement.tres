@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="PlayerMovementConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/player_movement_config.gd" id="1_config"]
+
+[resource]
+script = ExtResource("1_config")
+move_speed = 7.5
+ground_acceleration = 42.0
+ground_deceleration = 36.0
+air_acceleration = 18.0
+air_deceleration = 6.0
+turn_speed = 12.0
+stop_speed_threshold = 0.1
+sprint_speed = 18.0
+sprint_accel_rate = 5.5
+sprint_deceleration = 40.0
+base_fov = 75.0
+sprint_fov = 88.0
+fov_lerp_speed = 7.5
+jump_velocity = 9.5
+normal_jump_height = 2.0
+max_charge_time = 0.8
+max_charge_jump_height = 15.0
+charge_move_speed_multiplier = 0.35
+coyote_time = 0.12
+jump_buffer_time = 0.12
+gravity = 24.0
+fall_gravity_multiplier = 2.2
+max_fall_speed = 45.0
+wall_sprint_min_speed = 8.0
+wall_entry_dot_threshold = -0.6
+wall_climb_speed = 16.0
+wall_strafe_speed_ratio = 0.45
+wall_stick_speed = 4.0
+wall_turn_speed = 16.0
+ledge_topout_forward_speed = 6.0
+ledge_topout_up_speed = 10.5
+ledge_topout_assist_time = 0.28
+wall_jump_horizontal_speed = 12.0
+wall_jump_vertical_speed = 13.5
+wall_reattach_cooldown = 0.2
+mouse_sensitivity = 0.0025
+camera_initial_pitch_deg = -12.5
+camera_min_pitch_deg = -65.0
+camera_max_pitch_deg = 55.0
+camera_spring_length = 5.0
+camera_pivot_height = 1.55
+wall_ray_length = 1.15
+wall_ray_chest_height = 1.2
+wall_ray_foot_height = 0.3
