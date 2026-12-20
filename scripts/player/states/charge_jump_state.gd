@@ -9,6 +9,7 @@ var _charge_elapsed: float = 0.0
 func enter(_previous_state: StringName, _data: Dictionary = {}) -> void:
 	_charge_elapsed = 0.0
 	player.jump_charge_ratio = 0.0
+	player.consume_glide_toggle()
 	player.set_target_fov(get_config().base_fov)
 
 

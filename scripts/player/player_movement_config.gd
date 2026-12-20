@@ -16,9 +16,9 @@ extends Resource
 @export var sprint_speed: float = 18.0
 @export var sprint_accel_rate: float = 5.5
 @export var sprint_deceleration: float = 40.0
-@export var base_fov: float = 75.0
-@export var sprint_fov: float = 88.0
-@export var fov_lerp_speed: float = 7.5
+@export var base_fov: float = 78.0
+@export var sprint_fov: float = 83.0
+@export var fov_lerp_speed: float = 4.0
 
 @export_group("Jump & Gravity")
 @export var jump_velocity: float = 9.5
@@ -52,12 +52,20 @@ extends Resource
 @export var wall_reattach_cooldown: float = 0.2
 
 @export_group("Camera")
-@export var mouse_sensitivity: float = 0.0025
+@export var mouse_sensitivity: float = 0.0018
 @export var camera_initial_pitch_deg: float = -12.5
 @export var camera_min_pitch_deg: float = -65.0
 @export var camera_max_pitch_deg: float = 55.0
 @export var camera_spring_length: float = 5.0
 @export var camera_pivot_height: float = 1.55
+@export var camera_follow_damping: float = 14.0
+@export var camera_follow_max_lag: float = 0.35
+@export var camera_spring_in_damping: float = 20.0
+@export var camera_spring_out_damping: float = 6.0
+
+@export_group("Comfort Mode")
+@export var comfort_mode_default: bool = false
+@export var comfort_mode_shake_multiplier: float = 0.3
 
 @export_group("Wall Sensors")
 @export var wall_ray_length: float = 1.15
@@ -77,8 +85,8 @@ extends Resource
 @export var glide_pitch_deg: float = 68.0
 @export var glide_max_bank_deg: float = 28.0
 @export var glide_pitch_lerp_speed: float = 12.0
-@export var glide_fov_offset: float = 9.0
-@export var glide_fov_lerp_speed: float = 6.5
+@export var glide_fov_offset: float = 3.0
+@export var glide_fov_lerp_speed: float = 3.5
 
 @export_group("Air Dash")
 @export var air_dash_speed: float = 28.0
@@ -87,7 +95,7 @@ extends Resource
 @export var air_dash_max_charges: int = 2
 @export var air_dash_cooldown: float = 0.22
 @export var air_dash_decay_exponent: float = 2.0
-@export var air_dash_fov_offset: float = 14.0
+@export var air_dash_fov_offset: float = 4.0
 
 @export_group("Heavy Landing & Camera Shake")
 @export var heavy_land_speed_threshold: float = 18.0
@@ -95,7 +103,7 @@ extends Resource
 @export var shockwave_max_radius: float = 6.0
 @export var shockwave_duration: float = 0.35
 @export var camera_shake_max_offset: float = 0.35
-@export var camera_shake_max_roll_deg: float = 2.5
+@export var camera_shake_max_roll_deg: float = 0.0
 @export var camera_shake_decay_rate: float = 4.5
 @export var camera_shake_frequency: float = 28.0
 @export var heavy_land_min_trauma: float = 0.35

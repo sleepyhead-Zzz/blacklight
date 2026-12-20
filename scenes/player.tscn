@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Resource" path="res://resources/default_player_movement.tres" id="2_config"]
@@ -12,27 +12,13 @@
 [ext_resource type="Script" path="res://scripts/player/states/wall_sprint_state.gd" id="10_wall"]
 [ext_resource type="Script" path="res://scripts/player/states/glide_state.gd" id="11_glide"]
 [ext_resource type="Script" path="res://scripts/player/states/air_dash_state.gd" id="12_air_dash"]
+[ext_resource type="Script" path="res://scripts/player/player_visual_controller.gd" id="13_visual_ctrl"]
+[ext_resource type="Script" path="res://scripts/vfx/biomass_trail.gd" id="14_trail"]
+[ext_resource type="PackedScene" path="res://assets/characters/protagonist_base.glb" id="15_hero_glb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4
 height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
-albedo_color = Color(0.14, 0.15, 0.18, 1)
-roughness = 0.6
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
-material = SubResource("StandardMaterial3D_body")
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_facing"]
-albedo_color = Color(0.92, 0.15, 0.16, 1)
-roughness = 0.35
-
-[sub_resource type="BoxMesh" id="BoxMesh_facing"]
-material = SubResource("StandardMaterial3D_facing")
-size = Vector3(0.44, 0.16, 0.52)
 
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 2
@@ -46,15 +32,17 @@ shape = SubResource("CapsuleShape3D_body")
 
 [node name="BodyPivot" type="Node3D" parent="."]
 
-[node name="VisualRig" type="Node3D" parent="BodyPivot"]
+[node name="VisualRoot" type="Node3D" parent="BodyPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+script = ExtResource("13_visual_ctrl")
 
-[node name="BodyMesh" type="MeshInstance3D" parent="BodyPivot/VisualRig"]
-mesh = SubResource("CapsuleMesh_body")
+[node name="ModelSlot" type="Node3D" parent="BodyPivot/VisualRoot"]
 
-[node name="FacingIndicator" type="MeshInstance3D" parent="BodyPivot/VisualRig"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.48, -0.35)
-mesh = SubResource("BoxMesh_facing")
+[node name="ProtagonistRig" parent="BodyPivot/VisualRoot/ModelSlot" instance=ExtResource("15_hero_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.9, 0)
+
+[node name="BiomassTrail" type="MeshInstance3D" parent="BodyPivot/VisualRoot"]
+script = ExtResource("14_trail")
 
 [node name="WallRayChest" type="RayCast3D" parent="BodyPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
@@ -74,9 +62,12 @@ collision_mask = 1
 spring_length = 5.0
 margin = 0.25
 
-[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
+[node name="SpringTip" type="Node3D" parent="CameraPivot/SpringArm3D"]
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
 current = true
-fov = 75.0
+fov = 78.0
 near = 0.1
 far = 500.0
 

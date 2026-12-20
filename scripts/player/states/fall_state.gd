@@ -39,11 +39,11 @@ func physics_update(delta: float) -> void:
 		return
 
 	if (
-		player.is_jump_held()
+		player.is_glide_toggle_requested()
 		and not player.has_coyote_time()
-		and player.velocity.y <= 0.0
 		and player.has_glide_clearance()
 	):
+		player.consume_glide_toggle()
 		state_machine.transition_to(&"GlideState")
 		return
 

@@ -7,5 +7,10 @@
 # Read-only open-source reference repos
 _references/
 
+# Local third-party visual reference screenshots
+docs/references/*.jpg
+docs/references/*.png
+docs/references/*.import
+
 # macOS metadata
 .DS_Store

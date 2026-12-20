@@ -96,7 +96,8 @@ func physics_update(delta: float) -> void:
 		return
 
 	if not chest_hit and not foot_hit:
-		if player.is_jump_held() and player.has_glide_clearance():
+		if player.is_glide_toggle_requested() and player.has_glide_clearance():
+			player.consume_glide_toggle()
 			state_machine.transition_to(&"GlideState")
 		else:
 			state_machine.transition_to(&"FallState")

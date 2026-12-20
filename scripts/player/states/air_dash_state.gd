@@ -6,10 +6,15 @@ extends PlayerState
 
 var _dash_dir: Vector3 = Vector3.FORWARD
 var _dash_timer: float = 0.0
+var _resume_glide: bool = false
 
 
-func enter(_previous_state: StringName, _data: Dictionary = {}) -> void:
+func enter(previous_state: StringName, _data: Dictionary = {}) -> void:
 	var cfg := get_config()
+	_resume_glide = (previous_state == &"GlideState")
+	if player.is_glide_toggle_requested():
+		player.consume_glide_toggle()
+		_resume_glide = not _resume_glide
 	player.consume_air_dash()
 	player.set_target_fov(cfg.base_fov + cfg.air_dash_fov_offset)
 
@@ -26,10 +31,14 @@ func exit() -> void:
 	player.set_target_fov(cfg.base_fov)
 	player.air_horizontal_speed_cap = maxf(cfg.move_speed, player.get_horizontal_speed())
 	_dash_timer = 0.0
+	_resume_glide = false
 
 
 func physics_update(delta: float) -> void:
 	var cfg := get_config()
+	if player.is_glide_toggle_requested():
+		player.consume_glide_toggle()
+		_resume_glide = not _resume_glide
 	var duration := maxf(cfg.air_dash_duration, 0.01)
 	var progress := clampf(1.0 - (_dash_timer / duration), 0.0, 1.0)
 	var decay_t := pow(progress, cfg.air_dash_decay_exponent)
@@ -60,7 +69,7 @@ func physics_update(delta: float) -> void:
 		return
 
 	if _dash_timer <= 0.0:
-		if player.is_jump_held() and player.has_glide_clearance():
+		if _resume_glide and player.has_glide_clearance():
 			state_machine.transition_to(&"GlideState")
 		else:
 			state_machine.transition_to(&"FallState")

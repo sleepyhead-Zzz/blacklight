@@ -8,10 +8,11 @@ extends CharacterBody3D
 @export var capture_mouse_on_ready: bool = true
 
 @onready var body_pivot: Node3D = $BodyPivot
-@onready var visual_rig: Node3D = $BodyPivot/VisualRig
+@onready var visual_root: Node3D = $BodyPivot/VisualRoot
+@onready var visual_rig: Node3D = $BodyPivot/VisualRoot
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
-@onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
+@onready var camera: Camera3D = $CameraPivot/Camera3D
 @onready var wall_ray_chest: RayCast3D = $BodyPivot/WallRayChest
 @onready var wall_ray_foot: RayCast3D = $BodyPivot/WallRayFoot
 @onready var state_machine: StateMachine = $StateMachine
@@ -24,15 +25,21 @@ var air_horizontal_speed_cap: float = 7.5
 var air_dashes_remaining: int = 1
 var air_dash_cooldown_timer: float = 0.0
 var last_impact_speed: float = 0.0
+var comfort_mode_enabled: bool = false
 
 var _camera_pitch: float = 0.0
-var _target_fov: float = 75.0
-var _target_fov_lerp_speed: float = 7.5
+var _target_fov: float = 78.0
+var _target_fov_lerp_speed: float = 4.0
 var _target_camera_offset: Vector3 = Vector3.ZERO
 var _current_camera_offset: Vector3 = Vector3.ZERO
+var _camera_follow_lag: Vector3 = Vector3.ZERO
+var _prev_player_pos: Vector3 = Vector3.ZERO
+var _current_spring_length: float = 5.0
+var _physics_ticks: int = 0
 var _camera_trauma: float = 0.0
 var _shake_time: float = 0.0
 var _is_automated_capture: bool = false
+var _glide_toggle_queued: bool = false
 
 
 func _ready() -> void:
@@ -62,17 +69,24 @@ func _detect_automated_capture() -> bool:
 
 
 func _apply_config_to_nodes() -> void:
-	camera_pivot.position.y = config.camera_pivot_height
+	camera_pivot.position = Vector3(0.0, config.camera_pivot_height, 0.0)
 	_camera_pitch = clampf(
 		deg_to_rad(config.camera_initial_pitch_deg),
 		deg_to_rad(config.camera_min_pitch_deg),
 		deg_to_rad(config.camera_max_pitch_deg)
 	)
 	camera_pivot.rotation.x = _camera_pitch
+	camera_pivot.rotation.z = 0.0
 	spring_arm.spring_length = config.camera_spring_length
+	_current_spring_length = config.camera_spring_length
+	camera.position = Vector3(0.0, 0.0, _current_spring_length)
+	camera.rotation = Vector3.ZERO
 	camera.fov = config.base_fov
 	_target_fov = config.base_fov
 	_target_fov_lerp_speed = config.fov_lerp_speed
+	_prev_player_pos = global_position
+	_camera_follow_lag = Vector3.ZERO
+	comfort_mode_enabled = config.comfort_mode_default
 	air_horizontal_speed_cap = config.move_speed
 	air_dashes_remaining = config.air_dash_max_charges
 
@@ -87,12 +101,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_mouse_capture()
 		return
 
+	if event.is_action_pressed(&"toggle_comfort_mode"):
+		toggle_comfort_mode()
+		return
+
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		_apply_camera_look(motion.relative)
 
-	if event.is_action_pressed(&"jump"):
+	if event.is_action_pressed(&"jump") and not event.is_echo():
 		jump_buffer_timer = config.jump_buffer_time
+		_glide_toggle_queued = not _glide_toggle_queued
 
 	state_machine.handle_input(event)
 
@@ -114,13 +133,37 @@ func _physics_process(delta: float) -> void:
 
 	state_machine.physics_update(delta)
 
+	_glide_toggle_queued = false
 	jump_buffer_timer = maxf(jump_buffer_timer - delta, 0.0)
+	_physics_ticks += 1
+
+	var effective_target_fov := config.base_fov if comfort_mode_enabled else _target_fov
 	var fov_weight := 1.0 - exp(-_target_fov_lerp_speed * delta)
-	camera.fov = lerpf(camera.fov, _target_fov, fov_weight)
+	camera.fov = lerpf(camera.fov, effective_target_fov, fov_weight)
+
+	var frame_disp := global_position - _prev_player_pos
+	_prev_player_pos = global_position
+	if frame_disp.length_squared() <= 16.0:
+		_camera_follow_lag -= frame_disp
+		var max_lag := maxf(config.camera_follow_max_lag, 0.0)
+		if max_lag <= 0.0001:
+			_camera_follow_lag = Vector3.ZERO
+		elif _camera_follow_lag.length() > max_lag:
+			_camera_follow_lag = _camera_follow_lag.normalized() * max_lag
+	else:
+		_camera_follow_lag = Vector3.ZERO
+	var follow_weight := 1.0 - exp(-config.camera_follow_damping * delta)
+	_camera_follow_lag = _camera_follow_lag.lerp(Vector3.ZERO, follow_weight)
+
 	var cam_offset_weight := 1.0 - exp(-config.wall_camera_offset_lerp_speed * delta)
 	_current_camera_offset = _current_camera_offset.lerp(_target_camera_offset, cam_offset_weight)
-	camera_pivot.position = Vector3(0.0, config.camera_pivot_height, 0.0) + _current_camera_offset
+	camera_pivot.position = Vector3(0.0, config.camera_pivot_height, 0.0) + _current_camera_offset + _camera_follow_lag
+
+	_update_spring_arm_damping(delta)
 	_update_camera_shake(delta)
+	# Strictly lock camera roll to zero in all states (banking/tilt lives exclusively on VisualRoot).
+	camera_pivot.rotation.z = 0.0
+	camera.rotation.z = 0.0
 	_emit_telemetry()
 
 
@@ -141,6 +184,37 @@ func _apply_camera_look(relative: Vector2) -> void:
 		deg_to_rad(config.camera_max_pitch_deg)
 	)
 	camera_pivot.rotation.x = _camera_pitch
+	camera_pivot.rotation.z = 0.0
+
+
+func toggle_comfort_mode() -> void:
+	set_comfort_mode(not comfort_mode_enabled)
+
+
+func set_comfort_mode(enabled: bool) -> void:
+	if comfort_mode_enabled == enabled:
+		return
+	comfort_mode_enabled = enabled
+	if comfort_mode_enabled:
+		if camera != null:
+			camera.fov = config.base_fov
+		_camera_trauma *= clampf(config.comfort_mode_shake_multiplier, 0.0, 1.0)
+	if GameEventBus.instance != null:
+		GameEventBus.instance.comfort_mode_toggled.emit(comfort_mode_enabled)
+	_emit_telemetry()
+
+
+func _update_spring_arm_damping(delta: float) -> void:
+	if spring_arm == null or camera == null:
+		return
+	var desired_length := config.camera_spring_length
+	if _physics_ticks > 1:
+		var hit_len := spring_arm.get_hit_length()
+		desired_length = clampf(hit_len, 0.35, config.camera_spring_length)
+	var rate := config.camera_spring_in_damping if desired_length < _current_spring_length else config.camera_spring_out_damping
+	var weight := 1.0 - exp(-rate * delta)
+	_current_spring_length = lerpf(_current_spring_length, desired_length, weight)
+	camera.position = Vector3(0.0, 0.0, _current_spring_length)
 
 
 func set_target_fov(target_fov: float, lerp_speed: float = -1.0) -> void:
@@ -155,17 +229,27 @@ func set_camera_offset(world_offset: Vector3) -> void:
 func reset_camera_offset() -> void:
 	_target_camera_offset = Vector3.ZERO
 	_current_camera_offset = Vector3.ZERO
+	_camera_follow_lag = Vector3.ZERO
+	_prev_player_pos = global_position
+	_current_spring_length = config.camera_spring_length
 	if camera_pivot != null:
 		camera_pivot.position = Vector3(0.0, config.camera_pivot_height, 0.0)
+		camera_pivot.rotation.z = 0.0
+	if camera != null:
+		camera.position = Vector3(0.0, 0.0, _current_spring_length)
+		camera.rotation.z = 0.0
 
 
 func reset_visual_pose() -> void:
-	if visual_rig != null:
-		visual_rig.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.9, 0.0))
+	if visual_root != null:
+		visual_root.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.9, 0.0))
 
 
 func _on_camera_shake_requested(trauma: float) -> void:
-	_camera_trauma = clampf(_camera_trauma + maxf(trauma, 0.0), 0.0, 1.0)
+	var scaled_trauma := maxf(trauma, 0.0)
+	if comfort_mode_enabled:
+		scaled_trauma *= clampf(config.comfort_mode_shake_multiplier, 0.0, 1.0)
+	_camera_trauma = clampf(_camera_trauma + scaled_trauma, 0.0, 1.0)
 
 
 func reset_camera_shake() -> void:
@@ -183,12 +267,14 @@ func _update_camera_shake(delta: float) -> void:
 	if _camera_trauma <= 0.001:
 		if _camera_trauma > 0.0:
 			reset_camera_shake()
+		camera.rotation.z = 0.0
 		return
 	_shake_time += delta * config.camera_shake_frequency
 	var shake := _camera_trauma * _camera_trauma
 	camera.h_offset = sin(_shake_time * 1.0) * config.camera_shake_max_offset * shake
 	camera.v_offset = cos(_shake_time * 1.37) * config.camera_shake_max_offset * shake
-	camera.rotation.z = sin(_shake_time * 0.83) * deg_to_rad(config.camera_shake_max_roll_deg) * shake
+	# Strictly zero horizontal roll even during heavy impacts.
+	camera.rotation.z = 0.0
 	_camera_trauma *= exp(-config.camera_shake_decay_rate * delta)
 	if _camera_trauma <= 0.001:
 		reset_camera_shake()
@@ -226,6 +312,15 @@ func is_jump_requested() -> bool:
 
 func is_jump_held() -> bool:
 	return Input.is_action_pressed(&"jump")
+
+
+func is_glide_toggle_requested() -> bool:
+	return _glide_toggle_queued
+
+
+func consume_glide_toggle() -> void:
+	_glide_toggle_queued = false
+	jump_buffer_timer = 0.0
 
 
 func is_sprint_pressed() -> bool:
@@ -390,6 +485,9 @@ func get_telemetry() -> Dictionary:
 		"is_sprinting": state_name == "SprintState" or state_name == "WallSprintState",
 		"air_dashes_remaining": air_dashes_remaining,
 		"last_impact_speed": last_impact_speed,
+		"comfort_mode": comfort_mode_enabled,
+		"total_speed": velocity.length(),
+		"camera_roll": camera.rotation.z if camera != null else 0.0,
 	}
 
 

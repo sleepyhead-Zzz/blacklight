@@ -7,30 +7,30 @@ layer = 10
 script = ExtResource("1_hud")
 
 [node name="RootPanel" type="PanelContainer" parent="."]
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 388.0
-offset_bottom = 40.0
+offset_left = 14.0
+offset_top = 14.0
+offset_right = 336.0
+offset_bottom = 36.0
 
 [node name="Margin" type="MarginContainer" parent="RootPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 10
+theme_override_constants/margin_left = 11
+theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_bottom = 8
 
 [node name="VBox" type="VBoxContainer" parent="RootPanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="TitleLabel" type="Label" parent="RootPanel/Margin/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "BLACKLIGHT // SLICE 1.3 TELEMETRY [F3]"
+theme_override_font_sizes/font_size = 12
+text = "BLACKLIGHT // SLICE 1.6 MANHATTAN [F3] [F6:SCENE]"
 
 [node name="MetricsLabel" type="Label" parent="RootPanel/Margin/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 11
 text = "INITIALIZING..."
 
 [node name="ChargeContainer" type="VBoxContainer" parent="RootPanel/Margin/VBox"]

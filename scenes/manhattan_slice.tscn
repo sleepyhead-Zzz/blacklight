@@ -1,0 +1,110 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://scripts/gym/manhattan_controller.gd" id="1_ctrl"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/debug_hud.tscn" id="3_hud"]
+[ext_resource type="Script" path="res://scripts/vfx/vfx_spawner.gd" id="4_vfx"]
+[ext_resource type="PackedScene" path="res://scenes/ui/comfort_reticle.tscn" id="5_reticle"]
+[ext_resource type="Script" path="res://scripts/audio/procedural_audio.gd" id="6_audio"]
+[ext_resource type="Texture2D" path="res://assets/hdri/manhattan_daylight.hdr" id="7_hdri"]
+[ext_resource type="Script" path="res://scripts/gym/manhattan_city_builder.gd" id="8_city_builder"]
+[ext_resource type="Resource" path="res://resources/manhattan_city_config.tres" id="9_city_cfg"]
+[ext_resource type="Resource" path="res://resources/manhattan_player_movement.tres" id="10_player_cfg"]
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_sky"]
+panorama = ExtResource("7_hdri")
+energy_multiplier = 1.15
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("PanoramaSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+background_energy_multiplier = 1.0
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+ambient_light_color = Color(0.68, 0.75, 0.85, 1)
+ambient_light_sky_contribution = 0.72
+ambient_light_energy = 0.75
+tonemap_mode = 3
+tonemap_exposure = 1.0
+tonemap_white = 6.0
+ssr_enabled = false
+ssao_enabled = true
+ssao_radius = 1.5
+ssao_intensity = 1.15
+ssao_power = 1.2
+glow_enabled = true
+glow_normalized = true
+glow_intensity = 0.25
+glow_strength = 0.65
+glow_bloom = 0.03
+glow_blend_mode = 1
+glow_hdr_threshold = 1.6
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.68, 0.73, 0.79, 1)
+fog_light_energy = 0.95
+fog_depth_begin = 65.0
+fog_depth_end = 420.0
+fog_depth_curve = 1.15
+volumetric_fog_enabled = false
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.06
+adjustment_saturation = 0.84
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(400, 1, 400)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+size = Vector3(400, 1, 400)
+
+[node name="ManhattanSlice" type="Node3D"]
+script = ExtResource("1_ctrl")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_main")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.829038, -0.374173, 0.415561, 0, 0.743145, 0.669131, -0.559193, -0.554735, 0.616095, 0, 80, 0)
+light_color = Color(1, 0.97, 0.92, 1)
+light_energy = 1.75
+shadow_enabled = true
+shadow_opacity = 0.72
+directional_shadow_mode = 2
+directional_shadow_max_distance = 180.0
+
+[node name="Floor" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="FloorCollision" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="FloorMesh" type="MeshInstance3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+layers = 3
+mesh = SubResource("BoxMesh_floor")
+
+[node name="Buildings" type="Node3D" parent="."]
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 14)
+config = ExtResource("10_player_cfg")
+
+[node name="DebugHUD" parent="." instance=ExtResource("3_hud")]
+
+[node name="ComfortReticle" parent="." instance=ExtResource("5_reticle")]
+
+[node name="VfxSpawner" type="Node3D" parent="."]
+script = ExtResource("4_vfx")
+config = ExtResource("10_player_cfg")
+
+[node name="ProceduralAudio" type="Node" parent="."]
+script = ExtResource("6_audio")
+
+[node name="EnvironmentDress" type="Node3D" parent="."]
+script = ExtResource("8_city_builder")
+config = ExtResource("9_city_cfg")

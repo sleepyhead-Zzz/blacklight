@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ManhattanCityConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gym/manhattan_city_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+avenue_half_width = 12.0
+sidewalk_width = 5.5
+cross_street_z = 54.0
+cross_road_half_width = 9.0
+skyline_count = 88
+skyline_inner_radius = 145.0
+skyline_mid_radius = 280.0
+skyline_outer_radius = 480.0
+skyline_min_height = 38.0
+skyline_max_height = 180.0
+tree_spacing = 18.0
+lamp_spacing = 24.0
+taxi_count = 8
+seed = 202616

@@ -1,24 +1,43 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/vfx/landing_shockwave.gd" id="1_shockwave"]
 
-[sub_resource type="TorusMesh" id="TorusMesh_outer"]
-inner_radius = 0.84
-outer_radius = 1.0
-rings = 32
-ring_segments = 12
-
-[sub_resource type="TorusMesh" id="TorusMesh_inner"]
-inner_radius = 0.62
-outer_radius = 0.78
-rings = 32
-ring_segments = 12
+[sub_resource type="PlaneMesh" id="PlaneMesh_wave"]
+size = Vector2(2, 2)
+subdivide_width = 1
+subdivide_depth = 1
 
 [node name="LandingShockwave" type="Node3D"]
 script = ExtResource("1_shockwave")
 
+[node name="CraterDecal" type="Decal" parent="."]
+size = Vector3(8.5, 2.2, 8.5)
+upper_fade = 0.25
+lower_fade = 0.6
+cull_mask = 2
+
 [node name="OuterRing" type="MeshInstance3D" parent="."]
-mesh = SubResource("TorusMesh_outer")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_wave")
 
 [node name="InnerRing" type="MeshInstance3D" parent="."]
-mesh = SubResource("TorusMesh_inner")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_wave")
+
+[node name="BiomassSpikes" type="Node3D" parent="."]
+
+[node name="DebrisParticles" type="GPUParticles3D" parent="."]
+emitting = false
+cast_shadow = 0
+
+[node name="DustParticles" type="GPUParticles3D" parent="."]
+emitting = false
+cast_shadow = 0
+
+[node name="ImpactFlash" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0)
+light_color = Color(1, 0.22, 0.12, 1)
+light_energy = 10.0
+omni_range = 16.0

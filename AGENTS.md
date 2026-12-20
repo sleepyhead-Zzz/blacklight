@@ -27,3 +27,8 @@
   ```bash
   mise exec -- godot --path . --windowed --resolution 1280x720 -- --capture
   ```
+
+## 5. 美术审美与资产防跑偏红线（视觉改动必读）
+- **开工必读**：改动任何场景、材质、Shader、灯光、角色或 VFX 前，必须先读 [docs/ART_BIBLE.md](docs/ART_BIBLE.md) 与 [docs/GODOT_PITFALLS.md](docs/GODOT_PITFALLS.md)。
+- **对照原版自审**：汇报视觉任务完成前，若 `docs/references/` 内有参考截图，**必须**用 `read_file` 同步对照原版图与本次实机 `--capture` 图，并逐项排查 `docs/ART_BIBLE.md` 审美黑名单（严禁黑夜霓虹、角色衣服发红光、塑料红锥子、方块粒子、窄巷方盒楼）；命中任一项必须当场返工。
+- **资产边界红线**：人形主角、写实车辆与复杂纽约楼群严禁用 `BoxMesh`/`SphereMesh` 硬拼或拿科幻甲兵凑合；优先检测 `assets/dropin/`（见 [docs/DROPIN_GUIDE.md](docs/DROPIN_GUIDE.md)）或 CC0 真模型，仍缺关键 3D 资产时直接给出简洁下载指引让用户补件。

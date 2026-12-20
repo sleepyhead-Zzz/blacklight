@@ -8,6 +8,7 @@ func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 	var cfg := get_config()
 	player.consume_coyote_time()
 	player.consume_jump_buffer()
+	player.consume_glide_toggle()
 
 	if data.has("override_velocity"):
 		player.velocity = data["override_velocity"]
@@ -24,6 +25,11 @@ func physics_update(delta: float) -> void:
 
 	if player.is_air_dash_requested() and player.can_air_dash():
 		state_machine.transition_to(&"AirDashState")
+		return
+
+	if player.is_glide_toggle_requested() and player.has_glide_clearance():
+		player.consume_glide_toggle()
+		state_machine.transition_to(&"GlideState")
 		return
 
 	var move_dir := player.get_camera_relative_direction()

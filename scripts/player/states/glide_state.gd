@@ -33,6 +33,8 @@ func enter(_previous_state: StringName, _data: Dictionary = {}) -> void:
 	# Crisp "catch the air" lift arrest on glide entry
 	if player.velocity.y < -cfg.glide_min_fall_speed:
 		player.velocity.y = maxf(player.velocity.y * 0.35, -cfg.glide_max_fall_speed)
+	elif player.velocity.y > 0.0:
+		player.velocity.y = minf(player.velocity.y * 0.35, 2.0)
 
 
 func exit() -> void:
@@ -47,7 +49,8 @@ func physics_update(delta: float) -> void:
 		state_machine.transition_to(&"AirDashState")
 		return
 
-	if not player.is_jump_held():
+	if player.is_glide_toggle_requested():
+		player.consume_glide_toggle()
 		state_machine.transition_to(&"FallState")
 		return
 
