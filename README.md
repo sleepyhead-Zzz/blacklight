@@ -169,10 +169,12 @@ blacklight/
 
 ## Documentation
 
-- [docs/ART_BIBLE.md](docs/ART_BIBLE.md) — Visual direction & daylight Manhattan aesthetic rules
-- [docs/GODOT_PITFALLS.md](docs/GODOT_PITFALLS.md) — Godot 4.8 shader, skeleton, decal, and particle notes
-- [docs/DROPIN_GUIDE.md](docs/DROPIN_GUIDE.md) — Optional external `assets/dropin/` model replacement guide
-- [docs/SLICE_PLAN.md](docs/SLICE_PLAN.md) — Vertical slice engineering roadmap
+- [docs/README.md](docs/README.md) — Documentation hub, cross-session reading router & SSOT governance
+- [docs/00_VISION_AND_SCOPE.md](docs/00_VISION_AND_SCOPE.md) — Product vision, vertical slice scope, IP-sanitized naming & L0–L3 rubric
+- [docs/01_PARITY_AUDIT_AND_ROADMAP.md](docs/01_PARITY_AUDIT_AND_ROADMAP.md) — Evidence-backed v0.4.0 parity audit & P0–P4 refinement roadmap
+- [docs/ART_BIBLE.md](docs/ART_BIBLE.md) — Full-system AAA visual direction, physical rendering calibration & blacklist
+- [docs/DROPIN_GUIDE.md](docs/DROPIN_GUIDE.md) — High-detail external 3D/mocap/audio asset manifest & `assets/dropin/` contracts
+- [docs/GODOT_PITFALLS.md](docs/GODOT_PITFALLS.md) — Godot 4.8 shader, skeleton, export, VFX & performance notes
 - [assets/LICENSES.md](assets/LICENSES.md) — Complete third-party & remodeled asset provenance
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Contribution guidelines & PR checklist
 

@@ -169,10 +169,12 @@ blacklight/
 
 ## 延伸文档
 
-- [docs/ART_BIBLE.md](docs/ART_BIBLE.md) — 白昼曼哈顿视觉标尺与审美红线
-- [docs/GODOT_PITFALLS.md](docs/GODOT_PITFALLS.md) — Godot 4.8 着色器、骨骼、贴花与粒子实战避坑
-- [docs/DROPIN_GUIDE.md](docs/DROPIN_GUIDE.md) — `assets/dropin/` 可选自定义外部模型替换指南
-- [docs/SLICE_PLAN.md](docs/SLICE_PLAN.md) — 垂直切片演进规划
+- [docs/README.md](docs/README.md) — 设计与工程文档总索引及按需阅读路由
+- [docs/00_VISION_AND_SCOPE.md](docs/00_VISION_AND_SCOPE.md) — 产品愿景、垂直切片边界、IP 脱敏词表与 L0–L3 成熟度标准
+- [docs/01_PARITY_AUDIT_AND_ROADMAP.md](docs/01_PARITY_AUDIT_AND_ROADMAP.md) — v0.4.0 全量实证差距审计矩阵与 P0–P4 精修路线图
+- [docs/ART_BIBLE.md](docs/ART_BIBLE.md) — 全系统 AAA 视觉标尺、物理渲染校准与审美黑名单
+- [docs/DROPIN_GUIDE.md](docs/DROPIN_GUIDE.md) — 外部高精度 3D/动捕/音频资产清单与 `assets/dropin/` 接驳规范
+- [docs/GODOT_PITFALLS.md](docs/GODOT_PITFALLS.md) — Godot 4.8 着色器、骨骼、导出与性能实战避坑库
 - [assets/LICENSES.md](assets/LICENSES.md) — 第三方与重制资产完整溯源和许可说明
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 贡献指南与 PR 验收清单
 

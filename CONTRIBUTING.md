@@ -21,8 +21,8 @@ godot --path .
 
 ## Architecture & Engineering Rules
 
-Please review [AGENTS.md](AGENTS.md), [docs/ART_BIBLE.md](docs/ART_BIBLE.md),
-and [docs/GODOT_PITFALLS.md](docs/GODOT_PITFALLS.md) before making changes:
+Please review [AGENTS.md](AGENTS.md), [docs/README.md](docs/README.md),
+[docs/ART_BIBLE.md](docs/ART_BIBLE.md), and [docs/GODOT_PITFALLS.md](docs/GODOT_PITFALLS.md) before making changes:
 
 1. **Node-Based FSM**: Keep player states isolated under `scripts/player/states/*.gd` instead of piling branches into `scripts/player/player.gd`.
 2. **EventBus Communication**: Use the `EventBus` autoload (`scripts/core/event_bus.gd`) for cross-module communication; avoid fragile relative node paths.
