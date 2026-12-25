@@ -1,2 +1,19 @@
-[tools]
-"github:godotengine/godot" = { version = "4.8-stable", asset_pattern = "Godot_v*_macos.arm64.zip", bin_path = "Godot.app/Contents/MacOS" }
+[tools."github:godotengine/godot"]
+version = "4.8-stable"
+
+[tools."github:godotengine/godot".platforms.macos-arm64]
+asset_pattern = "Godot_v*_macos.arm64.zip"
+bin_path = "Godot.app/Contents/MacOS"
+
+[tools."github:godotengine/godot".platforms.macos-x64]
+asset_pattern = "Godot_v*_macos.x86_64.zip"
+bin_path = "Godot.app/Contents/MacOS"
+
+[tools."github:godotengine/godot".platforms.linux-x64]
+asset_pattern = "Godot_v*_linux.x86_64.zip"
+
+[tools."github:godotengine/godot".platforms.linux-arm64]
+asset_pattern = "Godot_v*_linux.arm64.zip"
+
+[tools."github:godotengine/godot".platforms.windows-x64]
+asset_pattern = "Godot_v*_win64.exe.zip"

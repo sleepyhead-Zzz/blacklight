@@ -1,5 +1,6 @@
-# Godot 4 generated cache
+# Godot 4 generated cache & local export credentials
 .godot/
+export_presets.cfg
 
 # Local verification & capture artifacts
 .tmp/
@@ -7,14 +8,19 @@
 # Read-only open-source reference repos
 _references/
 
-# Local third-party visual reference screenshots
+# Local third-party visual reference screenshots (not redistributable)
 docs/references/*.jpg
 docs/references/*.png
 docs/references/*.import
 
-# macOS metadata
+# OS & editor metadata
 .DS_Store
+Thumbs.db
+*.swp
+*.swo
 
-# Python bytecode
+# Python environments & bytecode
+.venv/
 __pycache__/
 *.pyc
+.pytest_cache/

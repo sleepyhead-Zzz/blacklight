@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.8-stable"
+
+jobs:
+  verify:
+    name: Headless Verification (Godot 4.8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check repository hygiene (no hardcoded personal paths)
+        run: |
+          if git grep -nE '(/Users/|/home/|file:///Users/|C:\\\\Users\\\\)' -- ':!.github/workflows/ci.yml'; then
+            echo "ERROR: Found hardcoded local machine paths in tracked files." >&2
+            exit 1
+          fi
+
+      - name: Cache Godot ${{ env.GODOT_VERSION }}
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/godot
+          key: godot-${{ runner.os }}-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot ${{ env.GODOT_VERSION }} (Linux x86_64)
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/godot
+          ARCHIVE="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${ARCHIVE}"
+          curl -fSL "$URL" -o "/tmp/${ARCHIVE}"
+          unzip -qo "/tmp/${ARCHIVE}" -d ~/.local/godot
+          chmod +x ~/.local/godot/Godot_v${GODOT_VERSION}_linux.x86_64
+          rm -f "/tmp/${ARCHIVE}"
+
+      - name: Run full headless verification suite
+        env:
+          GODOT_BIN: ${{ github.workspace }}/../.godot-bin
+        run: |
+          ln -sf "$HOME/.local/godot/Godot_v${GODOT_VERSION}_linux.x86_64" "$GODOT_BIN"
+          bash tools/verify.sh

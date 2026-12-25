@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Asset Licenses & Attribution
+    url: https://github.com/sleepyhead-Zzz/blacklight/blob/main/assets/LICENSES.md
+    about: Inspect all CC0 1.0 and MIT third-party asset sources used in this project.
+  - name: Contributing Guide
+    url: https://github.com/sleepyhead-Zzz/blacklight/blob/main/CONTRIBUTING.md
+    about: Review architecture rules and local verification commands before opening a PR.

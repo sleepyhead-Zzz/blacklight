@@ -16,7 +16,7 @@
 1. **引擎保持 Godot 4.8 Forward+（Apple M1 Pro）**：硬件性能远超 2009 年 PS3/X360《虐杀原形 1》（Slice 1.5 全开 SSR+SSAO+体积雾稳态实测 `118.0 FPS`），问题在资产与美术方向，不在引擎。
 2. **两步走半自动 1:1 路线**：
    - **Phase 1**：立刻重做正宗《虐杀原形 1》**冷灰白昼阴晴曼哈顿中城大道**、洗白主角、物理水泥尘爆与舒展镜头，并预埋 `assets/dropin/` 自动热替换管线。
-   - **Phase 2**：若 `assets/dropin/` 已存在用户按 [DROPIN_GUIDE.md](file:///Users/sleepyhead/Code/blacklight/docs/DROPIN_GUIDE.md) 放入的真模型/动画（`hero.{glb,fbx}`、`animations/*.{glb,fbx}`、`taxi.{glb,fbx}`、`buildings/*.{glb,fbx}`），立即自动挂载、骨骼对齐并接入流畅跑酷动画！
+   - **Phase 2**：若 `assets/dropin/` 已存在按 [DROPIN_GUIDE.md](DROPIN_GUIDE.md) 放入的外部真模型/动画（`hero.{glb,fbx}`、`animations/*.{glb,fbx}`、`taxi.{glb,fbx}`、`buildings/*.{glb,fbx}`），自动挂载、骨骼对齐并接入流畅跑酷动画。
 3. **双场景共存策略**：**完整保留 `scenes/gym_movement.tscn` 及其 8 栋楼物理契约与全部 110 项自动化测试**（零破坏）；新建宽阔 **400m × 400m `scenes/manhattan_slice.tscn`** 并设为 `run/main_scene`（运行时按 `F6` 自由互切）。
 4. **视觉标杆**：**《虐杀原形 1》经典冷灰白昼/阴晴曼哈顿**——高远灰蓝薄云天空 + 自然室外阳光与空气雾透视 + 24m 宽四车道大道（建筑间 **35m 开阔间距**）+ 阶梯退台纽约楼群/防火梯/雨棚/行道树/黄出租车 + **平时零发光**的哑光黑皮衣灰卫衣主角 + **写实水泥尘爆物理砸地**。
 
@@ -190,7 +190,7 @@ flowchart LR
 ### Slice 1.6-D：主入口切换、文档与回归测试
 
 1. **[MODIFY] `project.godot`**：将 `run/main_scene` 设为 `"res://scenes/manhattan_slice.tscn"`（同时在 `DebugHUD` 标题/提示中写清 `F6` 可切回旧操场）。
-2. **[MODIFY] `SLICE_PLAN.md`**：新增 Slice 1.6 条目记录。
+2. **[MODIFY] `docs/SLICE_PLAN.md`**：新增 Slice 1.6 条目记录。
 3. **[MODIFY] `tests/run_tests.gd`**：
    - **完整保留既有 110 项测试**（它们继续实例化 `gym_movement.tscn` 并 100% 通过！）。
    - 追加 Slice 1.6 测试组：
@@ -235,12 +235,4 @@ flowchart LR
      - **主角洗白与物理砸地**：哑光黑皮衣 + 灰卫衣零发红光；重落地是写实灰白水泥尘爆 + 碎石飞溅 + 地面裂纹（零红锥子、零激光环、零方块粒子）。
      - 若发现任何丑点或穿模，当场修正并重截复验！
 3. **帧率实测**：在 Apple M1 Pro 1280×720 窗口预热 90 帧后采样 120 帧稳态 FPS，要求 **≥ 60 FPS**（预计可达 120+ FPS）。
-4. **对抗终审与总结**：跑 `adversarial-critic` 审查本轮 Diff，修复任何真实 P0/P1 问题并复验 `verify.sh` 后，将最终 5 张截屏拷入产物目录并生成 `walkthrough.md`。
-
----
-
-## 6. 新会话一键启动口令（直接复制粘贴）
-
-打开新会话后，直接发送下面这段话即可立即开工：
-
-> 请读取 `/Users/sleepyhead/Code/blacklight/docs/SLICE_1_6_PLAN.md` 并严格按计划执行 Blacklight Slice 1.6（先检查 `assets/dropin/` 目录，如果我已放入外部模型/动画/出租车/建筑文件就一并完成 Phase 2 接驳融合；若为空则完成 Phase 1 白昼曼哈顿重构并保留全部自动接驳接口）。全程跑通 `bash tools/verify.sh`、5 组 1280×720 实机截屏逐张读图精修、Apple M1 Pro 帧率实测和 `adversarial-critic` 终审，最后给我生成 `walkthrough.md` 和启动命令。
+4. **对抗终审与总结**：核查 Diff 并复验 `bash tools/verify.sh` 与实机截屏。

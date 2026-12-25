@@ -1,0 +1,24 @@
+name: Feature Request
+description: Suggest an enhancement to traversal, combat, world systems, visuals, or tooling.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Motivation
+      description: What gameplay or engineering problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: Outline the expected behavior and how it fits the node-FSM / EventBus / data-driven architecture.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Acceptance & Test Criteria
+      description: How should this feature be verified in `tests/suites/` or visual captures?

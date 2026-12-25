@@ -22,6 +22,7 @@ Run via:
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 import bpy
@@ -40,8 +41,10 @@ UAL_GLTF = ROOT / "assets" / "dropin" / "animations" / "AnimationLibrary_Godot_S
 MALE_BLEND = WS1_CACHE / "human_base_meshes__body-realistic-male.blend"
 ACG_DIR = WS2_CACHE / "ambientcg" / "Ground093A"
 NANO_BIOMASS = Path(
-    "/Users/sleepyhead/.gemini/antigravity/brain/d4ceda38-ccaa-4f7c-ae60-1a8d985742a1/"
-    "red_zone_biomass_wall_albedo_1798192545935.jpg"
+    os.environ.get(
+        "BLACKLIGHT_CUSTOM_BIOMASS_TEX",
+        str(REMASTER_CACHE / "red_zone_biomass_wall_albedo.jpg"),
+    )
 )
 OUT_GLB = ROOT / "assets" / "remodeled" / "characters" / "hunter" / "hunter_brawler.glb"
 

@@ -11,7 +11,7 @@
 ## 2. 主角写实标准
 - **服装与材质**：朴素写实的哑光黑皮夹克 + 浅灰连帽卫衣 + 深蓝灰牛仔裤 + 磨损军靴，**静止、行走、冲刺、爬墙、滑翔时零自发光**（`biomass_intensity = 0.0`）。
 - **生物质克制**：平时触须完全隐藏（`0.0`），绝不顶着红刺满街跑；仅在 `AirDash` 或极端砸地/战斗瞬间克制闪现极短的暗黑红有机残影。
-- **真模型优先**：优先加载 `assets/dropin/hero.*` 与 `assets/dropin/animations/*`（见 [DROPIN_GUIDE.md](file:///Users/sleepyhead/Code/blacklight/docs/DROPIN_GUIDE.md)），严禁用科幻甲兵或 `BoxMesh`/`SphereMesh` 硬拼人体。
+- **真模型优先**：优先加载 `assets/dropin/hero.*` 与 `assets/dropin/animations/*`（见 [DROPIN_GUIDE.md](DROPIN_GUIDE.md)），严禁用科幻甲兵或 `BoxMesh`/`SphereMesh` 硬拼人体。
 
 ## 3. 特效写实标准
 - **重落地砸地**：以**物理水泥裂坑（仅投射地面层 `cull_mask=2`）+ 滚滚灰白混凝土尘爆 + 飞溅碎石块 + 淡灰半透明空气冲击波**为核心。

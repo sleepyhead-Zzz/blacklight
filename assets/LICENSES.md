@@ -1,5 +1,7 @@
 # Third-Party & Remodeled Asset Licenses
 
+> **Repository Licensing Summary**: Project source code is licensed under the **[MIT License](../LICENSE)**, project-authored assets under `assets/` are dedicated to the public domain under **CC0 1.0 Universal**, and all bundled third-party assets are verified **CC0 1.0 Universal** or **MIT** as listed below.
+
 All external and remodeled assets bundled under `assets/` are verified **CC0 1.0 Universal (Public Domain)** or permissive open-source (**MIT**) for commercial and non-commercial use. All raw upstream `.blend`/`.zip` source archives are cached strictly outside `res://assets/` during generation (`.tmp/cc0_cache/`), with final Godot-ready `.glb`, `.hdr`, `.png`, and `.wav` deliverables built reproducibly via `tools/remodel_assets/*.py`.
 
 ---

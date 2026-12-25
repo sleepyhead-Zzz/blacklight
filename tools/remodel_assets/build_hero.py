@@ -23,6 +23,7 @@ Run via:
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 import bpy
@@ -40,8 +41,10 @@ BAKED_TEX_DIR = REMASTER_CACHE / "hero_tex"
 UAL_GLTF = ROOT / "assets" / "dropin" / "animations" / "AnimationLibrary_Godot_Standard.gltf"
 MALE_BLEND = WS1_CACHE / "human_base_meshes__body-realistic-male.blend"
 NANO_LEATHER = Path(
-    "/Users/sleepyhead/.gemini/antigravity/brain/d4ceda38-ccaa-4f7c-ae60-1a8d985742a1/"
-    "distressed_matte_black_leather_albedo_1798192544179.jpg"
+    os.environ.get(
+        "BLACKLIGHT_CUSTOM_LEATHER_TEX",
+        str(REMASTER_CACHE / "distressed_matte_black_leather_albedo.jpg"),
+    )
 )
 OUT_GLB = ROOT / "assets" / "remodeled" / "hero" / "alex_mercer.glb"
 

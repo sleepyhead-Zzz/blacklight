@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "ERROR: tools/capture_window.sh uses macOS CoreGraphics/screencapture." >&2
+  echo "Use Godot's built-in cross-platform capture flag instead:" >&2
+  echo "  godot --path . --windowed --resolution 1280x720 -- --capture" >&2
+  exit 1
+fi
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="$ROOT_DIR/.tmp"
 RAW_PNG="$OUT_DIR/window_view_raw.png"

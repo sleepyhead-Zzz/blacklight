@@ -30,6 +30,7 @@ Run via:
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 import bpy
@@ -46,8 +47,10 @@ WS2_TEX = ROOT / ".tmp" / "cc0_cache" / "ws2" / "polyhaven" / "textures"
 REMASTER_CACHE = ROOT / ".tmp" / "cc0_cache" / "remaster_chars"
 BAKED_TEX = REMASTER_CACHE / "weapons_tex"
 NANO_BIOMASS = Path(
-    "/Users/sleepyhead/.gemini/antigravity/brain/d4ceda38-ccaa-4f7c-ae60-1a8d985742a1/"
-    "red_zone_biomass_wall_albedo_1798192545935.jpg"
+    os.environ.get(
+        "BLACKLIGHT_CUSTOM_BIOMASS_TEX",
+        str(REMASTER_CACHE / "red_zone_biomass_wall_albedo.jpg"),
+    )
 )
 OUT_DIR = ROOT / "assets" / "remodeled" / "weapons"
 

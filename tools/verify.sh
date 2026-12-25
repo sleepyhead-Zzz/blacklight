@@ -7,6 +7,10 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 resolve_godot() {
+  if [[ -n "${GODOT_BIN:-}" && -x "$GODOT_BIN" ]]; then
+    echo "$GODOT_BIN"
+    return 0
+  fi
   if command -v mise >/dev/null 2>&1; then
     local mise_bin
     if mise_bin="$(mise which godot 2>/dev/null || true)" && [[ -n "$mise_bin" && -x "$mise_bin" ]]; then
@@ -18,11 +22,13 @@ resolve_godot() {
       return 0
     fi
   fi
-  if command -v godot >/dev/null 2>&1; then
-    command -v godot
-    return 0
-  fi
-  echo "ERROR: godot binary not found via mise or PATH." >&2
+  for candidate in godot godot4 Godot Godot_v4.8-stable_linux.x86_64; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      command -v "$candidate"
+      return 0
+    fi
+  done
+  echo "ERROR: godot binary not found via GODOT_BIN, mise, or PATH." >&2
   exit 1
 }
 
