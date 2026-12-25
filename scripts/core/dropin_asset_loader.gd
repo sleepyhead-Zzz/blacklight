@@ -1,12 +1,44 @@
 class_name DropinAssetLoader
 extends RefCounted
 
-## Optional drop-in GLB/GLTF/FBX loader for hero, animations, taxis, and buildings.
-## Safely returns empty/null/0 when res://assets/dropin/ is missing or empty.
+## Unified GLB/GLTF/FBX loader for remodeled CC0 assets (res://assets/remodeled/) and
+## optional user drop-ins (res://assets/dropin/) across hero, characters, weapons,
+## vehicles, buildings, props, and multi-clip animation libraries.
+## Always strips accidental CollisionShape3D/CollisionObject3D nodes and safely returns
+## empty/null/0 when optional directories or files are absent.
 
+const REMODELED_ROOT: String = "res://assets/remodeled"
 const DROPIN_ROOT: String = "res://assets/dropin"
 const SUPPORTED_EXTS: PackedStringArray = ["glb", "gltf", "fbx"]
-const LOOPING_ANIMATIONS: PackedStringArray = ["Idle", "Walk", "Run", "WallRun"]
+const LOOPING_ANIMATIONS: PackedStringArray = [
+	"Idle",
+	"Walk",
+	"Run",
+	"WallRun",
+	"Glide",
+	"CrouchIdle",
+	"CrouchWalk",
+	"Driving",
+	"Walker_Shamble",
+	"WallRun_Loop",
+	"Glide_Dive",
+]
+
+
+static func find_remodeled_file(rel_path_or_base: String) -> String:
+	if rel_path_or_base.is_empty():
+		return ""
+	if rel_path_or_base.begins_with("res://"):
+		return rel_path_or_base if ResourceLoader.exists(rel_path_or_base) else ""
+	var direct: String = "%s/%s" % [REMODELED_ROOT, rel_path_or_base]
+	if ResourceLoader.exists(direct):
+		return direct
+	if rel_path_or_base.get_extension().is_empty():
+		for ext: String in SUPPORTED_EXTS:
+			var candidate: String = "%s.%s" % [direct, ext]
+			if ResourceLoader.exists(candidate):
+				return candidate
+	return ""
 
 
 static func find_dropin_file(base_name: String) -> String:
@@ -21,7 +53,24 @@ static func find_dropin_file(base_name: String) -> String:
 	return ""
 
 
-static func load_normalized_scene(res_path: String, target_height: float) -> Node3D:
+static func resolve_asset_path(
+	remodeled_rel_path: String,
+	dropin_base_name: String = "",
+	legacy_res_path: String = ""
+) -> String:
+	var remodeled: String = find_remodeled_file(remodeled_rel_path)
+	if not remodeled.is_empty():
+		return remodeled
+	if not dropin_base_name.is_empty():
+		var dropin: String = find_dropin_file(dropin_base_name)
+		if not dropin.is_empty():
+			return dropin
+	if not legacy_res_path.is_empty() and ResourceLoader.exists(legacy_res_path):
+		return legacy_res_path
+	return ""
+
+
+static func load_normalized_scene(res_path: String, target_height: float = -1.0) -> Node3D:
 	if res_path.is_empty() or not ResourceLoader.exists(res_path):
 		return null
 	var res: Resource = ResourceLoader.load(res_path)
@@ -73,43 +122,101 @@ static func load_normalized_scene(res_path: String, target_height: float) -> Nod
 	return wrapper
 
 
+static func load_remodeled_scene(
+	remodeled_rel_path: String,
+	target_height: float = -1.0,
+	fallback_dropin_name: String = "",
+	legacy_res_path: String = ""
+) -> Node3D:
+	var resolved: String = resolve_asset_path(remodeled_rel_path, fallback_dropin_name, legacy_res_path)
+	if resolved.is_empty():
+		return null
+	return load_normalized_scene(resolved, target_height)
+
+
 static func load_hero_instance(target_height: float = 1.80) -> Node3D:
-	var path: String = find_dropin_file("hero")
+	var path: String = resolve_asset_path("hero/alex_mercer.glb", "hero")
 	if path.is_empty():
 		return null
-	return load_normalized_scene(path, target_height)
+	var inst: Node3D = load_normalized_scene(path, target_height)
+	if inst != null:
+		ensure_animation_player(inst)
+	return inst
 
 
 static func load_taxi_instance(target_height: float = 1.50) -> Node3D:
-	var path: String = find_dropin_file("taxi")
+	var path: String = resolve_asset_path("vehicles/nyc_taxi.glb", "taxi")
 	if path.is_empty():
 		return null
 	return load_normalized_scene(path, target_height)
 
 
+static func load_weapon_instance(weapon_name: String, target_height: float = -1.0) -> Node3D:
+	return load_remodeled_scene("weapons/" + weapon_name, target_height)
+
+
+static func load_character_instance(category: String, model_name: String, target_height: float = 1.80) -> Node3D:
+	var inst: Node3D = load_remodeled_scene("characters/%s/%s" % [category, model_name], target_height)
+	if inst != null:
+		ensure_animation_player(inst)
+	return inst
+
+
+static func ensure_animation_player(root: Node3D) -> AnimationPlayer:
+	if root == null:
+		return null
+	var existing: AnimationPlayer = _find_animation_player(root)
+	if existing != null:
+		return existing
+	var skel: Skeleton3D = _find_skeleton(root)
+	if skel == null:
+		return null
+	var host: Node = skel.get_parent()
+	if host == null:
+		host = root
+	var ap: AnimationPlayer = AnimationPlayer.new()
+	ap.name = "AnimationPlayer"
+	host.add_child(ap)
+	return ap
+
+
+static func load_vehicle_instance(vehicle_name: String, target_height: float = -1.0) -> Node3D:
+	return load_remodeled_scene("vehicles/" + vehicle_name, target_height)
+
+
+static func load_prop_instance(prop_name: String, target_height: float = -1.0, legacy_res_path: String = "") -> Node3D:
+	return load_remodeled_scene("props/" + prop_name, target_height, "", legacy_res_path)
+
+
+static func list_remodeled_buildings() -> PackedStringArray:
+	return _scan_dir_models(REMODELED_ROOT + "/buildings")
+
+
 static func list_dropin_buildings() -> PackedStringArray:
-	return _scan_dir_models(DROPIN_ROOT + "/buildings")
+	var result: PackedStringArray = _scan_dir_models(REMODELED_ROOT + "/buildings")
+	var dropin_files: PackedStringArray = _scan_dir_models(DROPIN_ROOT + "/buildings")
+	for p: String in dropin_files:
+		if not (p in result):
+			result.append(p)
+	return result
 
 
 static func load_extra_animations(anim_player: AnimationPlayer) -> int:
 	if anim_player == null:
 		return 0
-	var files: PackedStringArray = _scan_dir_models(DROPIN_ROOT + "/animations")
-	if files.is_empty():
+
+	# Load base CC0 library clips first (dropin/animations), then remodeled Prototype clips
+	# so custom Prototype action clips override generic defaults cleanly.
+	var source_files: Array[Dictionary] = []
+	for dropin_path: String in _scan_dir_models(DROPIN_ROOT + "/animations"):
+		source_files.append({"path": dropin_path, "tier_bonus": 0})
+	for remodeled_path: String in _scan_dir_models(REMODELED_ROOT + "/animations"):
+		source_files.append({"path": remodeled_path, "tier_bonus": 10})
+
+	if source_files.is_empty():
 		return 0
 
-	var target_lib: AnimationLibrary = null
-	if anim_player.has_animation_library(&""):
-		var existing_lib: AnimationLibrary = anim_player.get_animation_library(&"")
-		var dup_lib_res: Resource = existing_lib.duplicate(false)
-		target_lib = dup_lib_res as AnimationLibrary
-		anim_player.remove_animation_library(&"")
-		if target_lib == null:
-			target_lib = AnimationLibrary.new()
-		anim_player.add_animation_library(&"", target_lib)
-	else:
-		target_lib = AnimationLibrary.new()
-		anim_player.add_animation_library(&"", target_lib)
+	var target_lib: AnimationLibrary = _ensure_default_animation_library(anim_player)
 
 	var anim_root: Node = null
 	if not anim_player.root_node.is_empty():
@@ -125,18 +232,14 @@ static func load_extra_animations(anim_player: AnimationPlayer) -> int:
 		skel_rel_path = _relative_node_path(anim_root, target_skel)
 		for bi: int in range(target_skel.get_bone_count()):
 			var bname: String = target_skel.get_bone_name(bi)
-			bone_lookup[bname.replace(":", "_").to_lower()] = bname
+			bone_lookup[_normalize_bone_key(bname)] = bname
 
 	var loaded_count: int = 0
-	var loaded_priorities: Dictionary = {}
-	for res_path: String in files:
-		var mapped_entry: Dictionary = _map_animation_entry(res_path.get_file().get_basename())
-		var mapped_name: StringName = mapped_entry["name"] as StringName
-		var prio: int = int(mapped_entry["priority"])
-		if mapped_name == &"":
-			continue
-		if loaded_priorities.has(mapped_name) and prio <= int(loaded_priorities[mapped_name]):
-			continue
+	var alias_priorities: Dictionary = {}
+
+	for entry: Dictionary in source_files:
+		var res_path: String = str(entry["path"])
+		var tier_bonus: int = int(entry["tier_bonus"])
 		var res: Resource = ResourceLoader.load(res_path)
 		var packed: PackedScene = res as PackedScene
 		if packed == null:
@@ -146,23 +249,133 @@ static func load_extra_animations(anim_player: AnimationPlayer) -> int:
 			continue
 		var src_player: AnimationPlayer = _find_animation_player(temp_node)
 		if src_player != null:
-			var src_anim_name: StringName = _pick_primary_animation(src_player)
-			if src_anim_name != &"":
+			var clip_names: PackedStringArray = src_player.get_animation_list()
+			var valid_clips: Array[StringName] = []
+			for raw_name: String in clip_names:
+				if raw_name.to_upper() == "RESET":
+					continue
+				valid_clips.append(StringName(raw_name))
+
+			var is_multi_clip_library: bool = valid_clips.size() > 1
+			var file_mapped: Dictionary = _map_animation_entry(res_path.get_file().get_basename())
+
+			for src_anim_name: StringName in valid_clips:
 				var src_anim: Animation = src_player.get_animation(src_anim_name)
-				if src_anim != null:
-					var dup_res: Resource = src_anim.duplicate(true)
-					var anim_dup: Animation = dup_res as Animation
-					if anim_dup != null:
-						_remap_animation_tracks(anim_dup, skel_rel_path, target_skel, bone_lookup)
-						if String(mapped_name) in LOOPING_ANIMATIONS:
-							anim_dup.loop_mode = Animation.LOOP_LINEAR
-						if target_lib.has_animation(mapped_name):
-							target_lib.remove_animation(mapped_name)
-						target_lib.add_animation(mapped_name, anim_dup)
-						loaded_priorities[mapped_name] = prio
+				if src_anim == null:
+					continue
+				# Skip importing clips from an incompatible skeleton family (e.g., DEF-* onto legacy mixamorig Soldier.glb).
+				if target_skel != null and not _is_animation_compatible_with_skeleton(src_anim, target_skel, bone_lookup):
+					continue
+
+				var should_loop: bool = _should_clip_loop(String(src_anim_name)) or src_anim.loop_mode == Animation.LOOP_LINEAR
+
+				# 1. Preserve every multi-clip library animation under its native clip name (e.g. Punch_Jab, Sprint, WallRun_Loop).
+				if is_multi_clip_library:
+					var native_dup: Animation = _duplicate_and_remap(src_anim, skel_rel_path, target_skel, bone_lookup, should_loop)
+					if native_dup != null:
+						if target_lib.has_animation(src_anim_name):
+							target_lib.remove_animation(src_anim_name)
+						target_lib.add_animation(src_anim_name, native_dup)
 						loaded_count += 1
+
+				# 2. Also register canonical alias name (Idle, Walk, Run, Jump, Fall, Land, WallRun, Glide, AttackLight1, ...).
+				var clip_mapped: Dictionary = _map_animation_entry(String(src_anim_name), src_anim.loop_mode == Animation.LOOP_LINEAR)
+				var alias_name: StringName = clip_mapped["name"] as StringName
+				var alias_prio: int = int(clip_mapped["priority"]) + tier_bonus
+				if alias_name == &"" and not is_multi_clip_library:
+					alias_name = file_mapped["name"] as StringName
+					alias_prio = int(file_mapped["priority"]) + tier_bonus
+
+				if alias_name != &"" and alias_name != src_anim_name:
+					if not alias_priorities.has(alias_name) or alias_prio > int(alias_priorities[alias_name]):
+						var alias_loop: bool = should_loop or (String(alias_name) in LOOPING_ANIMATIONS)
+						var alias_dup: Animation = _duplicate_and_remap(src_anim, skel_rel_path, target_skel, bone_lookup, alias_loop)
+						if alias_dup != null:
+							if target_lib.has_animation(alias_name):
+								target_lib.remove_animation(alias_name)
+							target_lib.add_animation(alias_name, alias_dup)
+							alias_priorities[alias_name] = alias_prio
+							if not is_multi_clip_library:
+								loaded_count += 1
+				elif alias_name == src_anim_name:
+					if not alias_priorities.has(alias_name) or alias_prio > int(alias_priorities[alias_name]):
+						var direct_loop: bool = should_loop or (String(alias_name) in LOOPING_ANIMATIONS)
+						var direct_dup: Animation = _duplicate_and_remap(src_anim, skel_rel_path, target_skel, bone_lookup, direct_loop)
+						if direct_dup != null:
+							if target_lib.has_animation(alias_name):
+								target_lib.remove_animation(alias_name)
+							target_lib.add_animation(alias_name, direct_dup)
+							alias_priorities[alias_name] = alias_prio
+							if not is_multi_clip_library:
+								loaded_count += 1
 		temp_node.free()
 	return loaded_count
+
+
+static func _ensure_default_animation_library(anim_player: AnimationPlayer) -> AnimationLibrary:
+	var target_lib: AnimationLibrary = null
+	if anim_player.has_animation_library(&""):
+		var existing_lib: AnimationLibrary = anim_player.get_animation_library(&"")
+		var dup_lib_res: Resource = existing_lib.duplicate(false)
+		target_lib = dup_lib_res as AnimationLibrary
+		anim_player.remove_animation_library(&"")
+		if target_lib == null:
+			target_lib = AnimationLibrary.new()
+		anim_player.add_animation_library(&"", target_lib)
+	else:
+		target_lib = AnimationLibrary.new()
+		anim_player.add_animation_library(&"", target_lib)
+	return target_lib
+
+
+static func _duplicate_and_remap(
+	src_anim: Animation,
+	skel_rel_path: String,
+	target_skel: Skeleton3D,
+	bone_lookup: Dictionary,
+	loop_linear: bool
+) -> Animation:
+	var dup_res: Resource = src_anim.duplicate(true)
+	var anim_dup: Animation = dup_res as Animation
+	if anim_dup == null:
+		return null
+	_remap_animation_tracks(anim_dup, skel_rel_path, target_skel, bone_lookup)
+	if loop_linear:
+		anim_dup.loop_mode = Animation.LOOP_LINEAR
+	return anim_dup
+
+
+static func _is_animation_compatible_with_skeleton(
+	anim: Animation,
+	target_skel: Skeleton3D,
+	bone_lookup: Dictionary
+) -> bool:
+	var total_bone_tracks: int = 0
+	var matched_bone_tracks: int = 0
+	for track_idx: int in range(anim.get_track_count()):
+		var track_path: NodePath = anim.track_get_path(track_idx)
+		var raw_bone: String = track_path.get_concatenated_subnames()
+		if raw_bone.is_empty():
+			continue
+		total_bone_tracks += 1
+		if target_skel.find_bone(raw_bone) != -1 or bone_lookup.has(_normalize_bone_key(raw_bone)):
+			matched_bone_tracks += 1
+	if total_bone_tracks == 0:
+		return true
+	# Match if at least 6 core skeleton bones match directly (allows finger-less LOD rigs)
+	# OR >= 45% of all animated bone tracks resolve cleanly. Incompatible rig families match 0.
+	return matched_bone_tracks >= 6 or (float(matched_bone_tracks) / float(total_bone_tracks) >= 0.45)
+
+
+static func _normalize_bone_key(bone_name: String) -> String:
+	return bone_name.replace(":", "_").replace(".", "_").replace("-", "_").to_lower()
+
+
+static func _should_clip_loop(clip_name: String) -> bool:
+	if clip_name in LOOPING_ANIMATIONS:
+		return true
+	var low: String = clip_name.to_lower()
+	return low.ends_with("_loop") or low.contains("loop")
 
 
 static func _scan_dir_models(dir_path: String) -> PackedStringArray:
@@ -305,38 +518,96 @@ static func _tokenize_anim_name(base_name: String) -> PackedStringArray:
 	return tokens
 
 
-static func _map_animation_entry(base_name: String) -> Dictionary:
-	var tokens: PackedStringArray = _tokenize_anim_name(base_name)
+static func _map_animation_entry(base_name: String, is_looping_clip: bool = false) -> Dictionary:
 	var normalized: String = base_name.strip_edges().to_lower()
-	var exact_names: PackedStringArray = [
-		"idle",
-		"walk",
-		"run",
-		"sprint",
-		"jump",
-		"fall",
-		"land",
-		"wallrun",
-		"wall_run",
-	]
-	var priority: int = 2 if normalized in exact_names else 1
+
+	# Godot's glTF importer strips `_Loop` from `Jump_Loop` -> `Jump` while marking it LOOP_LINEAR.
+	if normalized == "jump" and is_looping_clip:
+		return {"name": &"Fall", "priority": 4}
+
+	# Exact high-priority clip mappings for Quaternius CC0 46-clip library & custom Prototype clips.
+	var exact_map: Dictionary = {
+		"idle": [&"Idle", 5],
+		"idle_loop": [&"Idle", 4],
+		"walk": [&"Walk", 5],
+		"walk_loop": [&"Walk", 4],
+		"run": [&"Run", 5],
+		"sprint": [&"Run", 5],
+		"sprint_loop": [&"Run", 4],
+		"jog_fwd": [&"Run", 2],
+		"jog_fwd_loop": [&"Run", 2],
+		"jump": [&"Jump", 4],
+		"jump_start": [&"Jump", 5],
+		"fall": [&"Fall", 5],
+		"jump_loop": [&"Fall", 5],
+		"land": [&"Land", 5],
+		"jump_land": [&"Land", 4],
+		"heavyland_3pt": [&"HeavyLand", 5],
+		"wallrun": [&"WallRun", 5],
+		"wall_run": [&"WallRun", 5],
+		"wallrun_loop": [&"WallRun", 5],
+		"glide": [&"Glide", 5],
+		"glide_dive": [&"Glide", 5],
+		"airdash_surge": [&"AirDash", 5],
+		"punch_jab": [&"AttackLight1", 4],
+		"punch_cross": [&"AttackLight2", 4],
+		"sword_attack": [&"AttackHeavy", 4],
+		"hit_chest": [&"HitReact", 4],
+		"death01": [&"Death", 4],
+		"crouch_idle": [&"CrouchIdle", 4],
+		"crouch_idle_loop": [&"CrouchIdle", 4],
+		"crouch_fwd": [&"CrouchWalk", 4],
+		"crouch_fwd_loop": [&"CrouchWalk", 4],
+		"driving": [&"Driving", 4],
+		"driving_loop": [&"Driving", 4],
+		"consume_grab": [&"Consume", 5],
+	}
+	if exact_map.has(normalized):
+		var spec: Array = exact_map[normalized] as Array
+		return {"name": spec[0] as StringName, "priority": int(spec[1])}
+
+	var tokens: PackedStringArray = _tokenize_anim_name(base_name)
+	# Exclude unrelated specialized idle/walk variants from stealing primary Idle/Walk slots.
+	var is_specialized_variant: bool = (
+		"talking" in tokens
+		or "torch" in tokens
+		or "sitting" in tokens
+		or "swim" in tokens
+		or "crouch" in tokens
+		or "pistol" in tokens
+		or "sword" in tokens
+		or "spell" in tokens
+		or "formal" in tokens
+		or "rm" in tokens
+	)
+
 	var mapped: StringName = &""
-	if "idle" in tokens:
-		mapped = &"Idle"
-	elif "walk" in tokens:
-		mapped = &"Walk"
-	elif "wallrun" in tokens or ("wall" in tokens and ("run" in tokens or "sprint" in tokens or "climb" in tokens)):
+	var priority: int = 1
+	if "wallrun" in tokens or ("wall" in tokens and ("run" in tokens or "sprint" in tokens or "climb" in tokens)):
 		mapped = &"WallRun"
-	elif "jump" in tokens:
-		mapped = &"Jump"
-	elif "fall" in tokens:
-		mapped = &"Fall"
+		priority = 3
+	elif "glide" in tokens:
+		mapped = &"Glide"
+		priority = 3
 	elif "land" in tokens:
 		mapped = &"Land"
-	elif "wall" in tokens:
-		mapped = &"WallRun"
-	elif "run" in tokens or "sprint" in tokens:
+		priority = 2
+	elif "fall" in tokens:
+		mapped = &"Fall"
+		priority = 2
+	elif "jump" in tokens and not ("loop" in tokens):
+		mapped = &"Jump"
+		priority = 2
+	elif not is_specialized_variant and "idle" in tokens:
+		mapped = &"Idle"
+		priority = 2
+	elif not is_specialized_variant and "walk" in tokens:
+		mapped = &"Walk"
+		priority = 2
+	elif not is_specialized_variant and ("run" in tokens or "sprint" in tokens):
 		mapped = &"Run"
+		priority = 2
+
 	return {"name": mapped, "priority": priority}
 
 
@@ -399,16 +670,8 @@ static func _remap_animation_tracks(
 		if target_skel.find_bone(raw_bone) != -1:
 			resolved_bone = raw_bone
 		else:
-			var key: String = raw_bone.replace(":", "_").to_lower()
+			var key: String = _normalize_bone_key(raw_bone)
 			if bone_lookup.has(key):
 				resolved_bone = String(bone_lookup[key])
 		if not resolved_bone.is_empty():
 			anim.track_set_path(track_idx, NodePath("%s:%s" % [skel_rel_path, resolved_bone]))
-
-
-static func _pick_primary_animation(src_player: AnimationPlayer) -> StringName:
-	var anim_list: PackedStringArray = src_player.get_animation_list()
-	for anim_name: String in anim_list:
-		if anim_name.to_upper() != "RESET":
-			return StringName(anim_name)
-	return &""

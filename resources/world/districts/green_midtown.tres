@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="DistrictConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/district_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+zone_id = &"green_midtown"
+display_name = "Green Midtown"
+zone_type = &"green_civilian"
+bounds = Rect2(-200, 54, 400, 146)
+fog_color_override = Color(0.66, 0.72, 0.78, 1)
+sky_hdri_path = "res://assets/hdri/manhattan_overcast.hdr"
+ambient_alert_floor = 0
+initial_infection = 0.08
+max_active_npcs = 24
+faction_weights = {
+&"blackwatch": 0.25,
+&"civilian": 0.72,
+&"infected": 0.03
+}
+has_hive = false
+has_military_base = false

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"web_11_bloodtox_officer"
+target_name = "Col. Ian Taggart"
+target_role = "Blackwatch Tactical Cleanup Director"
+memory_title = "Bloodtox & Nuclear Contingency"
+memory_transcript = "General Randall already wrote off the civilian population. If our Bloodtox chemical pumps and armored divisions fail to push the Red Zone back below 59th Street within forty-eight hours, Blackwatch will glass Manhattan Island with a seventy-five-kiloton warhead."
+connected_ids = Array[StringName]([&"web_08_strike_commander", &"web_12_apex_truth"])
+zone_id = &"blackwatch_base"
+graph_position = Vector2(0.76, 0.28)
+ep_bonus = 2400
+lore_flag = &"lore_nuclear_contingency"

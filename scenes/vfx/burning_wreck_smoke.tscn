@@ -1,0 +1,183 @@
+[gd_scene load_steps=21 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/custom/vfx_smoke_puff.png" id="1_smoke"]
+[ext_resource type="Texture2D" path="res://assets/textures/custom/vfx_fire_puff.png" id="2_fire"]
+[ext_resource type="Texture2D" path="res://assets/textures/custom/vfx_ember_spark.png" id="3_ember"]
+
+[sub_resource type="Gradient" id="Gradient_smoke"]
+offsets = PackedFloat32Array(0, 0.14, 0.58, 1)
+colors = PackedColorArray(0.06, 0.058, 0.055, 0, 0.09, 0.086, 0.082, 0.62, 0.16, 0.155, 0.148, 0.40, 0.24, 0.235, 0.22, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_smoke"]
+gradient = SubResource("Gradient_smoke")
+
+[sub_resource type="Curve" id="Curve_smoke_scale"]
+_data = [Vector2(0, 0.38), 0.0, 0.85, 0, 0, Vector2(0.46, 0.78), 0.65, 0.65, 0, 0, Vector2(1, 1), 0.3, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_smoke_scale"]
+curve = SubResource("Curve_smoke_scale")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_smoke"]
+emission_shape = 1
+emission_sphere_radius = 0.55
+direction = Vector3(0.22, 1, -0.16)
+spread = 14.0
+initial_velocity_min = 1.65
+initial_velocity_max = 2.85
+gravity = Vector3(0.55, 0.55, -0.35)
+damping_min = 0.22
+damping_max = 0.52
+angle_min = -180.0
+angle_max = 180.0
+angular_velocity_min = -32.0
+angular_velocity_max = 32.0
+scale_min = 1.35
+scale_max = 2.25
+scale_curve = SubResource("CurveTexture_smoke_scale")
+turbulence_enabled = true
+turbulence_noise_strength = 0.82
+turbulence_noise_scale = 2.4
+turbulence_influence_min = 0.12
+turbulence_influence_max = 0.32
+color_ramp = SubResource("GradientTexture1D_smoke")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_smoke"]
+transparency = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("1_smoke")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+proximity_fade_enabled = true
+proximity_fade_distance = 1.8
+
+[sub_resource type="QuadMesh" id="QuadMesh_smoke"]
+material = SubResource("StandardMaterial3D_smoke")
+size = Vector2(4.2, 4.2)
+
+[sub_resource type="Gradient" id="Gradient_fire"]
+offsets = PackedFloat32Array(0, 0.24, 0.66, 1)
+colors = PackedColorArray(1.25, 0.84, 0.34, 0, 1.15, 0.52, 0.12, 0.84, 0.66, 0.16, 0.03, 0.42, 0.14, 0.04, 0.02, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_fire"]
+gradient = SubResource("Gradient_fire")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fire"]
+emission_shape = 1
+emission_sphere_radius = 0.34
+direction = Vector3(0.06, 1, -0.05)
+spread = 18.0
+initial_velocity_min = 0.95
+initial_velocity_max = 2.1
+gravity = Vector3(0.14, 1.2, -0.08)
+angle_min = -180.0
+angle_max = 180.0
+angular_velocity_min = -65.0
+angular_velocity_max = 65.0
+scale_min = 0.55
+scale_max = 1.05
+color_ramp = SubResource("GradientTexture1D_fire")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fire"]
+transparency = 1
+blend_mode = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("2_fire")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+proximity_fade_enabled = true
+proximity_fade_distance = 0.85
+
+[sub_resource type="QuadMesh" id="QuadMesh_fire"]
+material = SubResource("StandardMaterial3D_fire")
+size = Vector2(1.25, 1.25)
+
+[sub_resource type="Gradient" id="Gradient_ember"]
+offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
+colors = PackedColorArray(1.35, 0.88, 0.38, 0, 1.25, 0.58, 0.15, 0.9, 0.9, 0.3, 0.06, 0.6, 0.35, 0.09, 0.02, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_ember"]
+gradient = SubResource("Gradient_ember")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_ember"]
+emission_shape = 1
+emission_sphere_radius = 0.45
+direction = Vector3(0.22, 1, -0.16)
+spread = 28.0
+initial_velocity_min = 2.2
+initial_velocity_max = 5.2
+gravity = Vector3(0.5, 0.4, -0.35)
+turbulence_enabled = true
+turbulence_noise_strength = 1.1
+turbulence_noise_scale = 2.8
+scale_min = 0.35
+scale_max = 0.95
+color_ramp = SubResource("GradientTexture1D_ember")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ember"]
+transparency = 1
+blend_mode = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("3_ember")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_ember"]
+material = SubResource("StandardMaterial3D_ember")
+size = Vector2(0.18, 0.24)
+
+[node name="BurningWreckSmoke" type="Node3D"]
+
+[node name="SmokeColumn" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+cast_shadow = 0
+amount = 64
+lifetime = 4.4
+preprocess = 4.4
+visibility_aabb = AABB(-9, -2, -9, 18, 26, 18)
+process_material = SubResource("ParticleProcessMaterial_smoke")
+draw_pass_1 = SubResource("QuadMesh_smoke")
+
+[node name="BaseFlames" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0)
+cast_shadow = 0
+amount = 14
+lifetime = 0.85
+preprocess = 1.4
+visibility_aabb = AABB(-3, -1, -3, 6, 6, 6)
+process_material = SubResource("ParticleProcessMaterial_fire")
+draw_pass_1 = SubResource("QuadMesh_fire")
+
+[node name="RisingEmbers" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 0)
+cast_shadow = 0
+amount = 18
+lifetime = 2.6
+preprocess = 2.4
+visibility_aabb = AABB(-6, -1, -6, 12, 15, 12)
+process_material = SubResource("ParticleProcessMaterial_ember")
+draw_pass_1 = SubResource("QuadMesh_ember")
+
+[node name="FireGlow" type="OmniLight3D" parent="." groups=["burning_wreck_light"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+light_color = Color(1, 0.52, 0.16, 1)
+light_energy = 1.65
+omni_range = 9.0
+omni_attenuation = 1.4
+shadow_enabled = false
+metadata/base_energy = 1.65

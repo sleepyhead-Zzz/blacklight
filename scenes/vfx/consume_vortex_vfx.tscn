@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[node name="ConsumeVortexVfx" type="Node3D"]
+
+[node name="BiomassSwirl" type="GPUParticles3D" parent="."]
+emitting = false
+cast_shadow = 0
+
+[node name="CrimsonMist" type="GPUParticles3D" parent="."]
+emitting = false
+cast_shadow = 0

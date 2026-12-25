@@ -1,0 +1,36 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/stealth/viral_detector.gd" id="1_detector"]
+[ext_resource type="PackedScene" path="res://assets/remodeled/props/viral_detector_arch.glb" id="2_arch_glb"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pillar"]
+size = Vector3(0.75, 4.4, 0.9)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_scan"]
+radius = 9.0
+
+[node name="ViralDetector" type="StaticBody3D"]
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("1_detector")
+
+[node name="LeftPillarCollider" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.05, 2.2, 0)
+shape = SubResource("BoxShape3D_pillar")
+
+[node name="RightPillarCollider" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.05, 2.2, 0)
+shape = SubResource("BoxShape3D_pillar")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="ArchVisual" parent="VisualRoot" instance=ExtResource("2_arch_glb")]
+
+[node name="ScanArea" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="ScanShape" type="CollisionShape3D" parent="ScanArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+shape = SubResource("SphereShape3D_scan")

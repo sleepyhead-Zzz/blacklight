@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PowerConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/power_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+power_id = &"musclemass"
+slot = &"offensive"
+display_name = "Musclemass"
+description = "Hyper-dense muscular enhancement doubling melee impact and object throw force."
+unlock_ep_cost = 1500
+unlocked_by_default = false
+damage_light = 38.0
+damage_heavy = 78.0
+damage_type = &"blunt"
+range_m = 2.5
+attack_duration = 0.40
+active_window_start = 0.22
+active_window_end = 0.66
+hitstop_sec = 0.062
+knockback = 24.0
+armor_pierce = 0.60
+hitbox_extents = Vector3(1.4, 1.4, 2.4)
+is_devastator_compatible = true
+move_speed_mult = 1.02
+jump_height_mult = 1.06
+damage_reduction = 0.0
+weapon_mesh_path = ""
+secondary_mesh_path = ""
+tendril_flare = 0.18
+anim_light_1 = &"Punch_Jab"
+anim_light_2 = &"Punch_Cross"
+anim_heavy = &"Hammer_Slam"

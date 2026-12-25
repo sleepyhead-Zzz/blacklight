@@ -1,0 +1,87 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/ai_actor.gd" id="1_actor"]
+[ext_resource type="Resource" path="res://resources/entities/hunter_brawler.tres" id="2_stats"]
+[ext_resource type="Script" path="res://scripts/ai/faction_component.gd" id="3_faction"]
+[ext_resource type="Script" path="res://scripts/ai/ai_perception.gd" id="4_perception"]
+[ext_resource type="Script" path="res://scripts/core/state_machine.gd" id="5_sm"]
+[ext_resource type="Script" path="res://scripts/ai/states/ai_idle_state.gd" id="6_idle"]
+[ext_resource type="Script" path="res://scripts/ai/states/ai_patrol_state.gd" id="7_patrol"]
+[ext_resource type="Script" path="res://scripts/ai/states/ai_flee_state.gd" id="8_flee"]
+[ext_resource type="Script" path="res://scripts/ai/states/ai_chase_state.gd" id="9_chase"]
+[ext_resource type="Script" path="res://scripts/ai/states/ai_melee_state.gd" id="10_melee"]
+[ext_resource type="Script" path="res://scripts/ai/states/ai_ranged_state.gd" id="11_ranged"]
+[ext_resource type="Script" path="res://scripts/ai/states/ai_stagger_state.gd" id="12_stagger"]
+[ext_resource type="Script" path="res://scripts/ai/states/ai_consume_vulnerable_state.gd" id="13_consume"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.65
+height = 2.65
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_melee"]
+size = Vector3(2.2, 2.0, 2.6)
+
+[node name="HunterBrawler" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_actor")
+stats = ExtResource("2_stats")
+patrol_radius = 20.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.325, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="BodyPivot" type="Node3D" parent="."]
+
+[node name="ModelSlot" type="Node3D" parent="BodyPivot"]
+
+[node name="MeleeHitbox" type="Area3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, -1.6)
+collision_layer = 16
+collision_mask = 6
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BodyPivot/MeleeHitbox"]
+shape = SubResource("BoxShape3D_melee")
+
+[node name="MuzzlePoint" type="Marker3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, -1.1)
+
+[node name="FactionComponent" type="Node" parent="."]
+script = ExtResource("3_faction")
+faction = &"infected"
+
+[node name="AiPerception" type="Node3D" parent="."]
+script = ExtResource("4_perception")
+eye_height = 2.1
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("initial_state")]
+script = ExtResource("5_sm")
+initial_state = NodePath("AiIdleState")
+broadcast_player_state = false
+
+[node name="AiIdleState" type="Node" parent="StateMachine"]
+script = ExtResource("6_idle")
+
+[node name="AiPatrolState" type="Node" parent="StateMachine"]
+script = ExtResource("7_patrol")
+
+[node name="AiFleeState" type="Node" parent="StateMachine"]
+script = ExtResource("8_flee")
+
+[node name="AiChaseState" type="Node" parent="StateMachine"]
+script = ExtResource("9_chase")
+
+[node name="AiMeleeState" type="Node" parent="StateMachine"]
+script = ExtResource("10_melee")
+
+[node name="AiRangedState" type="Node" parent="StateMachine"]
+script = ExtResource("11_ranged")
+
+[node name="AiStaggerState" type="Node" parent="StateMachine"]
+script = ExtResource("12_stagger")
+
+[node name="AiConsumeVulnerableState" type="Node" parent="StateMachine"]
+script = ExtResource("13_consume")

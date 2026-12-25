@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"m01_outbreak_awakening"
+title = "Outbreak Awakening"
+briefing = "Manhattan is collapsing under the Blacklight outbreak. Scale a Midtown rooftop to survey the quarantine zone, manifest your Biomass Claws, clear an Infected street pack, and Consume a target to stabilize your cellular mass."
+zone_id = &"yellow_quarantine"
+is_story = true
+event_type = &"story"
+order_index = 1
+time_limit_sec = 0.0
+objectives = Array[Dictionary]([{
+"id": "reach_rooftop",
+"label": "Scale a Midtown rooftop to survey the outbreak",
+"radius": 18.0,
+"required_count": 1,
+"target_pos": Vector3(24, 22, -2),
+"type": "reach_zone"
+}, {
+"id": "morph_claws",
+"label": "Morph Biomass Claws [1]",
+"power_id": "claws",
+"required_count": 1,
+"target_pos": Vector3(0, 0, -10),
+"type": "equip_power"
+}, {
+"id": "kill_infected_pack",
+"label": "Eliminate the Infected street pack",
+"required_count": 3,
+"target_faction": "infected",
+"target_pos": Vector3(0, 0, -24),
+"type": "kill_count"
+}, {
+"id": "consume_target",
+"label": "Consume a target to regenerate biomass [R]",
+"required_count": 1,
+"target_archetype": "",
+"target_pos": Vector3(0, 0, -24),
+"type": "consume_target"
+}])
+ep_reward = 2500
+unlocks_power_id = &"claws"
+next_mission_id = &"m02_blackwatch_infiltration"
+start_marker_pos = Vector3(0, 0, 14)

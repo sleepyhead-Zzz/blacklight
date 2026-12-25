@@ -1,0 +1,50 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicles/armored_ground_vehicle.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/remodeled/vehicles/blackwatch_tank.glb" id="2_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_tank_hull"]
+size = Vector3(3.96, 2.35, 7.9)
+
+[node name="BlackwatchTank" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+vehicle_type = &"tank"
+display_name = "Blackwatch M1A2 Tank"
+model_rel_path = "vehicles/blackwatch_tank.glb"
+max_hp = 750.0
+armor_mitigation = 0.55
+ep_reward = 1500
+faction = &"blackwatch"
+is_hijackable = true
+eject_offset = Vector3(3.2, 0.35, 0.0)
+camera_follow_offset = Vector3(0.0, 2.4, 4.8)
+explosion_radius = 11.0
+explosion_damage = 160.0
+primary_ammo_max = 36
+secondary_ammo_max = 300
+drive_max_speed = 12.5
+reverse_max_speed = 6.5
+drive_acceleration = 20.0
+drive_deceleration = 22.0
+turn_speed_rad = 1.25
+turret_yaw_speed = 2.0
+gun_pitch_speed = 1.5
+primary_cooldown = 1.8
+primary_damage = 150.0
+primary_splash_radius = 6.5
+primary_projectile_speed = 70.0
+primary_armor_pierce = 0.85
+primary_knockback = 24.0
+primary_sfx = &"tank_cannon"
+secondary_cooldown = 0.11
+secondary_damage = 14.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.175, 0)
+shape = SubResource("BoxShape3D_tank_hull")
+
+[node name="ModelRoot" type="Node3D" parent="."]
+
+[node name="TankModel" parent="ModelRoot" instance=ExtResource("2_model")]

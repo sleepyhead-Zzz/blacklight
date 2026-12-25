@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_dev_tendril_barrage"
+category = &"Devastators"
+display_name = "Tendril Barrage Apex"
+description = "Erupts omnidirectional biomass tendrils at Critical Mass, multiplying Devastator damage by +35% and radius by +30%."
+ep_cost = 4000
+prerequisite_ids = Array[StringName]([&"upg_dev_groundspike"])
+unlocks_power_id = &""
+stat_modifiers = {
+"devastator_damage_mult": 1.35,
+"devastator_radius_mult": 1.3
+}

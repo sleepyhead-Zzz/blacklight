@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=29 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Resource" path="res://resources/default_player_movement.tres" id="2_config"]
@@ -15,10 +15,29 @@
 [ext_resource type="Script" path="res://scripts/player/player_visual_controller.gd" id="13_visual_ctrl"]
 [ext_resource type="Script" path="res://scripts/vfx/biomass_trail.gd" id="14_trail"]
 [ext_resource type="PackedScene" path="res://assets/characters/protagonist_base.glb" id="15_hero_glb"]
+[ext_resource type="Script" path="res://scripts/player/components/player_health_component.gd" id="16_health"]
+[ext_resource type="Script" path="res://scripts/player/components/biomass_power_component.gd" id="17_power"]
+[ext_resource type="Script" path="res://scripts/player/components/player_combat_component.gd" id="18_combat"]
+[ext_resource type="Script" path="res://scripts/player/components/targeting_component.gd" id="19_target"]
+[ext_resource type="Script" path="res://scripts/combat/hitstop_controller.gd" id="20_hitstop"]
+[ext_resource type="Script" path="res://scripts/player/states/attack_state.gd" id="21_attack"]
+[ext_resource type="Script" path="res://scripts/player/states/ground_pound_state.gd" id="22_gpound"]
+[ext_resource type="Script" path="res://scripts/player/states/devastator_state.gd" id="23_devastator"]
+[ext_resource type="Script" path="res://scripts/player/states/grab_state.gd" id="24_grab"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4
 height = 1.8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hitbox"]
+size = Vector3(1.5, 1.4, 2.5)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hurtbox"]
+radius = 0.48
+height = 1.85
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_grab"]
+radius = 3.2
 
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 2
@@ -29,6 +48,36 @@ config = ExtResource("2_config")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_body")
+
+[node name="PlayerHurtbox" type="Area3D" parent="."]
+collision_layer = 2
+collision_mask = 16
+monitorable = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlayerHurtbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_hurtbox")
+
+[node name="GrabTargetSensor" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 36
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GrabTargetSensor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("SphereShape3D_grab")
+
+[node name="PlayerHealthComponent" type="Node" parent="."]
+script = ExtResource("16_health")
+
+[node name="BiomassPowerComponent" type="Node" parent="."]
+script = ExtResource("17_power")
+
+[node name="TargetingComponent" type="Node" parent="."]
+script = ExtResource("19_target")
+
+[node name="HitstopController" type="Node" parent="."]
+script = ExtResource("20_hitstop")
 
 [node name="BodyPivot" type="Node3D" parent="."]
 
@@ -43,6 +92,22 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.9, 0)
 
 [node name="BiomassTrail" type="MeshInstance3D" parent="BodyPivot/VisualRoot"]
 script = ExtResource("14_trail")
+
+[node name="GrabHoldPoint" type="Marker3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, -1.15)
+
+[node name="PlayerCombatComponent" type="Node3D" parent="BodyPivot"]
+script = ExtResource("18_combat")
+
+[node name="HitboxArea" type="Area3D" parent="BodyPivot/PlayerCombatComponent"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, -1.5)
+collision_layer = 8
+collision_mask = 36
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BodyPivot/PlayerCombatComponent/HitboxArea"]
+shape = SubResource("BoxShape3D_hitbox")
 
 [node name="WallRayChest" type="RayCast3D" parent="BodyPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
@@ -101,3 +166,15 @@ script = ExtResource("11_glide")
 
 [node name="AirDashState" type="Node" parent="StateMachine"]
 script = ExtResource("12_air_dash")
+
+[node name="AttackState" type="Node" parent="StateMachine"]
+script = ExtResource("21_attack")
+
+[node name="GroundPoundState" type="Node" parent="StateMachine"]
+script = ExtResource("22_gpound")
+
+[node name="DevastatorState" type="Node" parent="StateMachine"]
+script = ExtResource("23_devastator")
+
+[node name="GrabState" type="Node" parent="StateMachine"]
+script = ExtResource("24_grab")

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"ev_kill_claws"
+title = "Event: Claws Kill Frenzy"
+briefing = "Shred through Infected waves using Biomass Claws before time runs out. Rack up kills to hit Bronze, Silver, and Gold medals."
+zone_id = &"red_infected_core"
+is_story = false
+event_type = &"kill"
+order_index = 102
+time_limit_sec = 60.0
+objectives = Array[Dictionary]([{
+"bronze_threshold": 5.0,
+"gold_threshold": 18.0,
+"id": "claws_kill_frenzy",
+"label": "Eliminate hostiles with Claws before time expires",
+"mode": "score_higher_better",
+"required_power": "claws",
+"silver_threshold": 10.0,
+"target_pos": Vector3(0, 0, -76)
+}])
+ep_reward = 2500
+unlocks_power_id = &""
+next_mission_id = &""
+start_marker_pos = Vector3(0, 0, -76)

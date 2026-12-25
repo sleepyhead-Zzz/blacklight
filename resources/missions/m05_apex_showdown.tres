@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"m05_apex_showdown"
+title = "Apex Showdown"
+briefing = "The Red Zone outbreak has reached critical mass while Blackwatch's Command Gunship moves to glass Manhattan. Eliminate the Apex Hunter pack, shoot down the Command Gunship, and Consume the final Blackwatch Commander to end the cover-up."
+zone_id = &"red_infected_core"
+is_story = true
+event_type = &"story"
+order_index = 5
+time_limit_sec = 0.0
+objectives = Array[Dictionary]([{
+"id": "defeat_apex_hunters",
+"label": "Eliminate the Apex Hunter pack",
+"required_count": 3,
+"target_archetype": "hunter_brawler",
+"target_pos": Vector3(0, 0, -96),
+"type": "kill_count"
+}, {
+"id": "down_command_gunship",
+"label": "Destroy the Blackwatch Command Gunship",
+"required_count": 1,
+"target_pos": Vector3(0, 28, -96),
+"type": "destroy_vehicle",
+"vehicle_type": "helicopter"
+}, {
+"id": "consume_final_commander",
+"label": "Consume the Blackwatch Strike Commander to uncover the truth",
+"required_count": 1,
+"target_archetype": "blackwatch_commander",
+"target_pos": Vector3(0, 0, -96),
+"type": "consume_target"
+}])
+ep_reward = 15000
+unlocks_power_id = &"armor"
+next_mission_id = &""
+start_marker_pos = Vector3(0, 0, -96)

@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"ev_rooftop_race"
+title = "Event: Manhattan Rooftop Sprint"
+briefing = "Chain wall-sprints, charge jumps, glides, and air dashes across 4 Midtown rooftop checkpoints as fast as possible."
+zone_id = &"green_midtown"
+is_story = false
+event_type = &"race"
+order_index = 103
+time_limit_sec = 75.0
+objectives = Array[Dictionary]([{
+"bronze_threshold": 75.0,
+"checkpoint_radius": 10.0,
+"checkpoints": [Vector3(24, 24, 26), Vector3(26, 46, -2), Vector3(-24, 48, -28), Vector3(24, 56, -78)],
+"gold_threshold": 32.0,
+"id": "rooftop_checkpoints",
+"label": "Hit all 4 Manhattan rooftop checkpoints",
+"mode": "time_lower_better",
+"silver_threshold": 50.0,
+"target_pos": Vector3(24, 24, 26)
+}])
+ep_reward = 2200
+unlocks_power_id = &""
+next_mission_id = &""
+start_marker_pos = Vector3(24, 24, 26)

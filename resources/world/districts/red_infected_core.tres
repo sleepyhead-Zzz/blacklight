@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="DistrictConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/district_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+zone_id = &"red_infected_core"
+display_name = "Red Infected Core"
+zone_type = &"red_infected"
+bounds = Rect2(-200, -200, 400, 146)
+fog_color_override = Color(0.64, 0.56, 0.42, 1)
+sky_hdri_path = "res://assets/hdri/manhattan_infected_smog.hdr"
+ambient_alert_floor = 1
+initial_infection = 0.92
+max_active_npcs = 28
+faction_weights = {
+&"blackwatch": 0.2,
+&"civilian": 0.05,
+&"infected": 0.75
+}
+has_hive = true
+has_military_base = false

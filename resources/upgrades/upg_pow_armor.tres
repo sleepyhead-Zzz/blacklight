@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_pow_armor"
+category = &"Powers"
+display_name = "Obsidian Carapace Armor"
+description = "Encases Alex Mercer in full-body segmented obsidian biomass plates for massive ballistic and explosive resistance."
+ep_cost = 3200
+prerequisite_ids = Array[StringName]([&"upg_pow_shield"])
+unlocks_power_id = &"armor"
+stat_modifiers = {
+"armor_reduction_bonus": 0.2
+}

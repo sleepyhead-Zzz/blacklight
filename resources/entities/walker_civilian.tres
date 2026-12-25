@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="EntityStatsConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/entity_stats_config.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+archetype_id = &"walker_civilian"
+display_name = "Infected Walker"
+faction = &"infected"
+model_rel_path = "characters/walker/walker_civilian.glb"
+max_hp = 70.0
+stun_hp_ratio = 0.35
+is_armored = false
+armor_mitigation = 0.0
+ep_reward = 120
+consume_heal = 30.0
+critical_mass_gain = 0.22
+can_be_consumed = true
+disguise_id = &"civilian"
+alert_weight = 0.15
+move_speed = 2.1
+run_speed = 5.6
+turn_speed = 8.5
+sight_range = 26.0
+sight_angle_deg = 135.0
+hearing_range = 22.0
+is_ranged = false
+attack_range = 2.0
+attack_damage = 10.0
+attack_cooldown = 1.2
+projectile_speed = 0.0
+leap_range = 0.0

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"ev_tank_rampage"
+title = "Event: Armored Tank Rampage"
+briefing = "Take command of a Blackwatch Battle Tank and obliterate hostiles and armored vehicles across the quarantine avenue."
+zone_id = &"yellow_quarantine"
+is_story = false
+event_type = &"vehicle"
+order_index = 104
+time_limit_sec = 90.0
+objectives = Array[Dictionary]([{
+"bronze_threshold": 6.0,
+"gold_threshold": 20.0,
+"id": "tank_rampage_score",
+"label": "Destroy hostiles and enemy vehicles from an armored vehicle",
+"mode": "score_higher_better",
+"silver_threshold": 12.0,
+"target_pos": Vector3(0, 0, -28)
+}])
+ep_reward = 3000
+unlocks_power_id = &""
+next_mission_id = &""
+start_marker_pos = Vector3(0, 0, -28)

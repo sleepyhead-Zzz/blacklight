@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_pow_claws_rend"
+category = &"Powers"
+display_name = "Razor Claws Rend"
+description = "Hardens chitin claws for +25% claw combo slash damage against infantry and Walkers."
+ep_cost = 600
+prerequisite_ids = Array[StringName]([])
+unlocks_power_id = &"claws"
+stat_modifiers = {
+"claws_damage_mult": 1.25
+}

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PowerConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/power_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+power_id = &"armor"
+slot = &"defensive"
+display_name = "Armor"
+description = "Full-body segmented obsidian carapace reducing incoming damage by 65%."
+unlock_ep_cost = 3000
+unlocked_by_default = false
+damage_light = 0.0
+damage_heavy = 0.0
+damage_type = &"blunt"
+range_m = 1.5
+attack_duration = 0.30
+active_window_start = 0.0
+active_window_end = 1.0
+hitstop_sec = 0.03
+knockback = 12.0
+armor_pierce = 0.0
+hitbox_extents = Vector3(1.2, 1.8, 1.2)
+is_devastator_compatible = false
+move_speed_mult = 0.84
+jump_height_mult = 0.86
+damage_reduction = 0.65
+weapon_mesh_path = "res://assets/remodeled/weapons/armor_carapace.glb"
+secondary_mesh_path = ""
+tendril_flare = 0.20
+anim_light_1 = &"Idle"
+anim_light_2 = &"Idle"
+anim_heavy = &"Idle"

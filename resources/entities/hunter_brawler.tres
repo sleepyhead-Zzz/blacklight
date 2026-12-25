@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="EntityStatsConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/entity_stats_config.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+archetype_id = &"hunter_brawler"
+display_name = "Infected Hunter"
+faction = &"infected"
+model_rel_path = "characters/hunter/hunter_brawler.glb"
+max_hp = 420.0
+stun_hp_ratio = 0.30
+is_armored = true
+armor_mitigation = 0.25
+ep_reward = 2500
+consume_heal = 85.0
+critical_mass_gain = 0.65
+can_be_consumed = true
+disguise_id = &"alex"
+alert_weight = 0.40
+move_speed = 4.2
+run_speed = 11.5
+turn_speed = 11.0
+sight_range = 42.0
+sight_angle_deg = 150.0
+hearing_range = 32.0
+is_ranged = false
+attack_range = 3.2
+attack_damage = 28.0
+attack_cooldown = 1.25
+projectile_speed = 0.0
+leap_range = 14.0

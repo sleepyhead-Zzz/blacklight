@@ -1,8 +1,9 @@
 class_name Player
 extends CharacterBody3D
 
-## Thin CharacterBody3D facade owning rig nodes, camera orbit, FOV smoothing, timers, wall sensors, and FSM delegation.
-## All locomotion state transitions live strictly under scripts/player/states/*.gd.
+## Thin CharacterBody3D facade owning rig nodes, camera orbit, FOV smoothing, timers, wall sensors,
+## decoupled combat/power/health/targeting components, and strict FSM delegation.
+## Collision contract (IMMUTABLE): Layer 2 (Player), Mask 1 (World).
 
 @export var config: PlayerMovementConfig = preload("res://resources/default_player_movement.tres")
 @export var capture_mouse_on_ready: bool = true
@@ -10,12 +11,29 @@ extends CharacterBody3D
 @onready var body_pivot: Node3D = $BodyPivot
 @onready var visual_root: Node3D = $BodyPivot/VisualRoot
 @onready var visual_rig: Node3D = $BodyPivot/VisualRoot
+@onready var grab_hold_point: Marker3D = $BodyPivot/GrabHoldPoint
+@onready var combat_component: PlayerCombatComponent = $BodyPivot/PlayerCombatComponent
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var camera: Camera3D = $CameraPivot/Camera3D
 @onready var wall_ray_chest: RayCast3D = $BodyPivot/WallRayChest
 @onready var wall_ray_foot: RayCast3D = $BodyPivot/WallRayFoot
+@onready var hurtbox_area: Area3D = $PlayerHurtbox
+@onready var grab_sensor: Area3D = $GrabTargetSensor
+@onready var health_component: PlayerHealthComponent = $PlayerHealthComponent
+@onready var power_component: BiomassPowerComponent = $BiomassPowerComponent
+@onready var targeting_component: TargetingComponent = $TargetingComponent
+@onready var hitstop_controller: HitstopController = $HitstopController
 @onready var state_machine: StateMachine = $StateMachine
+
+const INTERRUPTIBLE_LOCOMOTION_STATES: Array[StringName] = [
+	&"IdleState",
+	&"MoveState",
+	&"SprintState",
+	&"JumpState",
+	&"FallState",
+	&"GlideState",
+]
 
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
@@ -43,9 +61,15 @@ var _glide_toggle_queued: bool = false
 
 
 func _ready() -> void:
+	add_to_group(&"player")
+	add_to_group(&"damageable")
 	if config == null:
 		config = PlayerMovementConfig.new()
 	_apply_config_to_nodes()
+	_attach_optional_sibling_systems()
+	if power_component != null and visual_root != null and visual_root.has_method("sync_power_visuals"):
+		visual_root.call("sync_power_visuals", power_component.active_offensive_id, power_component.active_defensive_id)
+
 	_is_automated_capture = _detect_automated_capture()
 	if capture_mouse_on_ready and not _is_automated_capture and DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -59,10 +83,45 @@ func _exit_tree() -> void:
 		GameEventBus.instance.camera_shake_requested.disconnect(_on_camera_shake_requested)
 
 
+func _attach_optional_sibling_systems() -> void:
+	# Dynamically attach optional sibling Wave 3A/4B components & states if present on disk,
+	# preserving zero file-ownership collisions across parallel tracks.
+	var disguise_path: String = "res://scripts/player/components/disguise_stealth_component.gd"
+	if get_node_or_null("DisguiseStealthComponent") == null and ResourceLoader.exists(disguise_path):
+		var d_script: GDScript = ResourceLoader.load(disguise_path) as GDScript
+		if d_script != null and d_script.can_instantiate():
+			var d_node: Node = d_script.new() as Node
+			if d_node != null:
+				d_node.name = "DisguiseStealthComponent"
+				add_child(d_node)
+
+	var added_state: bool = false
+	var optional_states: Dictionary = {
+		"ConsumeState": "res://scripts/player/states/consume_state.gd",
+		"VehicleHijackState": "res://scripts/player/states/vehicle_hijack_state.gd",
+	}
+	for state_name_v: Variant in optional_states.keys():
+		var state_name: String = str(state_name_v)
+		var script_path: String = str(optional_states[state_name])
+		if state_machine != null and state_machine.get_node_or_null(state_name) == null and ResourceLoader.exists(script_path):
+			var st_script: GDScript = ResourceLoader.load(script_path) as GDScript
+			if st_script != null and st_script.can_instantiate():
+				var st_inst: Variant = st_script.new()
+				if st_inst is State:
+					var st_node: State = st_inst as State
+					st_node.name = state_name
+					if st_node is PlayerState:
+						(st_node as PlayerState).player = self
+					state_machine.add_child(st_node)
+					added_state = true
+	if added_state and state_machine != null:
+		state_machine._register_states()
+
+
 func _detect_automated_capture() -> bool:
 	var all_args: PackedStringArray = OS.get_cmdline_args()
 	all_args.append_array(OS.get_cmdline_user_args())
-	for arg in all_args:
+	for arg: String in all_args:
 		if arg == "--capture" or arg.begins_with("--capture-scenario="):
 			return true
 	return false
@@ -113,7 +172,98 @@ func _unhandled_input(event: InputEvent) -> void:
 		jump_buffer_timer = config.jump_buffer_time
 		_glide_toggle_queued = not _glide_toggle_queued
 
+	if _handle_power_and_target_inputs(event):
+		return
+
+	if _handle_action_state_inputs(event):
+		return
+
 	state_machine.handle_input(event)
+
+
+func _handle_power_and_target_inputs(event: InputEvent) -> bool:
+	if event.is_echo():
+		return false
+	if power_component != null:
+		if event.is_action_pressed(&"power_slot_1"):
+			power_component.toggle_offensive_slot(0)
+			return true
+		if event.is_action_pressed(&"power_slot_2"):
+			power_component.toggle_offensive_slot(1)
+			return true
+		if event.is_action_pressed(&"power_slot_3"):
+			power_component.toggle_offensive_slot(2)
+			return true
+		if event.is_action_pressed(&"power_slot_4"):
+			power_component.toggle_offensive_slot(3)
+			return true
+		if event.is_action_pressed(&"power_slot_5"):
+			power_component.toggle_offensive_slot(4)
+			return true
+		if event.is_action_pressed(&"defense_toggle"):
+			power_component.toggle_defense_power()
+			return true
+		if event.is_action_pressed(&"vision_toggle"):
+			power_component.cycle_vision_mode()
+			return true
+	if targeting_component != null and event.is_action_pressed(&"target_lock"):
+		targeting_component.toggle_lock_on()
+		return true
+	return false
+
+
+func _handle_action_state_inputs(event: InputEvent) -> bool:
+	if event.is_echo() or state_machine == null:
+		return false
+	var cur_state: StringName = state_machine.get_current_state_name()
+	if not (cur_state in INTERRUPTIBLE_LOCOMOTION_STATES):
+		return false
+
+	if event.is_action_pressed(&"devastator"):
+		if not is_on_floor() and has_glide_clearance() and state_machine.has_state(&"GroundPoundState"):
+			state_machine.transition_to(&"GroundPoundState")
+			return true
+		if is_on_floor() and health_component != null and health_component.can_use_devastator() and state_machine.has_state(&"DevastatorState"):
+			state_machine.transition_to(&"DevastatorState", {"devastator_id": &"groundspike_graveyard"})
+			return true
+		return false
+
+	if event.is_action_pressed(&"attack_light"):
+		if state_machine.has_state(&"AttackState"):
+			state_machine.transition_to(&"AttackState", {"attack_type": &"light", "combo_step": 1})
+			return true
+
+	if event.is_action_pressed(&"attack_heavy"):
+		if not is_on_floor() and has_glide_clearance() and state_machine.has_state(&"GroundPoundState"):
+			state_machine.transition_to(&"GroundPoundState")
+			return true
+		if state_machine.has_state(&"AttackState"):
+			state_machine.transition_to(&"AttackState", {"attack_type": &"heavy", "combo_step": 1})
+			return true
+
+	if event.is_action_pressed(&"consume"):
+		var victim: Node3D = find_nearest_consumable()
+		if victim != null:
+			if state_machine.has_state(&"ConsumeState"):
+				state_machine.transition_to(&"ConsumeState", {"target": victim})
+				return true
+			if state_machine.has_state(&"GrabState"):
+				state_machine.transition_to(&"GrabState", {"target": victim})
+				return true
+
+	if event.is_action_pressed(&"hijack"):
+		var veh: Node3D = find_nearest_hijackable()
+		if veh != null and state_machine.has_state(&"VehicleHijackState"):
+			state_machine.transition_to(&"VehicleHijackState", {"vehicle": veh})
+			return true
+
+	if event.is_action_pressed(&"grab"):
+		var grabbable: Node3D = find_nearest_grabbable()
+		if grabbable != null and state_machine.has_state(&"GrabState"):
+			state_machine.transition_to(&"GrabState", {"target": grabbable})
+			return true
+
+	return false
 
 
 func _process(delta: float) -> void:
@@ -165,6 +315,66 @@ func _physics_process(delta: float) -> void:
 	camera_pivot.rotation.z = 0.0
 	camera.rotation.z = 0.0
 	_emit_telemetry()
+
+
+func apply_damage(info: DamageInfo) -> void:
+	if health_component == null:
+		return
+	var dmg_red: float = power_component.get_damage_reduction() if power_component != null else 0.0
+	health_component.apply_damage(info, dmg_red)
+
+
+func get_health_ratio() -> float:
+	return health_component.get_health_ratio() if health_component != null else 1.0
+
+
+func is_dead() -> bool:
+	return health_component.is_dead() if health_component != null else false
+
+
+func get_faction() -> StringName:
+	return &"player"
+
+
+func set_disguise_visual(model_path: String) -> bool:
+	if visual_root != null and visual_root.has_method("swap_disguise_model"):
+		return bool(visual_root.call("swap_disguise_model", model_path))
+	return false
+
+
+func find_nearest_grabbable(max_radius: float = 3.8) -> Node3D:
+	var best_throwable: Node3D = _find_nearest_in_group(&"throwable", max_radius, "can_be_grabbed")
+	if best_throwable != null:
+		return best_throwable
+	return find_nearest_consumable(max_radius)
+
+
+func find_nearest_consumable(max_radius: float = 3.4) -> Node3D:
+	return _find_nearest_in_group(&"consumable", max_radius, "can_be_consumed")
+
+
+func find_nearest_hijackable(max_radius: float = 6.5) -> Node3D:
+	return _find_nearest_in_group(&"hijackable", max_radius, "can_be_hijacked")
+
+
+func _find_nearest_in_group(group_name: StringName, max_radius: float, gate_method: String) -> Node3D:
+	if not is_inside_tree():
+		return null
+	var best: Node3D = null
+	var best_dist_sq: float = max_radius * max_radius
+	for node: Node in get_tree().get_nodes_in_group(group_name):
+		if not (node is Node3D) or node == self:
+			continue
+		var n3: Node3D = node as Node3D
+		if not is_instance_valid(n3) or not n3.is_inside_tree():
+			continue
+		if not gate_method.is_empty() and n3.has_method(gate_method) and not bool(n3.call(gate_method)):
+			continue
+		var d2: float = global_position.distance_squared_to(n3.global_position)
+		if d2 <= best_dist_sq:
+			best_dist_sq = d2
+			best = n3
+	return best
 
 
 func _toggle_mouse_capture() -> void:
@@ -273,7 +483,6 @@ func _update_camera_shake(delta: float) -> void:
 	var shake := _camera_trauma * _camera_trauma
 	camera.h_offset = sin(_shake_time * 1.0) * config.camera_shake_max_offset * shake
 	camera.v_offset = cos(_shake_time * 1.37) * config.camera_shake_max_offset * shake
-	# Strictly zero horizontal roll even during heavy impacts.
 	camera.rotation.z = 0.0
 	_camera_trauma *= exp(-config.camera_shake_decay_rate * delta)
 	if _camera_trauma <= 0.001:
@@ -385,20 +594,25 @@ func start_wall_reattach_cooldown() -> void:
 
 
 func compute_jump_velocity_for_height(height: float) -> float:
-	return sqrt(maxf(2.0 * config.gravity * height, 0.0))
+	var jump_mult: float = power_component.get_jump_height_multiplier() if power_component != null else 1.0
+	return sqrt(maxf(2.0 * config.gravity * height * jump_mult, 0.0))
 
 
 func apply_horizontal_velocity(target_horizontal: Vector3, accel: float, delta: float) -> void:
+	var speed_mult: float = power_component.get_move_speed_multiplier() if power_component != null else 1.0
+	var scaled_target: Vector3 = target_horizontal * speed_mult
 	var current := Vector3(velocity.x, 0.0, velocity.z)
-	var next := current.move_toward(target_horizontal, accel * delta)
+	var next := current.move_toward(scaled_target, accel * delta)
 	velocity.x = next.x
 	velocity.z = next.z
 
 
 func apply_sprint_horizontal_velocity(target_horizontal: Vector3, delta: float) -> void:
+	var speed_mult: float = power_component.get_move_speed_multiplier() if power_component != null else 1.0
+	var scaled_target: Vector3 = target_horizontal * speed_mult
 	var current := Vector3(velocity.x, 0.0, velocity.z)
 	var blend := 1.0 - exp(-config.sprint_accel_rate * delta)
-	var next := current.lerp(target_horizontal, blend)
+	var next := current.lerp(scaled_target, blend)
 	velocity.x = next.x
 	velocity.z = next.z
 
@@ -488,6 +702,11 @@ func get_telemetry() -> Dictionary:
 		"comfort_mode": comfort_mode_enabled,
 		"total_speed": velocity.length(),
 		"camera_roll": camera.rotation.z if camera != null else 0.0,
+		"active_power": String(power_component.active_offensive_id) if power_component != null else "fists",
+		"active_defense": String(power_component.active_defensive_id) if power_component != null else "none",
+		"hp": health_component.current_hp if health_component != null else 100.0,
+		"max_hp": health_component.max_hp if health_component != null else 100.0,
+		"critical_mass": health_component.critical_mass if health_component != null else 0.0,
 	}
 
 

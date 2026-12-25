@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PowerConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/power_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+power_id = &"fists"
+slot = &"offensive"
+display_name = "Unarmed"
+description = "Fast martial brawling strikes with zero biomass exposure."
+unlock_ep_cost = 0
+unlocked_by_default = true
+damage_light = 18.0
+damage_heavy = 36.0
+damage_type = &"blunt"
+range_m = 2.2
+attack_duration = 0.36
+active_window_start = 0.22
+active_window_end = 0.62
+hitstop_sec = 0.038
+knockback = 7.5
+armor_pierce = 0.1
+hitbox_extents = Vector3(1.1, 1.3, 2.0)
+is_devastator_compatible = true
+move_speed_mult = 1.0
+jump_height_mult = 1.0
+damage_reduction = 0.0
+weapon_mesh_path = ""
+secondary_mesh_path = ""
+tendril_flare = 0.0
+anim_light_1 = &"Punch_Jab"
+anim_light_2 = &"Punch_Cross"
+anim_heavy = &"Sword_Attack"

@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"m02_blackwatch_infiltration"
+title = "Blackwatch Infiltration"
+briefing = "Blackwatch locked down Midtown with Viral Detectors. Consume a Blackwatch Trooper to steal their uniform, bypass or smash the Viral Detector at the compound entrance, and Consume the Base Commander HVT to extract Web of Intrigue memories."
+zone_id = &"yellow_quarantine"
+is_story = true
+event_type = &"story"
+order_index = 2
+time_limit_sec = 0.0
+objectives = Array[Dictionary]([{
+"disguise_prefix": "blackwatch",
+"id": "steal_blackwatch_disguise",
+"label": "Consume a Blackwatch Trooper to acquire a Disguise",
+"required_count": 1,
+"target_pos": Vector3(12, 0, -18),
+"type": "acquire_disguise"
+}, {
+"id": "infiltrate_or_smash_detector",
+"label": "Infiltrate the Military Base disguised or destroy the Viral Detector",
+"landmark_type": "viral_detector",
+"radius": 18.0,
+"required_count": 1,
+"target_pos": Vector3(32, 0, -28),
+"type": "infiltrate_or_destroy"
+}, {
+"id": "consume_base_commander",
+"label": "Consume the Blackwatch Base Commander HVT for Web Intel",
+"required_count": 1,
+"target_archetype": "blackwatch_commander",
+"target_pos": Vector3(32, 0, -28),
+"type": "consume_target"
+}])
+ep_reward = 4000
+unlocks_power_id = &"blade"
+next_mission_id = &"m03_hive_assault"
+start_marker_pos = Vector3(32, 0, -28)

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_stl_patsy_evasion"
+category = &"Disguise"
+display_name = "Blackwatch Cover Protocol"
+description = "Reduces Blackwatch suspicion buildup by 30% while disguised and speeds Alert Evasion decay by +30%."
+ep_cost = 1900
+prerequisite_ids = Array[StringName]([&"upg_stl_stealth_consume"])
+unlocks_power_id = &""
+stat_modifiers = {
+"evasion_speed_mult": 1.3,
+"suspicion_rate_mult": 0.7
+}

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PowerConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/power_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+power_id = &"whipfist"
+slot = &"offensive"
+display_name = "Whipfist"
+description = "Long-range barbed biomass lash for sweeping crowds and pulling airborne targets."
+unlock_ep_cost = 2000
+unlocked_by_default = false
+damage_light = 26.0
+damage_heavy = 58.0
+damage_type = &"pierce"
+range_m = 11.0
+attack_duration = 0.46
+active_window_start = 0.22
+active_window_end = 0.70
+hitstop_sec = 0.052
+knockback = 12.0
+armor_pierce = 0.45
+hitbox_extents = Vector3(1.8, 1.5, 10.5)
+is_devastator_compatible = true
+move_speed_mult = 1.0
+jump_height_mult = 1.0
+damage_reduction = 0.0
+weapon_mesh_path = "res://assets/remodeled/weapons/whipfist_arm.glb"
+secondary_mesh_path = "res://assets/remodeled/weapons/whipfist_segment.glb"
+tendril_flare = 0.28
+anim_light_1 = &"Whip_Lash"
+anim_light_2 = &"Whip_Lash"
+anim_heavy = &"Whip_Lash"

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PowerConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/power_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+power_id = &"claws"
+slot = &"offensive"
+display_name = "Claws"
+description = "Razor-sharp obsidian talons built for high-speed shredding against soft targets and infected."
+unlock_ep_cost = 0
+unlocked_by_default = true
+damage_light = 28.0
+damage_heavy = 54.0
+damage_type = &"slash"
+range_m = 2.8
+attack_duration = 0.34
+active_window_start = 0.20
+active_window_end = 0.66
+hitstop_sec = 0.045
+knockback = 9.0
+armor_pierce = 0.35
+hitbox_extents = Vector3(1.5, 1.4, 2.6)
+is_devastator_compatible = true
+move_speed_mult = 1.04
+jump_height_mult = 1.0
+damage_reduction = 0.0
+weapon_mesh_path = "res://assets/remodeled/weapons/claws_r.glb"
+secondary_mesh_path = "res://assets/remodeled/weapons/claws_l.glb"
+tendril_flare = 0.22
+anim_light_1 = &"Claw_Combo_1"
+anim_light_2 = &"Claw_Combo_2"
+anim_heavy = &"Claw_Combo_3"

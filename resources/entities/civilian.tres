@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="EntityStatsConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/entity_stats_config.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+archetype_id = &"civilian"
+display_name = "Manhattan Civilian"
+faction = &"civilian"
+model_rel_path = "characters/civilian/civilian_m1.glb"
+max_hp = 45.0
+stun_hp_ratio = 0.5
+is_armored = false
+armor_mitigation = 0.0
+ep_reward = 50
+consume_heal = 28.0
+critical_mass_gain = 0.18
+can_be_consumed = true
+disguise_id = &"civilian"
+alert_weight = 0.2
+move_speed = 2.4
+run_speed = 7.4
+turn_speed = 11.0
+sight_range = 24.0
+sight_angle_deg = 140.0
+hearing_range = 22.0
+is_ranged = false
+attack_range = 1.6
+attack_damage = 0.0
+attack_cooldown = 1.5
+projectile_speed = 0.0
+leap_range = 0.0

@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[node name="DevastatorGroundspikeVfx" type="Node3D"]
+
+[node name="DevastatorCrater" type="Decal" parent="."]
+size = Vector3(16, 2.6, 16)
+upper_fade = 0.25
+lower_fade = 0.6
+cull_mask = 2
+
+[node name="SpikeRings" type="Node3D" parent="."]
+
+[node name="DevastatorDust" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+emitting = false
+cast_shadow = 0
+
+[node name="DevastatorFireball" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+emitting = false
+cast_shadow = 0
+
+[node name="DevastatorSmokePlume" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)
+emitting = false
+cast_shadow = 0
+
+[node name="DevastatorFlash" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 0)
+light_color = Color(1, 0.64, 0.24, 1)
+light_energy = 0.0
+omni_range = 24.0
+shadow_enabled = false

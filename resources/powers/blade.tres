@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PowerConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/power_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+power_id = &"blade"
+slot = &"offensive"
+display_name = "Blade"
+description = "Massive serrated biomass scythe capable of cleaving Hunters and light armor."
+unlock_ep_cost = 2500
+unlocked_by_default = false
+damage_light = 48.0
+damage_heavy = 96.0
+damage_type = &"slash"
+range_m = 3.6
+attack_duration = 0.48
+active_window_start = 0.24
+active_window_end = 0.68
+hitstop_sec = 0.072
+knockback = 14.0
+armor_pierce = 0.78
+hitbox_extents = Vector3(1.9, 1.6, 3.4)
+is_devastator_compatible = true
+move_speed_mult = 0.98
+jump_height_mult = 1.0
+damage_reduction = 0.0
+weapon_mesh_path = "res://assets/remodeled/weapons/blade_r.glb"
+secondary_mesh_path = ""
+tendril_flare = 0.30
+anim_light_1 = &"Blade_Combo_1"
+anim_light_2 = &"Blade_Combo_2"
+anim_heavy = &"Blade_Combo_3"

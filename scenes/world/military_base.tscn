@@ -1,0 +1,39 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/military_base.gd" id="1_base"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_shell"]
+size = Vector3(6.8, 6.6, 6.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_weakpoint"]
+size = Vector3(7.4, 7.0, 7.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_infil"]
+size = Vector3(18, 6, 18)
+
+[node name="MilitaryBase" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_base")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+shape = SubResource("BoxShape3D_shell")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="WeakpointArea" type="Area3D" parent="."]
+collision_layer = 4
+collision_mask = 0
+
+[node name="WeakpointShape" type="CollisionShape3D" parent="WeakpointArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, 0)
+shape = SubResource("BoxShape3D_weakpoint")
+
+[node name="InfiltrationArea" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="InfiltrationShape" type="CollisionShape3D" parent="InfiltrationArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+shape = SubResource("BoxShape3D_infil")

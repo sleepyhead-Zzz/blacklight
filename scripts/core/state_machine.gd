@@ -1,9 +1,14 @@
 class_name StateMachine
 extends Node
 
-## Node-based finite state machine that owns child State nodes and broadcasts transitions via EventBus.
+## Node-based finite state machine that owns child State nodes.
+## Emits a local `state_changed` signal on every transition, and optionally broadcasts
+## `EventBus.player_state_changed` when `broadcast_player_state` is true (Player FSM only).
+
+signal state_changed(previous_state: StringName, current_state: StringName)
 
 @export var initial_state: State
+@export var broadcast_player_state: bool = true
 
 var current_state: State
 var _states: Dictionary = {}
@@ -16,7 +21,8 @@ func _ready() -> void:
 	if initial_state != null:
 		current_state = initial_state
 		current_state.enter(&"")
-		if GameEventBus.instance != null:
+		state_changed.emit(&"", current_state.name)
+		if broadcast_player_state and GameEventBus.instance != null:
 			GameEventBus.instance.player_state_changed.emit(&"", current_state.name)
 
 
@@ -60,8 +66,13 @@ func transition_to(target_state_name: StringName, data: Dictionary = {}) -> void
 	current_state = next_state
 	current_state.enter(previous_name, data)
 
-	if GameEventBus.instance != null:
+	state_changed.emit(previous_name, current_state.name)
+	if broadcast_player_state and GameEventBus.instance != null:
 		GameEventBus.instance.player_state_changed.emit(previous_name, current_state.name)
+
+
+func has_state(state_name: StringName) -> bool:
+	return _states.has(state_name)
 
 
 func get_current_state_name() -> StringName:

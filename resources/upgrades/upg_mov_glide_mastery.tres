@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_mov_glide_mastery"
+category = &"Movement"
+display_name = "Thermal Glide Mastery"
+description = "Reduces aerodynamic drag during aerial glide for +20% sustained glide velocity."
+ep_cost = 1500
+prerequisite_ids = Array[StringName]([&"upg_mov_super_jump"])
+unlocks_power_id = &""
+stat_modifiers = {
+"glide_speed_mult": 1.2
+}

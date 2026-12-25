@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_mov_super_jump"
+category = &"Movement"
+display_name = "Super Charge Jump"
+description = "Increases maximum charged jump height by +25% to clear mid-rise rooftops in a single bound."
+ep_cost = 1200
+prerequisite_ids = Array[StringName]([&"upg_mov_sprint_boost"])
+unlocks_power_id = &""
+stat_modifiers = {
+"jump_height_mult": 1.25
+}

@@ -36,8 +36,17 @@ cast_shadow = 0
 emitting = false
 cast_shadow = 0
 
+[node name="FireburstParticles" type="GPUParticles3D" parent="."]
+emitting = false
+cast_shadow = 0
+
+[node name="SmokePlumeParticles" type="GPUParticles3D" parent="."]
+emitting = false
+cast_shadow = 0
+
 [node name="ImpactFlash" type="OmniLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0)
-light_color = Color(1, 0.22, 0.12, 1)
-light_energy = 10.0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.68, 0.32, 1)
+light_energy = 0.0
 omni_range = 16.0
+shadow_enabled = false

@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"m04_strike_team_hunt"
+title = "Strike Team Hunt"
+briefing = "Blackwatch Command has authorized lethal Strike Teams. Provoke an Alert Level 4 response, hijack a Blackwatch Tank, APC, or Attack Helicopter, turn their firepower on the pursuit, and vanish back into Manhattan."
+zone_id = &"yellow_quarantine"
+is_story = true
+event_type = &"story"
+order_index = 4
+time_limit_sec = 0.0
+objectives = Array[Dictionary]([{
+"id": "trigger_strike_team",
+"label": "Draw a Blackwatch Alert Level 4 Strike Team",
+"min_alert_level": 4,
+"required_count": 1,
+"target_pos": Vector3(0, 0, -16),
+"type": "reach_alert"
+}, {
+"id": "hijack_blackwatch_vehicle",
+"label": "Hijack a Blackwatch Tank, APC, or Attack Helicopter [E/H]",
+"required_count": 1,
+"target_pos": Vector3(0, 0, -24),
+"type": "hijack_vehicle",
+"vehicle_types": ["tank", "apc", "helicopter", "blackwatch_tank", "blackwatch_apc", "blackwatch_heli"]
+}, {
+"id": "neutralize_pursuit",
+"label": "Destroy pursuing Blackwatch military vehicles",
+"required_count": 2,
+"target_pos": Vector3(0, 0, -40),
+"type": "destroy_vehicle"
+}, {
+"id": "evade_strike_team",
+"label": "Break line of sight and evade Blackwatch Alert",
+"required_count": 1,
+"target_pos": Vector3(0, 0, 68),
+"type": "evade_alert"
+}])
+ep_reward = 8000
+unlocks_power_id = &"whipfist"
+next_mission_id = &"m05_apex_showdown"
+start_marker_pos = Vector3(0, 0, -16)

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_pow_musclemass"
+category = &"Powers"
+display_name = "Musclemass Surge"
+description = "Amplifies strike power by +25% and boosts thrown vehicle and crate launch impulse by +45%."
+ep_cost = 1400
+prerequisite_ids = Array[StringName]([])
+unlocks_power_id = &"musclemass"
+stat_modifiers = {
+"melee_damage_mult": 1.25,
+"throw_impulse_mult": 1.45
+}

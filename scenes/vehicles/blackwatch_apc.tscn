@@ -1,0 +1,51 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicles/armored_ground_vehicle.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/remodeled/vehicles/blackwatch_apc.glb" id="2_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_apc_hull"]
+size = Vector3(3.03, 2.4, 7.0)
+
+[node name="BlackwatchAPC" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+vehicle_type = &"apc"
+display_name = "Blackwatch Stryker APC"
+model_rel_path = "vehicles/blackwatch_apc.glb"
+max_hp = 450.0
+armor_mitigation = 0.35
+ep_reward = 900
+faction = &"blackwatch"
+is_hijackable = true
+eject_offset = Vector3(2.6, 0.35, 0.0)
+camera_follow_offset = Vector3(0.0, 2.0, 4.0)
+explosion_radius = 9.0
+explosion_damage = 120.0
+primary_ammo_max = 120
+secondary_ammo_max = 360
+drive_max_speed = 18.5
+reverse_max_speed = 9.0
+drive_acceleration = 26.0
+drive_deceleration = 26.0
+turn_speed_rad = 1.65
+wheel_radius = 0.56
+turret_yaw_speed = 3.0
+gun_pitch_speed = 2.2
+primary_cooldown = 0.22
+primary_damage = 32.0
+primary_splash_radius = 2.4
+primary_projectile_speed = 78.0
+primary_armor_pierce = 0.55
+primary_knockback = 10.0
+primary_sfx = &"rifle_burst"
+secondary_cooldown = 0.10
+secondary_damage = 12.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("BoxShape3D_apc_hull")
+
+[node name="ModelRoot" type="Node3D" parent="."]
+
+[node name="APCModel" parent="ModelRoot" instance=ExtResource("2_model")]

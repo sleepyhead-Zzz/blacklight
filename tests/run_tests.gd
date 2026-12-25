@@ -1,27 +1,53 @@
 extends Node
 
-## Zero-dependency headless automated test suite for Slice 1.1, 1.2 & 1.3 physics, FSM, EventBus, and scene contracts.
+## Modular headless test orchestrator:
+## Runs all 125 Slice 1.1–1.6 baseline assertions plus auto-discovered suites in res://tests/suites/test_*.gd.
+## Optional CLI filter: `--suite=<substring>` (e.g. `--suite=baseline`, `--suite=foundation_contracts`).
 
 var _passed: int = 0
 var _failed: int = 0
 var _gym: Node3D
 var _player: Player
 var _observed_transitions: Array[String] = []
+var _suite_filter: String = ""
 
 
 func _ready() -> void:
+	_suite_filter = _parse_suite_filter()
 	call_deferred("_run_all_tests")
 
 
-func _run_all_tests() -> void:
-	print("=== Blacklight Slice 1.6 Headless Test Suite ===")
+func _parse_suite_filter() -> String:
+	var all_args: PackedStringArray = OS.get_cmdline_args()
+	all_args.append_array(OS.get_cmdline_user_args())
+	for arg: String in all_args:
+		if arg.begins_with("--suite="):
+			return arg.substr("--suite=".length()).strip_edges().to_lower()
+	return ""
 
+
+func _matches_filter(target_name: String) -> bool:
+	if _suite_filter.is_empty():
+		return true
+	return target_name.to_lower().contains(_suite_filter)
+
+
+func _run_all_tests() -> void:
+	print("=== Blacklight Prototype Remake Headless Test Suite ===")
+
+	if _matches_filter("baseline") or _matches_filter("locomotion"):
+		await _run_baseline_suite()
+
+	await _run_modular_suites()
+	_finish()
+
+
+func _run_baseline_suite() -> void:
 	_test_layer_names_and_config()
 
 	var gym_scene := load("res://scenes/gym_movement.tscn") as PackedScene
 	_assert(gym_scene != null, "Load gym_movement.tscn")
 	if gym_scene == null:
-		_finish()
 		return
 
 	_gym = gym_scene.instantiate() as Node3D
@@ -29,7 +55,6 @@ func _run_all_tests() -> void:
 	_player = _gym.get_node_or_null("Player") as Player
 	_assert(_player != null, "Player node exists in gym_movement.tscn")
 	if _player == null:
-		_finish()
 		return
 
 	_assert(GameEventBus.instance != null, "EventBus Autoload initialized")
@@ -70,7 +95,51 @@ func _run_all_tests() -> void:
 	# Slice 1.6 daylight Manhattan vertical slice & DropinAssetLoader contract suite
 	await _test_slice16_manhattan_dropin_and_daylight_contracts()
 
-	_finish()
+
+func _run_modular_suites() -> void:
+	var suites_dir: String = "res://tests/suites"
+	if not DirAccess.dir_exists_absolute(suites_dir):
+		return
+	var dir: DirAccess = DirAccess.open(suites_dir)
+	if dir == null:
+		return
+
+	var suite_paths: Array[String] = []
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while not entry.is_empty():
+		if not dir.current_is_dir() and entry.begins_with("test_") and entry.ends_with(".gd"):
+			suite_paths.append("%s/%s" % [suites_dir, entry])
+		entry = dir.get_next()
+	dir.list_dir_end()
+	suite_paths.sort()
+
+	for script_path: String in suite_paths:
+		var basename: String = script_path.get_file().get_basename()
+		if not _suite_filter.is_empty() and not _matches_filter(basename):
+			continue
+		var script_res: Resource = ResourceLoader.load(script_path)
+		var gd_script: GDScript = script_res as GDScript
+		if gd_script == null or not gd_script.can_instantiate():
+			_assert(false, "Load modular test suite %s" % script_path)
+			continue
+		var suite_inst: Variant = gd_script.new()
+		if not (suite_inst is TestSuiteBase):
+			_assert(false, "Suite %s extends TestSuiteBase" % script_path)
+			if suite_inst is Object and not (suite_inst is RefCounted):
+				(suite_inst as Object).free()
+			continue
+		var suite: TestSuiteBase = suite_inst as TestSuiteBase
+		suite.name = basename
+		print("--- Running Suite: %s ---" % suite.suite_name())
+		add_child(suite)
+		await suite.run_suite()
+		_passed += suite.passed
+		_failed += suite.failed
+		suite.release_all_inputs()
+		remove_child(suite)
+		suite.free()
+		await get_tree().process_frame
 
 
 func _on_state_changed(previous_state: StringName, current_state: StringName) -> void:
@@ -1280,7 +1349,8 @@ func _test_slice15_rigged_hero_skyline_and_shockwave() -> void:
 		"layers=%d rain_ok=%s" % [floor_mesh.layers if floor_mesh != null else -1, str(rain_ok)]
 	)
 
-	# 5. Coat-tail flare rotates positively (+X) in mixamorig:Hips space so it streams backward behind hero.
+	# 5. Coat-tail flare rotates positively (+X) in mixamorig:Hips space when using legacy rig,
+	#    or remodeled/dropin hero carries its own rigged coat-tails with loaded animations.
 	var vc := _player.visual_root as PlayerVisualController
 	var flare_ok := false
 	if vc != null and vc._coat_tail_left != null and vc._coat_tail_right != null:
@@ -1289,26 +1359,34 @@ func _test_slice15_rigged_hero_skyline_and_shockwave() -> void:
 		vc._process(0.016)
 		flare_ok = vc._coat_tail_left.rotation.x > 0.5 and vc._coat_tail_right.rotation.x > 0.5
 		vc._current_state = prev_state
+	elif vc != null and vc.model_slot != null and vc.model_slot.get_node_or_null("DropinHero") != null:
+		flare_ok = vc._skeleton != null and vc._anim_player != null and vc._anim_player.has_animation(&"Idle")
 	_assert(
 		flare_ok,
-		"Slice 1.5: Coat-tail flare rotates backward (+X) during GlideState instead of clipping forward"
+		"Slice 1.5: Hero rig coat-tail flare (+X on legacy rig) or remodeled/dropin animated rig verified"
 	)
 
 
 func _test_slice16_manhattan_dropin_and_daylight_contracts() -> void:
-	# 1. DropinAssetLoader empty-dir safety (no errors when assets/dropin/ is empty or missing).
-	var hero_path: String = DropinAssetLoader.find_dropin_file("hero")
+	# 1. DropinAssetLoader safety whether assets/dropin/ or assets/remodeled/ are empty OR populated.
+	var hero_path: String = DropinAssetLoader.resolve_asset_path("hero/alex_mercer.glb", "hero")
 	var hero_inst: Node3D = DropinAssetLoader.load_hero_instance()
+	var taxi_path: String = DropinAssetLoader.resolve_asset_path("vehicles/nyc_taxi.glb", "taxi")
 	var taxi_inst: Node3D = DropinAssetLoader.load_taxi_instance()
 	var dropin_buildings: PackedStringArray = DropinAssetLoader.list_dropin_buildings()
 	var anim_count: int = DropinAssetLoader.load_extra_animations(null)
+	var hero_ok: bool = (hero_path.is_empty() and hero_inst == null) or (not hero_path.is_empty() and hero_inst != null and not _subtree_has_collider(hero_inst))
+	var taxi_ok: bool = (taxi_path.is_empty() and taxi_inst == null) or (not taxi_path.is_empty() and taxi_inst != null and not _subtree_has_collider(taxi_inst))
+	var buildings_ok: bool = true
+	for bp: String in dropin_buildings:
+		if not ResourceLoader.exists(bp):
+			buildings_ok = false
 	_assert(
-		hero_path == "" and hero_inst == null and taxi_inst == null and dropin_buildings.is_empty() and anim_count == 0,
-		"Slice 1.6: DropinAssetLoader returns empty/null/0 safely when drop-in dir is empty or missing",
-		"hero_path='%s' hero=%s taxi=%s buildings=%d anims=%d" % [
-			hero_path,
-			str(hero_inst != null),
-			str(taxi_inst != null),
+		hero_ok and taxi_ok and buildings_ok and anim_count == 0,
+		"Slice 1.6: DropinAssetLoader safely handles empty or populated remodeled/drop-in assets without colliders",
+		"hero_ok=%s taxi_ok=%s buildings=%d anims=%d" % [
+			str(hero_ok),
+			str(taxi_ok),
 			dropin_buildings.size(),
 			anim_count,
 		]

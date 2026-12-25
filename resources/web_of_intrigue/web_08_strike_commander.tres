@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"web_08_strike_commander"
+target_name = "Maj. Victor Kaine"
+target_role = "Blackwatch Strike Team Operations Commander"
+memory_title = "Protocol Crimson Escalation"
+memory_transcript = "Standard rifle platoons cannot stop Zeus once he morphs biomass armor. Protocol Crimson locks down the sector: Stryker APCs at Level Three, AH-64 Apache Strike Teams at Level Four, and full M1A2 Abrams armor with thermal tracking at Level Five Lockdown."
+connected_ids = Array[StringName]([&"web_04_bw_checkpoint_capt", &"web_05_dana_contact", &"web_11_bloodtox_officer"])
+zone_id = &"yellow_quarantine"
+graph_position = Vector2(0.60, 0.26)
+ep_bonus = 1800
+lore_flag = &"lore_strike_protocol"

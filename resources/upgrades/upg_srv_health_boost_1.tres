@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_srv_health_boost_1"
+category = &"Survivability"
+display_name = "Cellular Density I"
+description = "Expands maximum biomass health by +50 HP to withstand sustained Blackwatch firefights."
+ep_cost = 1000
+prerequisite_ids = Array[StringName]([])
+unlocks_power_id = &""
+stat_modifiers = {
+"max_hp_bonus": 50.0
+}

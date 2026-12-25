@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="DistrictConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/district_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+zone_id = &"yellow_quarantine"
+display_name = "Yellow Quarantine"
+zone_type = &"yellow_quarantine"
+bounds = Rect2(-200, -54, 400, 108)
+fog_color_override = Color(0.65, 0.67, 0.66, 1)
+sky_hdri_path = "res://assets/hdri/manhattan_overcast.hdr"
+ambient_alert_floor = 0
+initial_infection = 0.4
+max_active_npcs = 28
+faction_weights = {
+&"blackwatch": 0.45,
+&"civilian": 0.3,
+&"infected": 0.25
+}
+has_hive = false
+has_military_base = true

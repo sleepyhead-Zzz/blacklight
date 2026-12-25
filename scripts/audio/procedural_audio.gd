@@ -23,11 +23,15 @@ var _land_player: AudioStreamPlayer
 var _dash_player: AudioStreamPlayer
 var _target_speed: float = 0.0
 var _smoothed_speed: float = 0.0
+var _is_dummy_driver: bool = false
 
 
 func _ready() -> void:
+	_is_dummy_driver = AudioServer.get_driver_name() == "Dummy"
 	_setup_players()
 	_connect_events()
+	if not tree_exiting.is_connected(_cleanup_players):
+		tree_exiting.connect(_cleanup_players)
 	is_initialized = _wind_player != null and _land_player != null and _dash_player != null
 
 
@@ -39,6 +43,15 @@ func _exit_tree() -> void:
 			GameEventBus.instance.player_heavy_landed.disconnect(_on_player_heavy_landed)
 		if GameEventBus.instance.player_state_changed.is_connected(_on_player_state_changed):
 			GameEventBus.instance.player_state_changed.disconnect(_on_player_state_changed)
+	_cleanup_players()
+
+
+func _cleanup_players() -> void:
+	for player_node: AudioStreamPlayer in [_wind_player, _land_player, _dash_player]:
+		if player_node != null and is_instance_valid(player_node):
+			player_node.stop()
+			player_node.stream = null
+	is_initialized = false
 
 
 func _connect_events() -> void:
@@ -59,7 +72,6 @@ func _setup_players() -> void:
 	_wind_player.volume_db = -80.0
 	_wind_player.pitch_scale = wind_min_pitch
 	add_child(_wind_player)
-	_wind_player.play()
 
 	_land_player = AudioStreamPlayer.new()
 	_land_player.name = "HeavyLandPlayer"
@@ -86,14 +98,16 @@ func _on_player_heavy_landed(_world_position: Vector3, impact_ratio: float) -> v
 	var ratio := clampf(impact_ratio, 0.05, 1.0)
 	_land_player.volume_db = lerpf(-11.0, -1.5, ratio)
 	_land_player.pitch_scale = lerpf(1.06, 0.82, ratio)
-	_land_player.play()
+	if not _is_dummy_driver:
+		_land_player.play()
 	heavy_land_play_count += 1
 
 
 func _on_player_state_changed(_previous_state: StringName, current_state: StringName) -> void:
 	if current_state == &"AirDashState" and _dash_player != null:
 		_dash_player.pitch_scale = 0.96
-		_dash_player.play()
+		if not _is_dummy_driver:
+			_dash_player.play()
 		air_dash_play_count += 1
 
 
@@ -106,7 +120,12 @@ func _process(delta: float) -> void:
 	if _smoothed_speed <= wind_min_speed:
 		_wind_player.volume_db = -80.0
 		_wind_player.pitch_scale = wind_min_pitch
+		if _wind_player.playing:
+			_wind_player.stop()
 		return
+
+	if not _is_dummy_driver and not _wind_player.playing:
+		_wind_player.play()
 
 	var denom := maxf(wind_max_speed - wind_min_speed, 1.0)
 	var ratio := clampf((_smoothed_speed - wind_min_speed) / denom, 0.0, 1.0)

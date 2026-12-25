@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="EntityStatsConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/entity_stats_config.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+archetype_id = &"blackwatch_heavy"
+display_name = "Blackwatch Heavy Trooper"
+faction = &"blackwatch"
+model_rel_path = "characters/blackwatch/blackwatch_heavy.glb"
+max_hp = 220.0
+stun_hp_ratio = 0.30
+is_armored = true
+armor_mitigation = 0.40
+ep_reward = 450
+consume_heal = 50.0
+critical_mass_gain = 0.38
+can_be_consumed = true
+disguise_id = &"blackwatch_heavy"
+alert_weight = 0.75
+move_speed = 2.4
+run_speed = 5.2
+turn_speed = 8.5
+sight_range = 34.0
+sight_angle_deg = 115.0
+hearing_range = 24.0
+is_ranged = true
+attack_range = 28.0
+attack_damage = 12.0
+attack_cooldown = 1.1
+projectile_speed = 48.0
+leap_range = 0.0

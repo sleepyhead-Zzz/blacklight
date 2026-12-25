@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PowerConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/power_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+power_id = &"shield"
+slot = &"defensive"
+display_name = "Shield"
+description = "Dense ribbed chitin buckler deflecting small-arms fire and melee blows."
+unlock_ep_cost = 1200
+unlocked_by_default = false
+damage_light = 0.0
+damage_heavy = 0.0
+damage_type = &"blunt"
+range_m = 1.5
+attack_duration = 0.30
+active_window_start = 0.0
+active_window_end = 1.0
+hitstop_sec = 0.03
+knockback = 10.0
+armor_pierce = 0.0
+hitbox_extents = Vector3(1.0, 1.2, 0.8)
+is_devastator_compatible = false
+move_speed_mult = 0.96
+jump_height_mult = 1.0
+damage_reduction = 0.45
+weapon_mesh_path = "res://assets/remodeled/weapons/shield_l.glb"
+secondary_mesh_path = ""
+tendril_flare = 0.12
+anim_light_1 = &"Guard_Block_Loop"
+anim_light_2 = &"Guard_Block_Loop"
+anim_heavy = &"Guard_Block_Loop"

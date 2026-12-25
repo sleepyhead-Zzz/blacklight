@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_mov_air_dash_3"
+category = &"Movement"
+display_name = "Triple Air Dash"
+description = "Unlocks a 3rd midair Air Dash charge for chaining high-altitude chases against Blackwatch Gunships."
+ep_cost = 2200
+prerequisite_ids = Array[StringName]([&"upg_mov_glide_mastery"])
+unlocks_power_id = &""
+stat_modifiers = {
+"air_dash_bonus_charges": 1.0
+}

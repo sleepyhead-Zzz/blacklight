@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_dev_groundspike"
+category = &"Devastators"
+display_name = "Groundspike Graveyard"
+description = "Unleashes a ring of obsidian biomass spires through asphalt, dealing +25% Devastator damage across +20% radius."
+ep_cost = 2800
+prerequisite_ids = Array[StringName]([])
+unlocks_power_id = &""
+stat_modifiers = {
+"devastator_damage_mult": 1.25,
+"devastator_radius_mult": 1.2,
+"devastator_unlocked": 1.0
+}

@@ -1,0 +1,25 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/throwable_object.gd" id="1_throw"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_crate"]
+size = Vector3(0.85, 0.76, 0.85)
+
+[node name="ThrowableCrate" type="RigidBody3D"]
+collision_layer = 32
+collision_mask = 37
+mass = 3.5
+script = ExtResource("1_throw")
+display_name = "Military Crate"
+visual_model_path = "res://assets/remodeled/props/nyc_throwable_crate.glb"
+visual_target_height = 0.76
+max_hp = 80.0
+base_throw_damage = 48.0
+is_heavy_object = false
+hold_local_offset = Vector3(0, 0.25, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0)
+shape = SubResource("BoxShape3D_crate")
+
+[node name="VisualSlot" type="Node3D" parent="."]

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"ev_glide_target"
+title = "Event: Rooftop Glide Bullseye"
+briefing = "Launch off the Midtown Art Deco tower and glide cleanly onto the street bullseye marker. Closer landings earn Bronze, Silver, and Gold EP medals."
+zone_id = &"yellow_quarantine"
+is_story = false
+event_type = &"glide"
+order_index = 101
+time_limit_sec = 45.0
+objectives = Array[Dictionary]([{
+"bronze_threshold": 15.0,
+"gold_threshold": 2.5,
+"id": "glide_bullseye",
+"label": "Glide from the rooftop and land on the bullseye",
+"mode": "distance_lower_better",
+"silver_threshold": 7.0,
+"target_pos": Vector3(0, 0, -40)
+}])
+ep_reward = 2000
+unlocks_power_id = &""
+next_mission_id = &""
+start_marker_pos = Vector3(26, 46, -2)

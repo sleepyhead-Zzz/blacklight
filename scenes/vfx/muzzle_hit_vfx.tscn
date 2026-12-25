@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="MuzzleHitVfx" type="Node3D"]
+
+[node name="ImpactBurst" type="GPUParticles3D" parent="."]
+emitting = false
+cast_shadow = 0
+
+[node name="HitFlash" type="OmniLight3D" parent="."]
+light_energy = 0.0
+omni_range = 6.0
+shadow_enabled = false

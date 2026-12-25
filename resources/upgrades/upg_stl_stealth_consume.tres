@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+upgrade_id = &"upg_stl_stealth_consume"
+category = &"Disguise"
+display_name = "Silent Rapid Consume"
+description = "Accelerates target absorption speed by +35% and boosts biomass healing per Consume by +25%."
+ep_cost = 1100
+prerequisite_ids = Array[StringName]([])
+unlocks_power_id = &""
+stat_modifiers = {
+"consume_heal_mult": 1.25,
+"consume_speed_mult": 1.35
+}

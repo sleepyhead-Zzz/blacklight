@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="QuadMesh" id="QuadMesh_slash"]
+size = Vector2(2.4, 1.2)
+
+[node name="BiomassSlashVfx" type="Node3D"]
+
+[node name="SlashArc" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("QuadMesh_slash")
+
+[node name="ChitinFlecks" type="GPUParticles3D" parent="."]
+emitting = false
+cast_shadow = 0

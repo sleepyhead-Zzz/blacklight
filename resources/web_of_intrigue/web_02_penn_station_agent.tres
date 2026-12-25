@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"web_02_penn_station_agent"
+target_name = "Agent Marcus Cole"
+target_role = "Blackwatch Intercept Operative"
+memory_title = "Penn Station Vial"
+memory_transcript = "We cornered Mercer at the Penn Station lower concourse before he could board the Jersey express. He held up a stolen Gentek glass ampoule—Project Blacklight—and screamed that if he went down, Manhattan went with him. When we opened fire, he smashed the vial into the concrete right beneath his bleeding chest."
+connected_ids = Array[StringName]([&"web_01_morgue_orderly", &"web_04_bw_checkpoint_capt", &"web_05_dana_contact"])
+zone_id = &"yellow_quarantine"
+graph_position = Vector2(0.25, 0.26)
+ep_bonus = 1200
+lore_flag = &"lore_penn_station"

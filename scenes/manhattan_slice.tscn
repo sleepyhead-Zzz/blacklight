@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=54 format=3]
 
 [ext_resource type="Script" path="res://scripts/gym/manhattan_controller.gd" id="1_ctrl"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
@@ -6,53 +6,114 @@
 [ext_resource type="Script" path="res://scripts/vfx/vfx_spawner.gd" id="4_vfx"]
 [ext_resource type="PackedScene" path="res://scenes/ui/comfort_reticle.tscn" id="5_reticle"]
 [ext_resource type="Script" path="res://scripts/audio/procedural_audio.gd" id="6_audio"]
-[ext_resource type="Texture2D" path="res://assets/hdri/manhattan_daylight.hdr" id="7_hdri"]
-[ext_resource type="Script" path="res://scripts/gym/manhattan_city_builder.gd" id="8_city_builder"]
-[ext_resource type="Resource" path="res://resources/manhattan_city_config.tres" id="9_city_cfg"]
-[ext_resource type="Resource" path="res://resources/manhattan_player_movement.tres" id="10_player_cfg"]
+[ext_resource type="Texture2D" path="res://assets/hdri/manhattan_overcast.hdr" id="7_hdri_overcast"]
+[ext_resource type="Texture2D" path="res://assets/hdri/manhattan_infected_smog.hdr" id="8_hdri_smog"]
+[ext_resource type="Shader" path="res://shaders/smog_sky_atmosphere.gdshader" id="9_sky_shader"]
+[ext_resource type="Script" path="res://scripts/gym/manhattan_city_builder.gd" id="10_city_builder"]
+[ext_resource type="Resource" path="res://resources/manhattan_city_config.tres" id="11_city_cfg"]
+[ext_resource type="Resource" path="res://resources/manhattan_player_movement.tres" id="12_player_cfg"]
+[ext_resource type="Script" path="res://scripts/debug/capture_harness.gd" id="13_capture"]
+[ext_resource type="Script" path="res://scripts/world/district_manager.gd" id="14_district"]
+[ext_resource type="Script" path="res://scripts/stealth/alert_director.gd" id="15_alert"]
+[ext_resource type="Script" path="res://scripts/stealth/web_of_intrigue_manager.gd" id="16_web"]
+[ext_resource type="Script" path="res://scripts/world/population_spawner.gd" id="17_pop"]
+[ext_resource type="Script" path="res://scripts/world/traffic_director.gd" id="18_traffic"]
+[ext_resource type="Script" path="res://scripts/world/skirmish_director.gd" id="19_skirmish"]
+[ext_resource type="Script" path="res://scripts/missions/mission_manager.gd" id="20_mission"]
+[ext_resource type="Script" path="res://scripts/missions/side_event_manager.gd" id="21_side_event"]
+[ext_resource type="Script" path="res://scripts/progression/upgrade_manager.gd" id="22_upgrade"]
+[ext_resource type="Script" path="res://scripts/core/save_manager.gd" id="23_save"]
+[ext_resource type="Script" path="res://scripts/vfx/combat_vfx_spawner.gd" id="24_combat_vfx"]
+[ext_resource type="Script" path="res://scripts/audio/audio_director.gd" id="25_audio_dir"]
+[ext_resource type="PackedScene" path="res://scenes/world/infected_hive.tscn" id="26_hive"]
+[ext_resource type="PackedScene" path="res://scenes/world/military_base.tscn" id="27_base"]
+[ext_resource type="PackedScene" path="res://scenes/props/viral_detector.tscn" id="28_detector"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/blackwatch_tank.tscn" id="29_tank"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/blackwatch_apc.tscn" id="30_apc"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/blackwatch_heli.tscn" id="31_heli"]
+[ext_resource type="PackedScene" path="res://scenes/props/throwable_crate.tscn" id="32_crate"]
+[ext_resource type="PackedScene" path="res://scenes/props/throwable_car.tscn" id="33_car"]
+[ext_resource type="PackedScene" path="res://scenes/entities/civilian.tscn" id="34_civ"]
+[ext_resource type="PackedScene" path="res://scenes/entities/blackwatch_trooper.tscn" id="35_trooper"]
+[ext_resource type="PackedScene" path="res://scenes/entities/blackwatch_heavy.tscn" id="36_heavy"]
+[ext_resource type="PackedScene" path="res://scenes/entities/blackwatch_commander.tscn" id="37_cmdr"]
+[ext_resource type="PackedScene" path="res://scenes/entities/walker_civilian.tscn" id="38_walker"]
+[ext_resource type="PackedScene" path="res://scenes/entities/walker_hazmat.tscn" id="39_hazmat"]
+[ext_resource type="PackedScene" path="res://scenes/entities/hunter_brawler.tscn" id="40_hunter"]
+[ext_resource type="PackedScene" path="res://scenes/ui/gameplay_hud.tscn" id="41_ghud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/power_wheel_ui.tscn" id="42_pwheel"]
+[ext_resource type="PackedScene" path="res://scenes/ui/upgrade_menu_ui.tscn" id="43_upmenu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/web_of_intrigue_ui.tscn" id="44_webmenu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu_ui.tscn" id="45_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/main_menu_ui.tscn" id="46_mainmenu"]
+[ext_resource type="Script" path="res://scripts/world/atmosphere_director.gd" id="47_atmo_dir"]
+[ext_resource type="PackedScene" path="res://scenes/vfx/burning_wreck_smoke.tscn" id="48_wreck_smoke"]
 
-[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_sky"]
-panorama = ExtResource("7_hdri")
-energy_multiplier = 1.15
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("9_sky_shader")
+shader_parameter/overcast_sky_tex = ExtResource("7_hdri_overcast")
+shader_parameter/infected_smog_tex = ExtResource("8_hdri_smog")
+shader_parameter/use_sky_textures = 1.0
+shader_parameter/infection_blend = 0.28
+shader_parameter/exposure_scale = 1.05
 
 [sub_resource type="Sky" id="Sky_main"]
-sky_material = SubResource("PanoramaSkyMaterial_sky")
+sky_material = SubResource("ShaderMaterial_sky")
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 2
 background_energy_multiplier = 1.0
 sky = SubResource("Sky_main")
 ambient_light_source = 3
-ambient_light_color = Color(0.68, 0.75, 0.85, 1)
-ambient_light_sky_contribution = 0.72
-ambient_light_energy = 0.75
+ambient_light_color = Color(0.68, 0.73, 0.78, 1)
+ambient_light_sky_contribution = 0.78
+ambient_light_energy = 0.76
 tonemap_mode = 3
-tonemap_exposure = 1.0
-tonemap_white = 6.0
+tonemap_exposure = 1.08
+tonemap_white = 5.5
 ssr_enabled = false
 ssao_enabled = true
-ssao_radius = 1.5
-ssao_intensity = 1.15
-ssao_power = 1.2
+ssao_radius = 1.65
+ssao_intensity = 1.35
+ssao_power = 1.25
+ssao_detail = 0.5
+ssao_horizon = 0.08
+ssao_light_affect = 0.14
+ssil_enabled = true
+ssil_radius = 3.0
+ssil_intensity = 0.38
+ssil_sharpness = 0.96
 glow_enabled = true
 glow_normalized = true
-glow_intensity = 0.25
-glow_strength = 0.65
-glow_bloom = 0.03
+glow_intensity = 0.24
+glow_strength = 0.68
+glow_bloom = 0.028
 glow_blend_mode = 1
-glow_hdr_threshold = 1.6
+glow_hdr_threshold = 1.35
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.68, 0.73, 0.79, 1)
-fog_light_energy = 0.95
-fog_depth_begin = 65.0
-fog_depth_end = 420.0
+fog_light_color = Color(0.60, 0.62, 0.60, 1)
+fog_light_energy = 0.9
+fog_depth_begin = 52.0
+fog_depth_end = 310.0
 fog_depth_curve = 1.15
-volumetric_fog_enabled = false
+fog_sky_affect = 0.02
+fog_aerial_perspective = 0.18
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.0022
+volumetric_fog_albedo = Color(0.68, 0.68, 0.64, 1)
+volumetric_fog_emission = Color(0.10, 0.10, 0.09, 1)
+volumetric_fog_emission_energy = 0.07
+volumetric_fog_anisotropy = 0.52
+volumetric_fog_length = 155.0
+volumetric_fog_detail_spread = 2.6
+volumetric_fog_ambient_inject = 0.22
+volumetric_fog_sky_affect = 0.02
+volumetric_fog_temporal_reprojection_enabled = true
 adjustment_enabled = true
-adjustment_brightness = 1.0
-adjustment_contrast = 1.06
-adjustment_saturation = 0.84
+adjustment_brightness = 1.01
+adjustment_contrast = 1.02
+adjustment_saturation = 0.94
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
 size = Vector3(400, 1, 400)
@@ -67,13 +128,37 @@ script = ExtResource("1_ctrl")
 environment = SubResource("Environment_main")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.829038, -0.374173, 0.415561, 0, 0.743145, 0.669131, -0.559193, -0.554735, 0.616095, 0, 80, 0)
-light_color = Color(1, 0.97, 0.92, 1)
-light_energy = 1.75
+transform = Transform3D(-0.913545, -0.221525, 0.341118, 0, 0.838671, 0.544639, -0.406737, 0.497553, -0.766164, 0, 80, 0)
+light_color = Color(0.99, 0.93, 0.82, 1)
+light_energy = 1.88
 shadow_enabled = true
-shadow_opacity = 0.72
+shadow_opacity = 0.70
+shadow_bias = 0.04
+shadow_normal_bias = 1.65
+shadow_blur = 1.15
 directional_shadow_mode = 2
-directional_shadow_max_distance = 180.0
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 175.0
+
+[node name="AtmosphereDirector" type="Node" parent="."]
+script = ExtResource("47_atmo_dir")
+
+[node name="AtmosphereVfx" type="Node3D" parent="."]
+
+[node name="WreckSmoke_0" parent="AtmosphereVfx" instance=ExtResource("48_wreck_smoke")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.4, 0.95, -58)
+
+[node name="WreckSmoke_1" parent="AtmosphereVfx" instance=ExtResource("48_wreck_smoke")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.8, 0.95, -66)
+
+[node name="WreckSmoke_2" parent="AtmosphereVfx" instance=ExtResource("48_wreck_smoke")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.4, 0.95, -96)
+
+[node name="WreckSmoke_3" parent="AtmosphereVfx" instance=ExtResource("48_wreck_smoke")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.2, 0.95, -120)
+
+[node name="WreckSmoke_4" parent="AtmosphereVfx" instance=ExtResource("48_wreck_smoke")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.8, 0.95, -118)
 
 [node name="Floor" type="StaticBody3D" parent="."]
 collision_layer = 1
@@ -92,19 +177,158 @@ mesh = SubResource("BoxMesh_floor")
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 14)
-config = ExtResource("10_player_cfg")
+config = ExtResource("12_player_cfg")
 
 [node name="DebugHUD" parent="." instance=ExtResource("3_hud")]
+default_visible = false
 
 [node name="ComfortReticle" parent="." instance=ExtResource("5_reticle")]
 
 [node name="VfxSpawner" type="Node3D" parent="."]
 script = ExtResource("4_vfx")
-config = ExtResource("10_player_cfg")
+config = ExtResource("12_player_cfg")
 
 [node name="ProceduralAudio" type="Node" parent="."]
 script = ExtResource("6_audio")
 
 [node name="EnvironmentDress" type="Node3D" parent="."]
-script = ExtResource("8_city_builder")
-config = ExtResource("9_city_cfg")
+script = ExtResource("10_city_builder")
+config = ExtResource("11_city_cfg")
+
+[node name="CaptureHarness" type="Node" parent="."]
+script = ExtResource("13_capture")
+
+[node name="WorldSystems" type="Node3D" parent="."]
+
+[node name="DistrictManager" type="Node" parent="WorldSystems"]
+script = ExtResource("14_district")
+auto_upgrade_sky_shader = true
+
+[node name="AlertDirector" type="Node" parent="WorldSystems"]
+script = ExtResource("15_alert")
+
+[node name="WebOfIntrigueManager" type="Node" parent="WorldSystems"]
+script = ExtResource("16_web")
+
+[node name="PopulationSpawner" type="Node3D" parent="WorldSystems"]
+script = ExtResource("17_pop")
+max_active_npcs = 18
+
+[node name="TrafficDirector" type="Node3D" parent="WorldSystems"]
+script = ExtResource("18_traffic")
+max_traffic_cars = 6
+
+[node name="SkirmishDirector" type="Node3D" parent="WorldSystems"]
+script = ExtResource("19_skirmish")
+max_military_vehicles = 3
+auto_trigger_border_skirmishes = true
+
+[node name="MissionManager" type="Node" parent="WorldSystems"]
+script = ExtResource("20_mission")
+auto_start_first_mission = false
+
+[node name="SideEventManager" type="Node" parent="WorldSystems"]
+script = ExtResource("21_side_event")
+
+[node name="UpgradeManager" type="Node" parent="WorldSystems"]
+script = ExtResource("22_upgrade")
+
+[node name="SaveManager" type="Node" parent="WorldSystems"]
+script = ExtResource("23_save")
+
+[node name="CombatVfxSpawner" type="Node3D" parent="WorldSystems"]
+script = ExtResource("24_combat_vfx")
+
+[node name="AudioDirector" type="Node" parent="WorldSystems"]
+script = ExtResource("25_audio_dir")
+
+[node name="Landmarks" type="Node3D" parent="."]
+
+[node name="InfectedHive_North" parent="Landmarks" instance=ExtResource("26_hive")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0, -108)
+auto_spawn_enabled = false
+
+[node name="MilitaryBase_Midtown" parent="Landmarks" instance=ExtResource("27_base")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, -43)
+commander_web_node_id = &"web_04_bw_checkpoint_capt"
+auto_spawn_garrison = false
+
+[node name="ViralDetector_NorthCheckpoint" parent="Landmarks" instance=ExtResource("28_detector")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 0, -28)
+
+[node name="Vehicles" type="Node3D" parent="."]
+
+[node name="BlackwatchTank_01" parent="Vehicles" instance=ExtResource("29_tank")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, -5.8, 0.05, -40)
+
+[node name="BlackwatchAPC_01" parent="Vehicles" instance=ExtResource("30_apc")]
+transform = Transform3D(-0.965926, 0, -0.258819, 0, 1, 0, 0.258819, 0, -0.965926, 6.2, 0.05, -24)
+
+[node name="BlackwatchHeli_01" parent="Vehicles" instance=ExtResource("31_heli")]
+transform = Transform3D(-0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, -0.866025, -10, 34, -68)
+
+[node name="Throwables" type="Node3D" parent="."]
+
+[node name="ThrowableCrate_01" parent="Throwables" instance=ExtResource("32_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.6, 0.05, 6)
+
+[node name="ThrowableCrate_02" parent="Throwables" instance=ExtResource("32_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.6, 0.05, 4)
+
+[node name="ThrowableCar_01" parent="Throwables" instance=ExtResource("33_car")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.6, 0.05, 4)
+
+[node name="ThrowableCar_02" parent="Throwables" instance=ExtResource("33_car")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 9.6, 0.05, -8)
+
+[node name="Entities" type="Node3D" parent="."]
+
+[node name="Civilian_01" parent="Entities" instance=ExtResource("34_civ")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.8, 0.05, 26)
+
+[node name="Civilian_02" parent="Entities" instance=ExtResource("34_civ")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 13.8, 0.05, 32)
+
+[node name="Civilian_03" parent="Entities" instance=ExtResource("34_civ")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.0, 0.05, 68)
+
+[node name="BlackwatchTrooper_01" parent="Entities" instance=ExtResource("35_trooper")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 11.4, 0.05, -28)
+
+[node name="BlackwatchTrooper_02" parent="Entities" instance=ExtResource("35_trooper")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, -11.4, 0.05, -34)
+
+[node name="BlackwatchHeavy_01" parent="Entities" instance=ExtResource("36_heavy")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 3.6, 0.05, -36)
+
+[node name="BlackwatchCommander_HVT" parent="Entities" instance=ExtResource("37_cmdr")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 11.2, 0.05, -45)
+web_node_id = &"web_04_bw_checkpoint_capt"
+is_commander = true
+
+[node name="WalkerCivilian_01" parent="Entities" instance=ExtResource("38_walker")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, -6.0, 0.05, -88)
+
+[node name="WalkerHazmat_01" parent="Entities" instance=ExtResource("39_hazmat")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 6.4, 0.05, -94)
+
+[node name="WalkerCivilian_02" parent="Entities" instance=ExtResource("38_walker")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 2.0, 0.05, -100)
+
+[node name="HunterBrawler_01" parent="Entities" instance=ExtResource("40_hunter")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, -2.8, 0.05, -96)
+
+[node name="UI" type="Node" parent="."]
+
+[node name="GameplayHUD" parent="UI" instance=ExtResource("41_ghud")]
+
+[node name="PowerWheelUI" parent="UI" instance=ExtResource("42_pwheel")]
+
+[node name="UpgradeMenuUI" parent="UI" instance=ExtResource("43_upmenu")]
+
+[node name="WebOfIntrigueUI" parent="UI" instance=ExtResource("44_webmenu")]
+
+[node name="PauseMenuUI" parent="UI" instance=ExtResource("45_pause")]
+
+[node name="MainMenuUI" parent="UI" instance=ExtResource("46_mainmenu")]
+show_on_ready = true

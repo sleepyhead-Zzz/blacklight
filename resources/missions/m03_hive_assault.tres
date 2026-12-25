@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/mission_definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+mission_id = &"m03_hive_assault"
+title = "Hive Assault"
+briefing = "The Commander's memories point north to an active Red Zone Hive pumping Hunters onto Manhattan streets. Cross into the Red Infected Core, cut down its Hunter guardians, and shatter the Hive Core Spire."
+zone_id = &"red_infected_core"
+is_story = true
+event_type = &"story"
+order_index = 3
+time_limit_sec = 0.0
+objectives = Array[Dictionary]([{
+"id": "enter_red_core",
+"label": "Enter the Red Infected Core north of 54th St",
+"required_count": 1,
+"target_pos": Vector3(0, 0, -82),
+"target_zone": "red_infected_core",
+"type": "enter_district"
+}, {
+"id": "defeat_hive_hunters",
+"label": "Defeat the Infected Hunter guardians",
+"required_count": 2,
+"target_archetype": "hunter_brawler",
+"target_pos": Vector3(0, 0, -104),
+"type": "kill_count"
+}, {
+"id": "destroy_hive_spire",
+"label": "Destroy the Infected Hive Core Spire",
+"landmark_type": "hive",
+"required_count": 1,
+"target_pos": Vector3(0, 0, -110),
+"type": "destroy_landmark"
+}])
+ep_reward = 6000
+unlocks_power_id = &"hammerfist"
+next_mission_id = &"m04_strike_team_hunt"
+start_marker_pos = Vector3(0, 0, -110)
