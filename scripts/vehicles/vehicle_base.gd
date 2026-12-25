@@ -201,6 +201,12 @@ class OrdnanceProjectile extends Area3D:
 @export var primary_ammo_max: int = 40
 @export var secondary_ammo_max: int = 240
 
+@export_group("Visual Grounding")
+@export var enable_contact_shadow: bool = true
+@export var contact_shadow_size: Vector2 = Vector2.ZERO
+@export_range(0.0, 0.95, 0.01) var contact_shadow_opacity: float = 0.66
+@export var contact_shadow_max_distance: float = 6.0
+
 var current_hp: float = 450.0
 var primary_ammo: int = 40
 var secondary_ammo: int = 240
@@ -227,6 +233,7 @@ var _main_rotor: Node3D = null
 var _tail_rotor: Node3D = null
 var _wheels: Array[Node3D] = []
 var _front_wheels: Array[Node3D] = []
+var _contact_shadow: ContactShadow3D = null
 
 
 func _ready() -> void:
@@ -270,6 +277,37 @@ func _setup_model_and_nodes() -> void:
 			DropinAssetLoader.strip_colliders_safe(child)
 
 	_cache_articulated_nodes()
+	_setup_contact_shadow()
+
+
+func _setup_contact_shadow() -> void:
+	if not enable_contact_shadow or vehicle_type == &"helicopter":
+		return
+	var existing: ContactShadow3D = get_node_or_null("ContactShadow") as ContactShadow3D
+	if existing != null:
+		_contact_shadow = existing
+		return
+	var resolved_size: Vector2 = contact_shadow_size
+	if resolved_size.x <= 0.05 or resolved_size.y <= 0.05:
+		var col_shape: CollisionShape3D = get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if col_shape != null and col_shape.shape is BoxShape3D:
+			var box_sz: Vector3 = (col_shape.shape as BoxShape3D).size
+			resolved_size = Vector2(box_sz.x * 1.12, box_sz.z * 1.08)
+		else:
+			resolved_size = Vector2(2.40, 5.20)
+	var shadow := ContactShadow3D.new()
+	shadow.name = "ContactShadow"
+	shadow.shadow_size = resolved_size
+	shadow.base_opacity = contact_shadow_opacity
+	shadow.corner_roundness = 0.30
+	shadow.edge_softness = 0.52
+	shadow.falloff_power = 1.45
+	shadow.max_ray_distance = contact_shadow_max_distance
+	shadow.ray_origin_offset_y = 1.05
+	shadow.airborne_scale_max = 1.25
+	shadow.follow_parent_yaw = true
+	add_child(shadow)
+	_contact_shadow = shadow
 
 
 func _cache_articulated_nodes() -> void:
@@ -485,6 +523,8 @@ func _destroy_vehicle(killer: Node) -> void:
 	if _is_dead:
 		return
 	_is_dead = true
+	if _contact_shadow != null and is_instance_valid(_contact_shadow):
+		_contact_shadow.set_shadow_suppressed(true)
 	current_hp = 0.0
 	ai_enabled = false
 	_ai_target = null

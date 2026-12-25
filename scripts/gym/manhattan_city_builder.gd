@@ -33,18 +33,26 @@ var _wall_sprint_face_pos: Vector3 = Vector3(17.5, 0.0, -2.0)
 var _wall_sprint_normal: Vector3 = Vector3(-1.0, 0.0, 0.0)
 var _packed_cache: Dictionary = {}
 var _static_vehicle_shadows: Array[Dictionary] = []
+var _minimap_buildings: Array[Dictionary] = []
+
+
+func _enter_tree() -> void:
+	add_to_group(&"city_map_source")
 
 
 func build_all(floor_mesh: MeshInstance3D, buildings_root: Node3D, _player_node: Node3D = null) -> void:
 	if _is_built:
 		return
 	_is_built = true
+	if not is_in_group(&"city_map_source"):
+		add_to_group(&"city_map_source")
 	if config == null:
 		config = ManhattanCityConfig.new()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = config.seed
 	_static_vehicle_shadows.clear()
+	_minimap_buildings.clear()
 
 	_apply_asphalt_material(floor_mesh)
 	var bldg_specs: Array[Dictionary] = _build_manhattan_buildings(buildings_root, rng)
@@ -71,6 +79,17 @@ func get_wall_sprint_spawn() -> Vector3:
 
 func get_wall_sprint_normal() -> Vector3:
 	return _wall_sprint_normal
+
+
+func get_minimap_layout() -> Dictionary:
+	var cfg: ManhattanCityConfig = config if config != null else ManhattanCityConfig.new()
+	return {
+		"avenue_half_width": cfg.avenue_half_width,
+		"sidewalk_width": cfg.sidewalk_width,
+		"cross_street_z": cfg.cross_street_z,
+		"cross_road_half_width": cfg.cross_road_half_width,
+		"buildings": _minimap_buildings.duplicate(true),
+	}
 
 
 func _load_tex(res_path: String) -> Texture2D:
@@ -534,6 +553,12 @@ func _build_manhattan_buildings(buildings_root: Node3D, _rng: RandomNumberGenera
 				mi.mesh = bm
 				mi.material_override = facade_mat
 				body.add_child(mi)
+
+		_minimap_buildings.append({
+			"rect": Rect2(x_center - base_w * 0.5, z_center - base_d * 0.5, base_w, base_d),
+			"height": total_h,
+			"zone_z": z_center,
+		})
 
 		built_specs.append({
 			"name": bldg_name,

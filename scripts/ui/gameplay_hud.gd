@@ -1,25 +1,39 @@
 class_name GameplayHUD
 extends CanvasLayer
 
-## AAA Prototype (2009) Minimalist Cinematic Gameplay HUD.
-## Borderless slanted tactical gauges, smoked-glass circular radar, auto-hiding dynamic
-## alert indicator, zero permanent bottom keybind bar, and 100% EventBus/test-contract fidelity.
+## Authentic Prototype (2009) Minimalist Cinematic Gameplay HUD:
+## - Top-Left: Numberless unified crimson Health bar seamlessly extending into an electric-blue
+##   Critical Mass overcharge tip + transient +EP gain popup.
+## - Bottom-Left: Real Manhattan circular street MinimapRadar with welded upper-right Disguise/Alert
+##   Shutter Eye dial (no permanent district badge; brief district whisper banner on zone crossing).
+## - Top-Right: High-alert/Strike-Team-only AlertIndicatorUI (suspicion handled by Minimap Shutter).
+## - Bottom-Right: Auto-dimming pure vector Power & Vision medallion cluster (fades low when unarmed).
+## - Bottom-Center: Context-only interaction prompt (PowerWheel > Custom > Vehicle > Grab > Devastator > Proximity).
 
-const COLOR_CRIMSON := Color(0.68, 0.095, 0.105, 1.0)
-const COLOR_CRIMSON_BRIGHT := Color(0.84, 0.135, 0.140, 1.0)
-const COLOR_AMBER := Color(0.90, 0.66, 0.20, 1.0)
-const COLOR_STEEL_BLUE := Color(0.38, 0.66, 0.90, 1.0)
+const COLOR_CRIMSON := Color(0.70, 0.09, 0.10, 1.0)
+const COLOR_CRIMSON_BRIGHT := Color(0.88, 0.14, 0.15, 1.0)
+const COLOR_CRIT_BLUE := Color(0.18, 0.72, 1.0, 1.0)
+const COLOR_CRIT_BLUE_HOT := Color(0.72, 0.94, 1.0, 1.0)
+const COLOR_AMBER := Color(0.92, 0.68, 0.20, 1.0)
+const COLOR_STEEL_BLUE := Color(0.38, 0.68, 0.94, 1.0)
 const COLOR_TEXT := Color(0.94, 0.95, 0.97, 0.97)
-const COLOR_SUBTEXT := Color(0.74, 0.78, 0.84, 0.88)
-const COLOR_VISION_INFECTED := Color(0.96, 0.42, 0.24, 0.98)
-const COLOR_VISION_THERMAL := Color(0.36, 0.84, 0.96, 0.98)
+const COLOR_SUBTEXT := Color(0.76, 0.80, 0.86, 0.88)
+const COLOR_VISION_INFECTED := Color(0.96, 0.44, 0.22, 0.98)
+const COLOR_VISION_THERMAL := Color(0.34, 0.84, 0.98, 0.98)
+
 const PROXIMITY_POLL_INTERVAL: float = 0.12
+const EP_POPUP_DURATION: float = 3.2
+const POWER_FLASH_DURATION: float = 2.2
+const DISTRICT_BANNER_DURATION: float = 2.8
+const UNARMED_POWER_EMBLEM_ALPHA: float = 0.22
+const ACTIVE_POWER_EMBLEM_ALPHA: float = 0.96
 
 @export var respect_hide_hud_cli: bool = true
 
 var current_hp: float = 100.0
 var max_hp: float = 100.0
 var critical_mass: float = 0.0
+var max_critical_mass: float = 1.0
 var active_ep: int = 0
 var active_offensive_power: StringName = &"fists"
 var active_defensive_power: StringName = &"none"
@@ -27,6 +41,9 @@ var active_vision_mode: StringName = &"normal"
 var active_disguise_id: StringName = &"alex"
 var is_disguised: bool = false
 var stealth_state: StringName = &"clear"
+var suspicion_ratio: float = 0.0
+var evasion_progress: float = 0.0
+var alert_level: int = 0
 var comfort_mode: bool = false
 var active_vehicle: Node3D = null
 var active_vehicle_type: StringName = &""
@@ -35,25 +52,20 @@ var active_mission_title: String = ""
 var active_objective_text: String = ""
 var active_objective_progress: float = 0.0
 var active_objective_pos: Vector3 = Vector3.ZERO
+var current_district_name: String = "YELLOW QUARANTINE"
+var current_zone_type: StringName = &"yellow_quarantine"
 var side_event_active: bool = false
 var side_event_remaining: float = 0.0
 var last_toast_text: String = ""
 
 var _root: Control
 var _vitals_gauge: _VitalsGaugeCanvas
-var _health_bar: ProgressBar
-var _health_value_label: Label
-var _crit_mass_bar: ProgressBar
-var _crit_mass_label: Label
-var _disguise_row: HBoxContainer
-var _disguise_label: Label
-var _disguise_status_label: Label
-var _power_label: Label
-var _ep_label: Label
+var _ep_popup_label: Label
 var _vehicle_panel: PanelContainer
 var _vehicle_title_label: Label
 var _vehicle_hp_bar: ProgressBar
 var _vehicle_ammo_label: Label
+
 var _mission_panel: PanelContainer
 var _mission_ribbon: _SmokedRibbonBg
 var _mission_title_label: Label
@@ -62,15 +74,21 @@ var _mission_dist_label: Label
 var _mission_progress_bar: ProgressBar
 var _side_event_panel: PanelContainer
 var _side_event_label: Label
-var _prompt_panel: PanelContainer
-var _prompt_ribbon: _SmokedRibbonBg
-var _prompt_label: Label
-var _district_dot: _DistrictDotGlyph
-var _district_label: Label
 var _toast_panel: PanelContainer
 var _toast_ribbon: _SmokedRibbonBg
 var _toast_title_label: Label
 var _toast_body_label: Label
+var _district_banner_panel: PanelContainer
+var _district_banner_ribbon: _SmokedRibbonBg
+var _district_banner_label: Label
+
+var _disguise_tag_label: Label
+var _power_emblem_canvas: _ActivePowerEmblemCanvas
+var _power_flash_label: Label
+
+var _prompt_panel: PanelContainer
+var _prompt_ribbon: _SmokedRibbonBg
+var _prompt_label: Label
 var _vignette_overlay: ColorRect
 var _consume_flash_overlay: ColorRect
 var _lock_reticle: Control
@@ -79,6 +97,11 @@ var minimap_radar: MinimapRadar
 var alert_indicator: AlertIndicatorUI
 
 var _toast_timer: float = 0.0
+var _ep_popup_timer: float = 0.0
+var _power_flash_timer: float = 0.0
+var _district_banner_timer: float = 0.0
+var _has_seen_initial_zone: bool = false
+var _power_emblem_alpha: float = UNARMED_POWER_EMBLEM_ALPHA
 var _consume_flash_alpha: float = 0.0
 var _player_world_pos: Vector3 = Vector3.ZERO
 var _custom_prompt_override: String = ""
@@ -102,6 +125,9 @@ func _ready() -> void:
 	_sync_from_game_state()
 	_connect_events()
 	_refresh_all()
+	_power_emblem_alpha = _get_target_power_emblem_alpha()
+	if _power_emblem_canvas != null:
+		_power_emblem_canvas.modulate.a = _power_emblem_alpha
 	if respect_hide_hud_cli and _has_hide_hud_arg():
 		visible = false
 
@@ -140,7 +166,7 @@ func _style_label(lbl: Label, size_px: int, col: Color, bold: bool = false) -> v
 	lbl.add_theme_constant_override(&"shadow_offset_x", 1)
 	lbl.add_theme_constant_override(&"shadow_offset_y", 1)
 	lbl.add_theme_constant_override(&"shadow_outline_size", 2)
-	lbl.add_theme_color_override(&"font_outline_color", Color(0.02, 0.024, 0.032, 0.74))
+	lbl.add_theme_color_override(&"font_outline_color", Color(0.02, 0.024, 0.032, 0.78))
 	lbl.add_theme_constant_override(&"outline_size", 1)
 
 
@@ -242,6 +268,7 @@ func _sync_from_game_state() -> void:
 	max_hp = maxf(gs.player_max_hp, 1.0)
 	_hp_lag_ratio = clampf(current_hp / max_hp, 0.0, 1.0)
 	critical_mass = gs.critical_mass
+	max_critical_mass = maxf(gs.max_critical_mass, 1.0)
 	active_ep = gs.ep
 	active_offensive_power = gs.active_offensive_power
 	active_defensive_power = gs.active_defensive_power
@@ -249,6 +276,8 @@ func _sync_from_game_state() -> void:
 	active_disguise_id = gs.active_disguise_id
 	is_disguised = gs.is_disguised
 	stealth_state = gs.stealth_state
+	suspicion_ratio = gs.suspicion_ratio
+	alert_level = gs.alert_level
 	if is_inside_tree():
 		var player_node: Node = _find_active_player_node()
 		if player_node != null:
@@ -305,122 +334,29 @@ func _build_ui() -> void:
 	_consume_flash_overlay.color = Color(0.62, 0.06, 0.07, 0.0)
 	_root.add_child(_consume_flash_overlay)
 
-	# --- TOP-LEFT: Borderless Slanted Prototype Vital Gauge + Compact Power/Disguise ---
+	# --- TOP-LEFT: Authentic Prototype 1 Numberless Unified Health + Blue Critical Mass Bar ---
 	var top_left_box := VBoxContainer.new()
 	top_left_box.name = "TopLeftCluster"
 	top_left_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_left_box.position = Vector2(20.0, 16.0)
-	top_left_box.custom_minimum_size = Vector2(288.0, 0.0)
+	top_left_box.position = Vector2(22.0, 18.0)
+	top_left_box.custom_minimum_size = Vector2(336.0, 0.0)
 	top_left_box.add_theme_constant_override(&"separation", 4)
 	_root.add_child(top_left_box)
 
-	var vitals_panel := PanelContainer.new()
-	vitals_panel.name = "VitalsPanel"
-	vitals_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vitals_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
-	top_left_box.add_child(vitals_panel)
-
-	var vv := VBoxContainer.new()
-	vv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vv.add_theme_constant_override(&"separation", 2)
-	vitals_panel.add_child(vv)
-
-	# Bespoke custom-drawn Prototype emblem + slanted crimson health bar + segmented Critical Mass bar.
 	_vitals_gauge = _VitalsGaugeCanvas.new()
 	_vitals_gauge.name = "VitalsGaugeCanvas"
 	_vitals_gauge.owner_hud = self
 	_vitals_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vitals_gauge.custom_minimum_size = Vector2(284.0, 44.0)
-	vv.add_child(_vitals_gauge)
+	_vitals_gauge.custom_minimum_size = Vector2(336.0, 32.0)
+	top_left_box.add_child(_vitals_gauge)
 
-	# Compact right-aligned numeric HP label perched cleanly above the health bar tail.
-	_health_value_label = Label.new()
-	_health_value_label.name = "HealthValueLabel"
-	_health_value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_health_value_label.position = Vector2(168.0, -1.0)
-	_health_value_label.size = Vector2(98.0, 14.0)
-	_health_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_style_label(_health_value_label, 9, Color(0.92, 0.94, 0.97, 0.92), true)
-	_vitals_gauge.add_child(_health_value_label)
-
-	# Hidden contract-synced ProgressBars (visual rendering is 100% bespoke slanted vector art).
-	_health_bar = _make_slim_bar(COLOR_CRIMSON_BRIGHT, 2.0)
-	_health_bar.name = "HealthBar"
-	_health_bar.visible = false
-	_vitals_gauge.add_child(_health_bar)
-
-	_crit_mass_bar = _make_slim_bar(COLOR_AMBER, 2.0)
-	_crit_mass_bar.name = "CriticalMassBar"
-	_crit_mass_bar.visible = false
-	_vitals_gauge.add_child(_crit_mass_bar)
-
-	# Compact borderless metadata strip directly under the slanted bars (power + EP + critical mass ready).
-	var meta_row := HBoxContainer.new()
-	meta_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	meta_row.add_theme_constant_override(&"separation", 8)
-	var meta_indent := MarginContainer.new()
-	meta_indent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	meta_indent.add_theme_constant_override(&"margin_left", 40)
-	meta_indent.add_theme_constant_override(&"margin_right", 22)
-	meta_indent.add_child(meta_row)
-	vv.add_child(meta_indent)
-
-	_power_label = Label.new()
-	_power_label.name = "ActivePowerLabel"
-	_power_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_style_label(_power_label, 10, Color(0.86, 0.89, 0.94, 0.92), true)
-	meta_row.add_child(_power_label)
-
-	_ep_label = Label.new()
-	_ep_label.name = "EpLabel"
-	_ep_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ep_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ep_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_style_label(_ep_label, 10, COLOR_AMBER, true)
-	meta_row.add_child(_ep_label)
-
-	# Critical Mass ready/charging whisper line (hidden visually when 0% so peaceful HUD stays razor clean).
-	var cm_indent := MarginContainer.new()
-	cm_indent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cm_indent.add_theme_constant_override(&"margin_left", 40)
-	cm_indent.add_theme_constant_override(&"margin_right", 22)
-	vv.add_child(cm_indent)
-
-	_crit_mass_label = Label.new()
-	_crit_mass_label.name = "CriticalMassLabel"
-	_crit_mass_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crit_mass_label.text = "CRITICAL MASS"
-	_style_label(_crit_mass_label, 10, COLOR_SUBTEXT, true)
-	_crit_mass_label.add_theme_constant_override(&"outline_size", 2)
-	_crit_mass_label.add_theme_color_override(&"font_outline_color", Color(0.01, 0.012, 0.018, 0.92))
-	_crit_mass_label.add_theme_constant_override(&"shadow_outline_size", 3)
-	cm_indent.add_child(_crit_mass_label)
-
-	# Disguise compact row (fades completely out when Alex is in true form; lights up crisply when disguised).
-	var disg_indent := MarginContainer.new()
-	disg_indent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	disg_indent.add_theme_constant_override(&"margin_left", 40)
-	disg_indent.add_theme_constant_override(&"margin_right", 22)
-	vv.add_child(disg_indent)
-
-	_disguise_row = HBoxContainer.new()
-	_disguise_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_disguise_row.add_theme_constant_override(&"separation", 8)
-	disg_indent.add_child(_disguise_row)
-
-	_disguise_label = Label.new()
-	_disguise_label.name = "DisguiseLabel"
-	_disguise_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_style_label(_disguise_label, 10, COLOR_TEXT, true)
-	_disguise_row.add_child(_disguise_label)
-
-	_disguise_status_label = Label.new()
-	_disguise_status_label.name = "DisguiseStatusLabel"
-	_disguise_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_disguise_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_disguise_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_style_label(_disguise_status_label, 9, COLOR_STEEL_BLUE, true)
-	_disguise_row.add_child(_disguise_status_label)
+	# Transient +EP gain popup directly below health bar (hidden at rest!).
+	_ep_popup_label = Label.new()
+	_ep_popup_label.name = "EpPopupLabel"
+	_ep_popup_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ep_popup_label.visible = false
+	_style_label(_ep_popup_label, 11, COLOR_AMBER, true)
+	top_left_box.add_child(_ep_popup_label)
 
 	# Vehicle Telemetry Panel (visible ONLY while piloting Tank/APC/Apache — sleek smoked ribbon).
 	_vehicle_panel = PanelContainer.new()
@@ -462,7 +398,7 @@ func _build_ui() -> void:
 	_style_label(_vehicle_ammo_label, 9, COLOR_TEXT, false)
 	veh_v.add_child(_vehicle_ammo_label)
 
-	# --- TOP-CENTER: Sleek Borderless Mission Objective, Side Event & Cinematic Toast ---
+	# --- TOP-CENTER: Sleek Borderless Mission Objective, Side Event, District Whisper & Toast ---
 	var top_center := VBoxContainer.new()
 	top_center.name = "TopCenterCluster"
 	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -559,7 +495,34 @@ func _build_ui() -> void:
 	_style_label(_side_event_label, 10, COLOR_AMBER, true)
 	sm.add_child(_side_event_label)
 
-	# Web of Intrigue / Mission Completion / Upgrade Toast Banner (borderless smoked strip).
+	# Transient District Entry Whisper (replaces permanent bottom-left YELLOW QUARANTINE label).
+	_district_banner_panel = PanelContainer.new()
+	_district_banner_panel.name = "DistrictBannerPanel"
+	_district_banner_panel.visible = false
+	_district_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_district_banner_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
+	top_center.add_child(_district_banner_panel)
+
+	_district_banner_ribbon = _SmokedRibbonBg.new()
+	_district_banner_ribbon.accent_color = COLOR_AMBER
+	_district_banner_ribbon.fade_mode = 0
+	_district_banner_panel.add_child(_district_banner_ribbon)
+
+	var dm := MarginContainer.new()
+	dm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dm.add_theme_constant_override(&"margin_left", 20)
+	dm.add_theme_constant_override(&"margin_top", 4)
+	dm.add_theme_constant_override(&"margin_right", 20)
+	dm.add_theme_constant_override(&"margin_bottom", 5)
+	_district_banner_panel.add_child(dm)
+
+	_district_banner_label = Label.new()
+	_district_banner_label.name = "DistrictBannerLabel"
+	_district_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(_district_banner_label, 11, COLOR_TEXT, true)
+	dm.add_child(_district_banner_label)
+
+	# Web of Intrigue / Mission Completion / Upgrade Toast Banner.
 	_toast_panel = PanelContainer.new()
 	_toast_panel.name = "ToastBanner"
 	_toast_panel.visible = false
@@ -597,7 +560,7 @@ func _build_ui() -> void:
 	_style_label(_toast_body_label, 12, COLOR_TEXT, false)
 	tv.add_child(_toast_body_label)
 
-	# --- TOP-RIGHT: Dynamic Auto-Hiding AlertIndicatorUI ---
+	# --- TOP-RIGHT: High-Alert / Strike Team Indicator (hidden during clear & suspicion!) ---
 	alert_indicator = AlertIndicatorUI.new()
 	alert_indicator.name = "AlertIndicatorUI"
 	alert_indicator.anchor_left = 1.0
@@ -608,51 +571,66 @@ func _build_ui() -> void:
 	alert_indicator.offset_bottom = 104.0
 	_root.add_child(alert_indicator)
 
-	# --- BOTTOM-LEFT: Circular Smoked-Glass Radar + Borderless Minimalist District Label ---
-	var bottom_left := VBoxContainer.new()
+	# --- BOTTOM-LEFT: Real Manhattan Street Minimap + Welded Disguise/Alert Shutter Eye ---
+	var bottom_left := Control.new()
 	bottom_left.name = "BottomLeftCluster"
 	bottom_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_left.anchor_top = 1.0
 	bottom_left.anchor_bottom = 1.0
-	bottom_left.offset_left = 20.0
-	bottom_left.offset_right = 186.0
-	bottom_left.offset_top = -194.0
+	bottom_left.offset_left = 16.0
+	bottom_left.offset_right = 276.0
+	bottom_left.offset_top = -202.0
 	bottom_left.offset_bottom = -12.0
-	bottom_left.add_theme_constant_override(&"separation", 3)
 	_root.add_child(bottom_left)
-
-	var radar_center := CenterContainer.new()
-	radar_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom_left.add_child(radar_center)
 
 	minimap_radar = MinimapRadar.new()
 	minimap_radar.name = "MinimapRadar"
-	radar_center.add_child(minimap_radar)
+	minimap_radar.position = Vector2(0.0, 2.0)
+	bottom_left.add_child(minimap_radar)
 
-	var dist_panel := PanelContainer.new()
-	dist_panel.name = "DistrictBadge"
-	dist_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dist_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
-	bottom_left.add_child(dist_panel)
+	# Subtle disguise identity tag perched right beside the shutter dial ONLY while disguised.
+	_disguise_tag_label = Label.new()
+	_disguise_tag_label.name = "DisguiseTagLabel"
+	_disguise_tag_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_disguise_tag_label.visible = false
+	_disguise_tag_label.position = Vector2(182.0, 36.0)
+	_disguise_tag_label.size = Vector2(160.0, 18.0)
+	_style_label(_disguise_tag_label, 9, COLOR_STEEL_BLUE, true)
+	bottom_left.add_child(_disguise_tag_label)
 
-	var dist_row := HBoxContainer.new()
-	dist_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dist_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	dist_row.add_theme_constant_override(&"separation", 6)
-	dist_panel.add_child(dist_row)
+	# --- BOTTOM-RIGHT: Auto-Dimming Pure Power & Vision Medallion Cluster ---
+	var bottom_right := Control.new()
+	bottom_right.name = "BottomRightPowerCluster"
+	bottom_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_right.anchor_left = 1.0
+	bottom_right.anchor_right = 1.0
+	bottom_right.anchor_top = 1.0
+	bottom_right.anchor_bottom = 1.0
+	bottom_right.offset_left = -280.0
+	bottom_right.offset_right = -20.0
+	bottom_right.offset_top = -92.0
+	bottom_right.offset_bottom = -16.0
+	_root.add_child(bottom_right)
 
-	_district_dot = _DistrictDotGlyph.new()
-	_district_dot.name = "DistrictDot"
-	_district_dot.dot_color = COLOR_AMBER
-	dist_row.add_child(_district_dot)
+	_power_flash_label = Label.new()
+	_power_flash_label.name = "PowerFlashLabel"
+	_power_flash_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_power_flash_label.visible = false
+	_power_flash_label.position = Vector2(0.0, 42.0)
+	_power_flash_label.size = Vector2(164.0, 20.0)
+	_power_flash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_style_label(_power_flash_label, 10, COLOR_TEXT, true)
+	bottom_right.add_child(_power_flash_label)
 
-	_district_label = Label.new()
-	_district_label.name = "DistrictLabel"
-	_district_label.text = "YELLOW QUARANTINE"
-	_style_label(_district_label, 10, Color(0.88, 0.91, 0.95, 0.90), true)
-	dist_row.add_child(_district_label)
+	_power_emblem_canvas = _ActivePowerEmblemCanvas.new()
+	_power_emblem_canvas.name = "ActivePowerEmblem"
+	_power_emblem_canvas.owner_hud = self
+	_power_emblem_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_power_emblem_canvas.position = Vector2(168.0, 0.0)
+	_power_emblem_canvas.size = Vector2(92.0, 76.0)
+	bottom_right.add_child(_power_emblem_canvas)
 
-	# --- BOTTOM-CENTER: Contextual-Only Borderless Prompt (HIDDEN during normal exploration!) ---
+	# --- BOTTOM-CENTER: Contextual-Only Borderless Prompt ---
 	_prompt_panel = PanelContainer.new()
 	_prompt_panel.name = "ActionPromptPanel"
 	_prompt_panel.visible = false
@@ -707,8 +685,45 @@ func _process(delta: float) -> void:
 	elif _hp_lag_ratio < hp_ratio:
 		_hp_lag_ratio = hp_ratio
 
-	if critical_mass >= 0.99 and not comfort_mode and _vitals_gauge != null:
+	# Pulse redraw for Critical Mass Devastator ready OR low-HP Adrenaline Surge.
+	var should_pulse_vitals: bool = (
+		not comfort_mode
+		and (critical_mass >= 0.99 or (hp_ratio <= 0.25 and hp_ratio > 0.0))
+	)
+	if should_pulse_vitals and _vitals_gauge != null:
 		_vitals_gauge.queue_redraw()
+
+	# Transient +EP gain popup fade.
+	if _ep_popup_timer > 0.0:
+		_ep_popup_timer = maxf(_ep_popup_timer - dt, 0.0)
+		if _ep_popup_label != null:
+			_ep_popup_label.modulate.a = clampf(_ep_popup_timer / 0.55, 0.0, 1.0)
+			if _ep_popup_timer <= 0.0:
+				_ep_popup_label.visible = false
+
+	# Transient bottom-right power name flash fade.
+	if _power_flash_timer > 0.0:
+		_power_flash_timer = maxf(_power_flash_timer - dt, 0.0)
+		if _power_flash_label != null:
+			_power_flash_label.modulate.a = clampf(_power_flash_timer / 0.45, 0.0, 1.0)
+			if _power_flash_timer <= 0.0:
+				_power_flash_label.visible = false
+
+	# Smooth auto-dimming of bottom-right Power Medallion.
+	var target_emblem_a: float = _get_target_power_emblem_alpha()
+	if not is_equal_approx(_power_emblem_alpha, target_emblem_a):
+		var spd: float = 6.0 if target_emblem_a > _power_emblem_alpha else 1.8
+		_power_emblem_alpha = move_toward(_power_emblem_alpha, target_emblem_a, dt * spd)
+		if _power_emblem_canvas != null:
+			_power_emblem_canvas.modulate.a = _power_emblem_alpha
+
+	# Transient District Entry Whisper fade.
+	if _district_banner_timer > 0.0:
+		_district_banner_timer = maxf(_district_banner_timer - dt, 0.0)
+		if _district_banner_panel != null:
+			_district_banner_panel.modulate.a = clampf(_district_banner_timer / 0.55, 0.0, 1.0)
+			if _district_banner_timer <= 0.0:
+				_district_banner_panel.visible = false
 
 	if _toast_timer > 0.0:
 		_toast_timer = maxf(_toast_timer - dt, 0.0)
@@ -744,6 +759,38 @@ func _process(delta: float) -> void:
 	_update_target_lock_bracket()
 
 
+func get_vitals_summary() -> Dictionary:
+	return {
+		"hp": current_hp,
+		"max_hp": max_hp,
+		"critical_mass": critical_mass,
+		"max_critical_mass": max_critical_mass,
+		"devastator_ready": critical_mass >= 0.99 or (current_hp / maxf(max_hp, 1.0) <= 0.25 and current_hp > 0.0),
+	}
+
+
+func get_power_hud_alpha() -> float:
+	return _power_emblem_canvas.modulate.a if _power_emblem_canvas != null else 0.0
+
+
+func get_current_district_name() -> String:
+	return current_district_name
+
+
+func is_ep_popup_visible() -> bool:
+	return _ep_popup_label != null and _ep_popup_label.visible
+
+
+func _get_target_power_emblem_alpha() -> float:
+	var any_active: bool = (
+		active_offensive_power != &"fists"
+		or (active_defensive_power != &"none" and active_defensive_power != &"")
+		or (active_vision_mode != &"normal" and active_vision_mode != &"")
+		or _power_flash_timer > 0.0
+	)
+	return ACTIVE_POWER_EMBLEM_ALPHA if any_active else UNARMED_POWER_EMBLEM_ALPHA
+
+
 func set_contextual_prompt(prompt_text: String) -> void:
 	_custom_prompt_override = prompt_text
 	_refresh_prompt()
@@ -765,36 +812,17 @@ func show_toast(title: String, body: String, duration: float = 4.2, accent: Colo
 func _refresh_all() -> void:
 	_refresh_vitals()
 	_refresh_disguise()
-	_refresh_power_and_ep()
+	_refresh_power_emblem(false)
 	_refresh_prompt()
 
 
 func _refresh_vitals() -> void:
 	var hp_ratio: float = clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
-	_health_bar.value = hp_ratio
-	_health_value_label.text = "%d / %d" % [int(round(current_hp)), int(round(max_hp))]
 	if hp_ratio > _hp_lag_ratio:
 		_hp_lag_ratio = hp_ratio
 
-	var cm_ratio: float = clampf(critical_mass, 0.0, 1.0)
-	_crit_mass_bar.value = cm_ratio
-	if cm_ratio >= 0.99:
-		_crit_mass_label.text = "DEVASTATOR READY [F]"
-		_crit_mass_label.add_theme_color_override(&"font_color", Color(1.0, 0.46, 0.40, 1.0))
-		_crit_mass_label.modulate.a = 1.0
-		_crit_mass_label.visible = true
-	elif cm_ratio > 0.02:
-		_crit_mass_label.text = "CRITICAL MASS  %d%%" % int(round(cm_ratio * 100.0))
-		_crit_mass_label.add_theme_color_override(&"font_color", Color(0.82, 0.92, 1.0, 0.94))
-		_crit_mass_label.modulate.a = 1.0
-		_crit_mass_label.visible = true
-	else:
-		_crit_mass_label.text = "CRITICAL MASS // 0%"
-		_crit_mass_label.modulate.a = 0.0
-		_crit_mass_label.visible = false
-
 	# Low-health crimson edge tint (attenuated in Comfort Mode).
-	var low_t: float = clampf((0.32 - hp_ratio) / 0.32, 0.0, 1.0)
+	var low_t: float = clampf((0.30 - hp_ratio) / 0.30, 0.0, 1.0)
 	var max_alpha: float = 0.08 if comfort_mode else 0.22
 	_vignette_overlay.color = Color(0.55, 0.04, 0.05, low_t * max_alpha)
 
@@ -804,47 +832,58 @@ func _refresh_vitals() -> void:
 
 func _refresh_disguise() -> void:
 	var nice_id: String = String(active_disguise_id).replace("_", " ").to_upper()
-	if not is_disguised or active_disguise_id == &"alex":
-		_disguise_label.text = "ALEX MERCER"
-		_disguise_status_label.text = ""
-		_disguise_row.visible = false
-	else:
-		_disguise_row.visible = true
-		_disguise_label.text = nice_id
-		if stealth_state == &"compromised":
-			_disguise_status_label.text = "COVER BLOWN"
-			_disguise_status_label.add_theme_color_override(&"font_color", COLOR_CRIMSON_BRIGHT)
-		elif stealth_state == &"suspicious":
-			_disguise_status_label.text = "SUSPICIOUS"
-			_disguise_status_label.add_theme_color_override(&"font_color", COLOR_AMBER)
+	if _disguise_tag_label != null:
+		if not is_disguised or active_disguise_id == &"alex":
+			_disguise_tag_label.text = ""
+			_disguise_tag_label.visible = false
 		else:
-			_disguise_status_label.text = "DISGUISED"
-			_disguise_status_label.add_theme_color_override(&"font_color", COLOR_STEEL_BLUE)
+			_disguise_tag_label.text = nice_id
+			_disguise_tag_label.visible = true
+			if stealth_state == &"compromised":
+				_disguise_tag_label.add_theme_color_override(&"font_color", COLOR_CRIMSON_BRIGHT)
+			elif stealth_state == &"suspicious":
+				_disguise_tag_label.add_theme_color_override(&"font_color", COLOR_AMBER)
+			else:
+				_disguise_tag_label.add_theme_color_override(&"font_color", COLOR_STEEL_BLUE)
+
+	if minimap_radar != null:
+		minimap_radar.set_alert_level(alert_level)
+		minimap_radar.set_disguise_state(is_disguised, stealth_state, suspicion_ratio, evasion_progress)
 
 
-func _refresh_power_and_ep() -> void:
-	var off_name: String = String(active_offensive_power).to_upper()
-	var def_name: String = String(active_defensive_power).to_upper()
-	var vis_name: String = String(active_vision_mode).to_upper()
-	var parts: Array[String] = [off_name]
-	if active_defensive_power != &"none" and active_defensive_power != &"":
-		parts.append(def_name)
-	if active_vision_mode != &"normal" and active_vision_mode != &"":
-		parts.append(vis_name)
-	_power_label.text = " · ".join(parts)
-	if active_vision_mode == &"infected":
-		_power_label.add_theme_color_override(&"font_color", COLOR_VISION_INFECTED)
-	elif active_vision_mode == &"thermal":
-		_power_label.add_theme_color_override(&"font_color", COLOR_VISION_THERMAL)
-	elif active_offensive_power == &"fists" and active_defensive_power == &"none":
-		_power_label.add_theme_color_override(&"font_color", Color(0.76, 0.80, 0.86, 0.78))
-	else:
-		_power_label.add_theme_color_override(&"font_color", Color(0.95, 0.96, 0.98, 0.96))
+func _refresh_power_emblem(flash_name: bool) -> void:
+	if _power_emblem_canvas != null:
+		_power_emblem_canvas.queue_redraw()
 
-	_ep_label.text = "%d EP" % active_ep
-	_ep_label.visible = active_ep > 0
-	if _vitals_gauge != null:
-		_vitals_gauge.queue_redraw()
+	if _power_flash_label != null:
+		var parts: Array[String] = []
+		if active_offensive_power != &"fists" or (active_defensive_power == &"none" and active_vision_mode == &"normal"):
+			parts.append(String(active_offensive_power).to_upper())
+		if active_defensive_power != &"none" and active_defensive_power != &"":
+			parts.append(String(active_defensive_power).to_upper())
+		if active_vision_mode != &"normal" and active_vision_mode != &"":
+			parts.append(String(active_vision_mode).to_upper() + " VISION")
+		_power_flash_label.text = " · ".join(parts)
+
+		if active_vision_mode == &"infected":
+			_power_flash_label.add_theme_color_override(&"font_color", COLOR_VISION_INFECTED)
+		elif active_vision_mode == &"thermal":
+			_power_flash_label.add_theme_color_override(&"font_color", COLOR_VISION_THERMAL)
+		elif active_offensive_power != &"fists":
+			_power_flash_label.add_theme_color_override(&"font_color", COLOR_TEXT)
+		else:
+			_power_flash_label.add_theme_color_override(&"font_color", COLOR_SUBTEXT)
+
+		if flash_name:
+			_power_flash_timer = POWER_FLASH_DURATION
+			_power_flash_label.modulate.a = 1.0
+			_power_flash_label.visible = true
+
+	var target_a: float = _get_target_power_emblem_alpha()
+	if target_a > _power_emblem_alpha:
+		_power_emblem_alpha = target_a
+		if _power_emblem_canvas != null:
+			_power_emblem_canvas.modulate.a = _power_emblem_alpha
 
 
 func _refresh_prompt() -> void:
@@ -879,8 +918,8 @@ func _refresh_prompt() -> void:
 		return
 	if critical_mass >= 0.99:
 		_prompt_label.text = "[F] DEVASTATOR READY"
-		_prompt_label.add_theme_color_override(&"font_color", Color(0.98, 0.42, 0.38, 0.98))
-		_prompt_ribbon.accent_color = COLOR_CRIMSON_BRIGHT
+		_prompt_label.add_theme_color_override(&"font_color", COLOR_CRIT_BLUE_HOT)
+		_prompt_ribbon.accent_color = COLOR_CRIT_BLUE
 		_prompt_ribbon.queue_redraw()
 		_prompt_panel.visible = true
 		return
@@ -1036,7 +1075,9 @@ func _poll_proximity_targets() -> void:
 func _on_player_health_changed(hp: float, p_max_hp: float, crit_mass: float) -> void:
 	current_hp = hp
 	max_hp = maxf(p_max_hp, 1.0)
-	critical_mass = crit_mass
+	critical_mass = maxf(crit_mass, 0.0)
+	if BlacklightGameState.instance != null:
+		max_critical_mass = maxf(BlacklightGameState.instance.max_critical_mass, 1.0)
 	_refresh_vitals()
 	_refresh_prompt()
 
@@ -1075,11 +1116,15 @@ func _on_player_telemetry_updated(telemetry: Dictionary) -> void:
 
 
 func _on_power_changed(slot: StringName, power_id: StringName) -> void:
+	var changed: bool = false
 	if slot == &"offensive":
+		changed = (power_id != active_offensive_power)
 		active_offensive_power = power_id
 	elif slot == &"defensive":
+		changed = (power_id != active_defensive_power)
 		active_defensive_power = power_id
-	_refresh_power_and_ep()
+	var should_flash: bool = changed and not (slot == &"offensive" and power_id == &"fists" and active_defensive_power == &"none" and active_vision_mode == &"normal")
+	_refresh_power_emblem(should_flash)
 
 
 func _on_power_wheel_toggled(is_open: bool) -> void:
@@ -1088,8 +1133,9 @@ func _on_power_wheel_toggled(is_open: bool) -> void:
 
 
 func _on_vision_mode_changed(vision_id: StringName) -> void:
+	var changed: bool = (vision_id != active_vision_mode)
 	active_vision_mode = vision_id
-	_refresh_power_and_ep()
+	_refresh_power_emblem(changed)
 
 
 func _on_disguise_changed(disguise_id: StringName, disguised: bool) -> void:
@@ -1098,19 +1144,31 @@ func _on_disguise_changed(disguise_id: StringName, disguised: bool) -> void:
 	_refresh_disguise()
 
 
-func _on_stealth_state_changed(state: StringName, _ratio: float) -> void:
+func _on_stealth_state_changed(state: StringName, ratio: float) -> void:
 	stealth_state = state
+	if state == &"evading":
+		evasion_progress = clampf(ratio, 0.0, 1.0)
+	else:
+		suspicion_ratio = clampf(ratio, 0.0, 1.0)
+		if state == &"clear":
+			evasion_progress = 0.0
 	_refresh_disguise()
 
 
 func _on_alert_level_changed(level: int, _eta: float, _last_pos: Vector3) -> void:
+	alert_level = clampi(level, 0, 5)
 	if minimap_radar != null:
-		minimap_radar.set_alert_level(level)
+		minimap_radar.set_alert_level(alert_level)
+		minimap_radar.set_disguise_state(is_disguised, stealth_state, suspicion_ratio, evasion_progress)
 
 
-func _on_ep_changed(current_ep: int, _delta_ep: int) -> void:
+func _on_ep_changed(current_ep: int, delta_ep: int) -> void:
 	active_ep = current_ep
-	_refresh_power_and_ep()
+	if delta_ep > 0 and _ep_popup_label != null:
+		_ep_popup_label.text = "+%d EP   //   %d EP" % [delta_ep, active_ep]
+		_ep_popup_label.modulate.a = 1.0
+		_ep_popup_label.visible = true
+		_ep_popup_timer = EP_POPUP_DURATION
 
 
 func _on_vehicle_hijacked(_driver: Node, vehicle: Node3D, vehicle_type: StringName) -> void:
@@ -1146,28 +1204,41 @@ func _on_target_lock_changed(target: Node3D) -> void:
 func _on_zone_entered(_zone_id: StringName, zone_type: StringName, display_name: String) -> void:
 	var name_upper: String = display_name.strip_edges().to_upper()
 	var fallback_name: String = ""
-	var dot_col: Color = COLOR_AMBER
+	var accent_col: Color = COLOR_AMBER
 	match zone_type:
 		&"green_civilian":
 			fallback_name = "GREEN MIDTOWN"
-			dot_col = Color(0.36, 0.72, 0.48, 0.95)
+			accent_col = Color(0.38, 0.74, 0.50, 0.95)
 		&"yellow_quarantine":
 			fallback_name = "YELLOW QUARANTINE"
-			dot_col = COLOR_AMBER
+			accent_col = COLOR_AMBER
 		&"red_infected":
 			fallback_name = "RED INFECTED ZONE"
-			dot_col = COLOR_CRIMSON_BRIGHT
+			accent_col = COLOR_CRIMSON_BRIGHT
 		&"blackwatch_base":
 			fallback_name = "BLACKWATCH BASE"
-			dot_col = COLOR_STEEL_BLUE
+			accent_col = COLOR_STEEL_BLUE
 		_:
 			fallback_name = String(zone_type).replace("_", " ").to_upper()
-	_district_label.text = fallback_name if name_upper.is_empty() else name_upper
-	if _district_dot != null:
-		_district_dot.dot_color = dot_col
-		_district_dot.queue_redraw()
+	var resolved_name: String = fallback_name if name_upper.is_empty() else name_upper
+	var zone_changed: bool = (resolved_name != current_district_name) or (zone_type != current_zone_type)
+	current_district_name = resolved_name
+	current_zone_type = zone_type
+
 	if minimap_radar != null:
 		minimap_radar.set_zone_type(zone_type)
+
+	# Show a brief top-center district whisper when crossing zones (never permanently glued under minimap!).
+	if _has_seen_initial_zone or zone_changed:
+		_district_banner_label.text = resolved_name
+		_district_banner_label.add_theme_color_override(&"font_color", Color(0.95, 0.96, 0.98, 0.96))
+		if _district_banner_ribbon != null:
+			_district_banner_ribbon.accent_color = accent_col
+			_district_banner_ribbon.queue_redraw()
+		_district_banner_panel.modulate.a = 1.0
+		_district_banner_panel.visible = true
+		_district_banner_timer = DISTRICT_BANNER_DURATION
+	_has_seen_initial_zone = true
 
 
 func _on_district_changed_dynamic(zone_id: StringName, zone_type: StringName, display_name: String) -> void:
@@ -1282,7 +1353,6 @@ class _SmokedRibbonBg extends Control:
 				PackedVector2Array([Vector2(x_in_r, 0.0), Vector2(w, 0.0), Vector2(w, h), Vector2(x_in_r, h)]),
 				PackedColorArray([c_mid, c_zero, c_zero, c_mid])
 			)
-			# Smooth tapered bottom accent hairline.
 			var pad: float = w * 0.12
 			var mid_x: float = w * 0.5
 			var a_zero := Color(accent_color.r, accent_color.g, accent_color.b, 0.0)
@@ -1320,27 +1390,8 @@ class _SmokedRibbonBg extends Control:
 			)
 
 
-## Crisp tiny diamond zone indicator placed left of the borderless district name.
-class _DistrictDotGlyph extends Control:
-	var dot_color: Color = Color(0.90, 0.66, 0.20, 1.0)
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(8.0, 12.0)
-
-	func _draw() -> void:
-		var c := Vector2(size.x * 0.5, size.y * 0.5)
-		var r: float = 3.2
-		draw_colored_polygon(PackedVector2Array([
-			c + Vector2(0.0, -r - 1.0), c + Vector2(r + 1.0, 0.0), c + Vector2(0.0, r + 1.0), c + Vector2(-r - 1.0, 0.0),
-		]), Color(0.0, 0.0, 0.0, 0.75))
-		draw_colored_polygon(PackedVector2Array([
-			c + Vector2(0.0, -r), c + Vector2(r, 0.0), c + Vector2(0.0, r), c + Vector2(-r, 0.0),
-		]), dot_color)
-
-
-## Bespoke Prototype slanted top-left tactical vitals gauge:
-## Chamfered power icon badge + beveled deep-crimson health bar + segmented Critical Mass bar.
+## Authentic Prototype 1 (2009) Top-Left Unified Health Bar + Right-End Electric-Blue Critical Mass Tip.
+## Zero numeric HP text, zero separate sub-bar, zero clutter.
 class _VitalsGaugeCanvas extends Control:
 	var owner_hud: GameplayHUD
 
@@ -1350,165 +1401,114 @@ class _VitalsGaugeCanvas extends Control:
 
 		var hp_ratio: float = clampf(owner_hud.current_hp / maxf(owner_hud.max_hp, 1.0), 0.0, 1.0)
 		var lag_ratio: float = clampf(owner_hud._hp_lag_ratio, hp_ratio, 1.0)
-		var cm_ratio: float = clampf(owner_hud.critical_mass, 0.0, 1.0)
-		var has_bio: bool = owner_hud.active_offensive_power != &"fists"
-		var has_def: bool = owner_hud.active_defensive_power != &"none" and owner_hud.active_defensive_power != &""
+		var cm_cap: float = maxf(owner_hud.max_critical_mass, 1.0)
+		var cm_ratio: float = clampf(owner_hud.critical_mass / cm_cap, 0.0, 1.0)
+		var cm_ready: bool = owner_hud.critical_mass >= 0.99
+		var low_hp_surge: bool = hp_ratio <= 0.25 and hp_ratio > 0.0
+		var pulse: float = 0.0 if owner_hud.comfort_mode else (0.5 + 0.5 * sin(owner_hud._pulse_time * 6.8))
 
-		# 0. Whisper-soft borderless drop scrim behind bars & compact metadata (zero box edges!).
-		var has_extra_rows: bool = owner_hud.is_disguised or cm_ratio > 0.02
-		var scrim_h: float = 82.0 if has_extra_rows else 56.0
-		var s_zero := Color(0.010, 0.013, 0.020, 0.0)
-		var s_soft := Color(0.010, 0.013, 0.020, 0.48 if has_extra_rows else 0.36)
-		var s_mid := Color(0.010, 0.013, 0.020, 0.30 if has_extra_rows else 0.20)
-		draw_polygon(
-			PackedVector2Array([Vector2(-8.0, -4.0), Vector2(205.0, -4.0), Vector2(205.0, scrim_h * 0.68), Vector2(-8.0, scrim_h * 0.68)]),
-			PackedColorArray([s_soft, s_mid, s_mid, s_soft])
-		)
-		draw_polygon(
-			PackedVector2Array([Vector2(205.0, -4.0), Vector2(292.0, -4.0), Vector2(292.0, scrim_h * 0.68), Vector2(205.0, scrim_h * 0.68)]),
-			PackedColorArray([s_mid, s_zero, s_zero, s_mid])
-		)
-		draw_polygon(
-			PackedVector2Array([Vector2(-8.0, scrim_h * 0.68), Vector2(205.0, scrim_h * 0.68), Vector2(205.0, scrim_h + 18.0), Vector2(-8.0, scrim_h + 18.0)]),
-			PackedColorArray([s_soft, s_mid, s_zero, s_zero])
-		)
-		draw_polygon(
-			PackedVector2Array([Vector2(205.0, scrim_h * 0.68), Vector2(292.0, scrim_h * 0.68), Vector2(292.0, scrim_h + 18.0), Vector2(205.0, scrim_h + 18.0)]),
-			PackedColorArray([s_mid, s_zero, s_zero, s_zero])
-		)
+		# Primary continuous crimson health bar geometry.
+		var hx: float = 4.0
+		var hy: float = 7.0
+		var hw: float = 216.0
+		var hh: float = 14.0
+		var shear: float = 6.5
 
-		# 1. Left chamfered smoked-glass power emblem (34x34).
-		var ec := Vector2(18.0, 23.0)
-		var er: float = 16.0
-		var cut: float = 5.5
-		var badge_pts := PackedVector2Array([
-			ec + Vector2(-er + cut, -er),
-			ec + Vector2(er - cut, -er),
-			ec + Vector2(er, -er + cut),
-			ec + Vector2(er, er - cut),
-			ec + Vector2(er - cut, er),
-			ec + Vector2(-er + cut, er),
-			ec + Vector2(-er, er - cut),
-			ec + Vector2(-er, -er + cut),
-		])
-		var badge_shadow := PackedVector2Array()
-		for bp: Vector2 in badge_pts:
-			badge_shadow.append(bp + Vector2(0.0, 2.0))
-		draw_colored_polygon(badge_shadow, Color(0.0, 0.0, 0.0, 0.42))
-		draw_colored_polygon(badge_pts, Color(0.032, 0.038, 0.048, 0.78))
+		# Seamless right-end Critical Mass blue overcharge tip geometry.
+		var cm_x: float = hx + hw + 2.5
+		var cm_y: float = hy + 1.0
+		var cm_w: float = 96.0
+		var cm_h: float = hh - 2.0
+		var cm_shear: float = 5.6
 
-		var rim_poly: PackedVector2Array = badge_pts.duplicate()
-		rim_poly.append(badge_pts[0])
-		var rim_col := Color(0.84, 0.16, 0.16, 0.72) if has_bio else Color(0.66, 0.72, 0.80, 0.34)
-		draw_polyline(rim_poly, rim_col, 1.3, true)
-		# Crisp top-left bevel specular highlight.
-		draw_line(badge_pts[7], badge_pts[0], Color(0.95, 0.97, 1.0, 0.32), 1.0, true)
-		draw_line(badge_pts[0], badge_pts[1], Color(0.95, 0.97, 1.0, 0.24), 1.0, true)
+		# 1. Soft exterior drop shadow behind unified bar silhouette.
+		var total_w: float = hw + 2.5 + cm_w
+		draw_colored_polygon(_slanted_rect(hx + 1.5, hy + 2.5, hw + 2.0, hh + 1.0, shear), Color(0.0, 0.0, 0.0, 0.48))
+		if cm_ratio > 0.002:
+			draw_colored_polygon(_slanted_rect(cm_x + 1.2, cm_y + 2.0, cm_w * cm_ratio + 1.0, cm_h + 1.0, cm_shear), Color(0.0, 0.0, 0.0, 0.42))
 
-		var glyph_col := Color(0.96, 0.97, 0.99, 0.96) if has_bio else Color(0.82, 0.86, 0.90, 0.90)
-		var glyph_acc := Color(0.92, 0.22, 0.22, 0.95) if has_bio else Color(0.68, 0.74, 0.80, 0.78)
-		_draw_mini_power_glyph(ec, owner_hud.active_offensive_power, 10.5, glyph_col, glyph_acc)
-
-		# Small defensive power pip badge on lower-right corner of emblem when Armor/Shield active.
-		if has_def:
-			var def_c: Vector2 = ec + Vector2(12.5, 11.5)
-			draw_circle(def_c, 5.4, Color(0.02, 0.025, 0.035, 0.92))
-			var def_col := Color(0.42, 0.72, 0.96, 0.96) if owner_hud.active_defensive_power == &"shield" else Color(0.88, 0.20, 0.20, 0.96)
-			draw_arc(def_c, 5.4, 0.0, TAU, 16, def_col, 1.2, true)
-			var pip_d := PackedVector2Array([
-				def_c + Vector2(0.0, -3.0), def_c + Vector2(2.8, 0.0), def_c + Vector2(0.0, 3.0), def_c + Vector2(-2.8, 0.0),
-			])
-			draw_colored_polygon(pip_d, def_col)
-
-		# 2. Slanted Prototype Health Bar (beveled dark smoked trough + vibrant arterial crimson fill).
-		var hx: float = 41.0
-		var hy: float = 12.5
-		var hw: float = 222.0
-		var hh: float = 12.0
-		var shear: float = 5.5
-
-		var h_shadow: PackedVector2Array = _slanted_rect(hx + 1.0, hy + 2.0, hw, hh, shear)
-		draw_colored_polygon(h_shadow, Color(0.0, 0.0, 0.0, 0.44))
-
+		# 2. Dark obsidian recessed trough for main Health Bar.
 		var h_bg: PackedVector2Array = _slanted_rect(hx, hy, hw, hh, shear)
-		draw_colored_polygon(h_bg, Color(0.030, 0.036, 0.046, 0.74))
+		draw_colored_polygon(h_bg, Color(0.030, 0.036, 0.046, 0.84))
 
-		# Trailing damage-drain ghost bar.
+		# Subtle empty Critical Mass extension docking rail on the right end.
+		var cm_bg: PackedVector2Array = _slanted_rect(cm_x, cm_y, cm_w, cm_h, cm_shear)
+		draw_colored_polygon(cm_bg, Color(0.028, 0.036, 0.050, 0.52 if cm_ratio > 0.002 else 0.20))
+
+		# 3. Trailing damage-drain ghost bar.
 		if lag_ratio > hp_ratio + 0.004:
 			var lag_w: float = hw * lag_ratio
-			draw_colored_polygon(_slanted_rect(hx, hy, lag_w, hh, shear), Color(0.96, 0.76, 0.68, 0.68))
+			draw_colored_polygon(_slanted_rect(hx, hy, lag_w, hh, shear), Color(0.96, 0.78, 0.72, 0.70))
 
-		# Vivid deep-crimson health fill with layered top-to-bottom depth & razor highlight.
+		# 4. Continuous fluid arterial-crimson Health Fill (no RPG grid cuts!).
 		if hp_ratio > 0.002:
 			var fill_w: float = hw * hp_ratio
-			# Lower deep blood-crimson base.
-			draw_colored_polygon(_slanted_rect(hx, hy, fill_w, hh, shear), Color(0.52, 0.055, 0.065, 0.96))
-			# Upper luminous arterial crimson core.
-			var mid_shear: float = shear * 0.56
-			draw_colored_polygon(_slanted_rect(hx + (shear - mid_shear), hy, fill_w, hh * 0.56, mid_shear), Color(0.80, 0.11, 0.12, 0.98))
-			# Top specular metallic sheen strip.
+			var base_col := Color(0.54, 0.055, 0.065, 0.98)
+			var core_col := Color(0.86, 0.125, 0.135, 0.99)
+			var sheen_col := Color(1.0, 0.48, 0.44, 0.50)
+			if low_hp_surge:
+				# Prototype 1 Adrenaline Surge: critical red bar flashes electric blue-crimson!
+				base_col = base_col.lerp(Color(0.12, 0.48, 0.88, 0.98), pulse * 0.65)
+				core_col = core_col.lerp(Color(0.28, 0.80, 1.0, 0.99), pulse * 0.72)
+				sheen_col = Color(0.76, 0.95, 1.0, 0.68)
+			draw_colored_polygon(_slanted_rect(hx, hy, fill_w, hh, shear), base_col)
+			var mid_shear: float = shear * 0.55
+			draw_colored_polygon(_slanted_rect(hx + (shear - mid_shear), hy, fill_w, hh * 0.55, mid_shear), core_col)
 			var top_shear: float = shear * 0.18
-			draw_colored_polygon(_slanted_rect(hx + (shear - top_shear), hy, fill_w, 2.2, top_shear), Color(1.0, 0.44, 0.42, 0.46))
-			# Crisp leading edge glow slash when partially damaged.
+			draw_colored_polygon(_slanted_rect(hx + (shear - top_shear), hy, fill_w, 2.4, top_shear), sheen_col)
 			if hp_ratio < 0.995:
-				var tip_top := Vector2(hx + fill_w + shear, hy)
-				var tip_bot := Vector2(hx + fill_w, hy + hh)
-				draw_line(tip_top, tip_bot, Color(1.0, 0.78, 0.76, 0.80), 1.4, true)
+				draw_line(Vector2(hx + fill_w + shear, hy), Vector2(hx + fill_w, hy + hh), Color(1.0, 0.82, 0.78, 0.82), 1.4, true)
 
-		# Subtle 25% / 50% / 75% tactical segment cut ticks inside health bar.
-		for ti: int in range(1, 4):
-			var tx: float = hx + hw * (float(ti) * 0.25)
-			draw_line(Vector2(tx + shear, hy + 0.5), Vector2(tx, hy + hh - 0.5), Color(0.02, 0.025, 0.035, 0.52), 1.0, true)
+		# 5. Seamless Right-End Electric-Blue Critical Mass Overcharge Tip!
+		if cm_ratio > 0.002:
+			var cm_fill_w: float = cm_w * cm_ratio
+			if cm_ready:
+				# Soft electric-blue plasma aura around full Critical Mass extension!
+				var glow_a: float = 0.22 + pulse * 0.24
+				draw_colored_polygon(
+					_slanted_rect(cm_x - 2.0, cm_y - 2.0, cm_fill_w + 4.0, cm_h + 4.0, cm_shear),
+					Color(0.16, 0.74, 1.0, glow_a)
+				)
+			var cm_base := Color(0.07, 0.46, 0.88, 0.98)
+			var cm_core := Color(
+				lerpf(0.20, 0.56, pulse if cm_ready else 0.0),
+				lerpf(0.76, 0.94, pulse if cm_ready else 0.0),
+				1.0,
+				0.99
+			)
+			draw_colored_polygon(_slanted_rect(cm_x, cm_y, cm_fill_w, cm_h, cm_shear), cm_base)
+			var cm_mid_sh: float = cm_shear * 0.54
+			draw_colored_polygon(_slanted_rect(cm_x + (cm_shear - cm_mid_sh), cm_y, cm_fill_w, cm_h * 0.54, cm_mid_sh), cm_core)
+			var cm_top_sh: float = cm_shear * 0.20
+			draw_colored_polygon(_slanted_rect(cm_x + (cm_shear - cm_top_sh), cm_y, cm_fill_w, 2.2, cm_top_sh), Color(0.84, 0.97, 1.0, 0.78))
+			# Crisp luminous seam where core health meets Critical Mass overcharge!
+			draw_line(Vector2(cm_x + cm_shear, cm_y - 1.0), Vector2(cm_x, cm_y + cm_h + 1.0), Color(0.78, 0.95, 1.0, 0.90), 1.5, true)
 
-		# Clean thin brushed-gunmetal bevel outline (zero chunky red dev border!).
+		# 6. Sleek brushed-gunmetal bevel frame + left bio-tech end cap.
 		var h_rim: PackedVector2Array = h_bg.duplicate()
 		h_rim.append(h_bg[0])
-		draw_polyline(h_rim, Color(0.68, 0.74, 0.82, 0.30), 1.0, true)
-		draw_line(h_bg[0], h_bg[1], Color(0.92, 0.95, 1.0, 0.32), 1.0, true)
+		draw_polyline(h_rim, Color(0.72, 0.78, 0.86, 0.42), 1.2, true)
+		draw_line(h_bg[0], h_bg[1], Color(0.94, 0.97, 1.0, 0.36), 1.0, true)
 
-		# 3. Slanted Critical Mass Overflow Bar (segmented into 10 crisp Prototype micro-cells).
-		var cx: float = 39.0
-		var cy: float = 29.0
-		var cw: float = 196.0
-		var ch: float = 5.8
-		var c_shear: float = 2.6
+		# Left vertical angled crimson cap anchor (signature Prototype 1 silhouette).
+		var left_cap := PackedVector2Array([
+			Vector2(hx - 4.0 + shear, hy - 1.0),
+			Vector2(hx - 0.5 + shear, hy - 1.0),
+			Vector2(hx - 0.5, hy + hh + 1.0),
+			Vector2(hx - 4.0, hy + hh + 1.0),
+		])
+		draw_colored_polygon(left_cap, Color(0.84, 0.16, 0.17, 0.92))
 
-		draw_colored_polygon(_slanted_rect(cx + 0.8, cy + 1.5, cw, ch, c_shear), Color(0.0, 0.0, 0.0, 0.40))
-		var c_bg: PackedVector2Array = _slanted_rect(cx, cy, cw, ch, c_shear)
-		draw_colored_polygon(c_bg, Color(0.028, 0.034, 0.044, 0.68))
+		var cm_rim: PackedVector2Array = cm_bg.duplicate()
+		cm_rim.append(cm_bg[0])
+		var cm_rim_col := Color(0.42, 0.84, 1.0, 0.65) if cm_ratio > 0.002 else Color(0.56, 0.62, 0.72, 0.24)
+		draw_polyline(cm_rim, cm_rim_col, 1.0, true)
 
-		if cm_ratio > 0.002:
-			var cm_w: float = cw * cm_ratio
-			var is_ready: bool = cm_ratio >= 0.99
-			var fill_col: Color
-			var gleam_col: Color
-			if is_ready:
-				var pulse: float = 0.0 if owner_hud.comfort_mode else (0.5 + 0.5 * sin(owner_hud._pulse_time * 6.5))
-				fill_col = Color(lerpf(0.84, 1.0, pulse * 0.45), lerpf(0.14, 0.42, pulse * 0.55), lerpf(0.15, 0.44, pulse * 0.55), 0.98)
-				gleam_col = Color(1.0, 0.86, 0.86, 0.68)
-				# Subtle ready glow halo around overflow bar.
-				draw_colored_polygon(_slanted_rect(cx - 1.5, cy - 1.5, cw + 3.0, ch + 3.0, c_shear), Color(0.90, 0.16, 0.16, 0.18 + pulse * 0.14))
-			else:
-				# Iconic Prototype ice-blue-white Critical Mass charge fill.
-				fill_col = Color(0.74, 0.88, 0.98, 0.94)
-				gleam_col = Color(0.96, 0.99, 1.0, 0.66)
-			draw_colored_polygon(_slanted_rect(cx, cy, cm_w, ch, c_shear), fill_col)
-			draw_colored_polygon(_slanted_rect(cx + c_shear * 0.65, cy, cm_w, 1.8, c_shear * 0.35), gleam_col)
-
-		# 10 crisp thin segment divider ticks across the Critical Mass bar.
-		for seg_i: int in range(1, 10):
-			var sx: float = cx + cw * (float(seg_i) * 0.1)
-			draw_line(Vector2(sx + c_shear, cy), Vector2(sx, cy + ch), Color(0.02, 0.025, 0.035, 0.72), 1.1, true)
-
-		var c_rim: PackedVector2Array = c_bg.duplicate()
-		c_rim.append(c_bg[0])
-		draw_polyline(c_rim, Color(0.64, 0.70, 0.78, 0.24), 0.9, true)
-
-		# 4. Smooth tapered baseline underline fading to 0 alpha on the right.
-		var base_col := Color(0.84, 0.16, 0.16, 0.46) if has_bio else Color(0.76, 0.82, 0.90, 0.28)
+		# Subtle tapered bottom metallic accent underline fading smoothly to transparent right.
+		var base_line_col := Color(0.28, 0.80, 1.0, 0.52) if cm_ready else Color(0.78, 0.84, 0.90, 0.26)
 		draw_polygon(
-			PackedVector2Array([Vector2(38.0, 39.0), Vector2(246.0, 39.0), Vector2(246.0, 40.0), Vector2(38.0, 40.0)]),
-			PackedColorArray([base_col, Color(base_col.r, base_col.g, base_col.b, 0.0), Color(base_col.r, base_col.g, base_col.b, 0.0), base_col])
+			PackedVector2Array([Vector2(hx - 3.0, hy + hh + 3.5), Vector2(hx + total_w, hy + hh + 3.5), Vector2(hx + total_w, hy + hh + 4.5), Vector2(hx - 3.0, hy + hh + 4.5)]),
+			PackedColorArray([base_line_col, Color(base_line_col.r, base_line_col.g, base_line_col.b, 0.0), Color(base_line_col.r, base_line_col.g, base_line_col.b, 0.0), base_line_col])
 		)
 
 	func _slanted_rect(x: float, y: float, w: float, h: float, shear: float) -> PackedVector2Array:
@@ -1519,13 +1519,106 @@ class _VitalsGaugeCanvas extends Control:
 			Vector2(x, y + h),
 		])
 
+
+## Bottom-Right Auto-Dimming Pure Vector Active Power & Vision Medallion Cluster.
+class _ActivePowerEmblemCanvas extends Control:
+	var owner_hud: GameplayHUD
+
+	func _draw() -> void:
+		if owner_hud == null:
+			return
+		var has_bio: bool = owner_hud.active_offensive_power != &"fists"
+		var has_def: bool = owner_hud.active_defensive_power != &"none" and owner_hud.active_defensive_power != &""
+		var has_vis: bool = owner_hud.active_vision_mode != &"normal" and owner_hud.active_vision_mode != &""
+
+		# Primary Offensive Power Medallion (bottom-right socket).
+		var main_c := Vector2(size.x - 26.0, size.y - 26.0)
+		var main_r: float = 22.0
+		_draw_chamfered_socket(
+			main_c,
+			main_r,
+			Color(0.86, 0.16, 0.16, 0.84) if has_bio else Color(0.66, 0.72, 0.80, 0.42)
+		)
+		var glyph_col := Color(0.96, 0.97, 0.99, 0.98) if has_bio else Color(0.82, 0.86, 0.92, 0.88)
+		var glyph_acc := Color(0.92, 0.22, 0.22, 0.96) if has_bio else Color(0.68, 0.74, 0.80, 0.78)
+		_draw_power_glyph(main_c, owner_hud.active_offensive_power, 14.0, glyph_col, glyph_acc)
+
+		# Secondary Defensive Satellite Socket (upper-left of main socket, visible when Armor/Shield active).
+		if has_def:
+			var def_c: Vector2 = main_c + Vector2(-34.0, -18.0)
+			var def_col := Color(0.40, 0.74, 0.98, 0.96) if owner_hud.active_defensive_power == &"shield" else Color(0.88, 0.20, 0.20, 0.96)
+			_draw_chamfered_socket(def_c, 13.5, def_col)
+			_draw_defensive_glyph(def_c, owner_hud.active_defensive_power, 8.2, Color(0.95, 0.97, 1.0, 0.96), def_col)
+
+		# Vision Mode Satellite Socket (lower-left of main socket, visible when Infected/Thermal active).
+		if has_vis:
+			var vis_c: Vector2 = main_c + Vector2(-36.0, 12.0)
+			var vis_col: Color = GameplayHUD.COLOR_VISION_INFECTED if owner_hud.active_vision_mode == &"infected" else GameplayHUD.COLOR_VISION_THERMAL
+			_draw_chamfered_socket(vis_c, 12.5, vis_col)
+			_draw_vision_glyph(vis_c, owner_hud.active_vision_mode, 7.2, vis_col)
+
+	func _draw_chamfered_socket(c: Vector2, r: float, rim_col: Color) -> void:
+		var cut: float = r * 0.34
+		var pts := PackedVector2Array([
+			c + Vector2(-r + cut, -r),
+			c + Vector2(r - cut, -r),
+			c + Vector2(r, -r + cut),
+			c + Vector2(r, r - cut),
+			c + Vector2(r - cut, r),
+			c + Vector2(-r + cut, r),
+			c + Vector2(-r, r - cut),
+			c + Vector2(-r, -r + cut),
+		])
+		var sh := PackedVector2Array()
+		for p: Vector2 in pts:
+			sh.append(p + Vector2(0.0, 2.0))
+		draw_colored_polygon(sh, Color(0.0, 0.0, 0.0, 0.45))
+		draw_colored_polygon(pts, Color(0.032, 0.038, 0.048, 0.84))
+		var ring: PackedVector2Array = pts.duplicate()
+		ring.append(pts[0])
+		draw_polyline(ring, rim_col, 1.4, true)
+		draw_line(pts[7], pts[0], Color(0.95, 0.97, 1.0, 0.30), 1.0, true)
+		draw_line(pts[0], pts[1], Color(0.95, 0.97, 1.0, 0.22), 1.0, true)
+
 	func _xform(c: Vector2, s: float, pts: Array[Vector2]) -> PackedVector2Array:
 		var out := PackedVector2Array()
 		for p: Vector2 in pts:
 			out.append(c + p * s)
 		return out
 
-	func _draw_mini_power_glyph(c: Vector2, power_id: StringName, s: float, col: Color, accent: Color) -> void:
+	func _draw_defensive_glyph(c: Vector2, def_id: StringName, s: float, col: Color, acc: Color) -> void:
+		if def_id == &"shield":
+			draw_colored_polygon(_xform(c, s, [
+				Vector2(0.0, -0.88), Vector2(0.72, -0.54), Vector2(0.64, 0.14),
+				Vector2(0.0, 0.88), Vector2(-0.64, 0.14), Vector2(-0.72, -0.54),
+			]), col)
+			draw_line(c + Vector2(0.0, -0.78) * s, c + Vector2(0.0, 0.78) * s, acc, 1.4, true)
+		else:
+			draw_colored_polygon(_xform(c, s, [
+				Vector2(-0.88, -0.22), Vector2(-0.52, -0.66), Vector2(-0.20, -0.50), Vector2(-0.32, 0.04), Vector2(-0.74, 0.04),
+			]), acc)
+			draw_colored_polygon(_xform(c, s, [
+				Vector2(0.88, -0.22), Vector2(0.52, -0.66), Vector2(0.20, -0.50), Vector2(0.32, 0.04), Vector2(0.74, 0.04),
+			]), acc)
+			draw_colored_polygon(_xform(c, s, [
+				Vector2(-0.38, -0.54), Vector2(0.0, -0.80), Vector2(0.38, -0.54),
+				Vector2(0.44, 0.18), Vector2(0.0, 0.86), Vector2(-0.44, 0.18),
+			]), col)
+
+	func _draw_vision_glyph(c: Vector2, _vis_id: StringName, s: float, col: Color) -> void:
+		var top_arc := PackedVector2Array()
+		var bot_arc := PackedVector2Array()
+		for i: int in range(7):
+			var t: float = float(i) / 6.0
+			var x: float = lerpf(-s, s, t)
+			var y: float = sin(t * PI) * s * 0.56
+			top_arc.append(c + Vector2(x, -y))
+			bot_arc.append(c + Vector2(x, y))
+		draw_polyline(top_arc, col, 1.5, true)
+		draw_polyline(bot_arc, col, 1.5, true)
+		draw_circle(c, s * 0.34, col)
+
+	func _draw_power_glyph(c: Vector2, power_id: StringName, s: float, col: Color, accent: Color) -> void:
 		match power_id:
 			&"claws":
 				draw_colored_polygon(_xform(c, s, [
@@ -1561,15 +1654,15 @@ class _VitalsGaugeCanvas extends Control:
 					Vector2(0.84, 0.30), Vector2(0.52, 0.54), Vector2(-0.44, 0.54), Vector2(-0.86, 0.22),
 				]), col)
 				var hcut := Color(0.03, 0.035, 0.045, 0.88)
-				draw_line(c + Vector2(-0.26, -0.72) * s, c + Vector2(-0.28, 0.06) * s, hcut, 1.2, true)
-				draw_line(c + Vector2(0.22, -0.70) * s, c + Vector2(0.20, 0.06) * s, hcut, 1.2, true)
-				draw_line(c + Vector2(-0.80, 0.06) * s, c + Vector2(0.36, 0.08) * s, hcut, 1.2, true)
+				draw_line(c + Vector2(-0.26, -0.72) * s, c + Vector2(-0.28, 0.06) * s, hcut, 1.3, true)
+				draw_line(c + Vector2(0.22, -0.70) * s, c + Vector2(0.20, 0.06) * s, hcut, 1.3, true)
+				draw_line(c + Vector2(-0.80, 0.06) * s, c + Vector2(0.36, 0.08) * s, hcut, 1.3, true)
 			&"whipfist":
 				var wp: PackedVector2Array = _xform(c, s, [
 					Vector2(-0.84, 0.76), Vector2(-0.76, 0.36), Vector2(-0.42, 0.16),
 					Vector2(-0.04, 0.28), Vector2(0.30, 0.16), Vector2(0.48, -0.26), Vector2(0.66, -0.58),
 				])
-				draw_polyline(wp, col, 2.0, true)
+				draw_polyline(wp, col, 2.2, true)
 				draw_colored_polygon(_xform(c, s, [
 					Vector2(0.38, -0.58), Vector2(0.94, -0.90), Vector2(0.74, -0.22), Vector2(0.56, -0.44),
 				]), accent)
@@ -1579,9 +1672,8 @@ class _VitalsGaugeCanvas extends Control:
 					Vector2(0.26, 0.00), Vector2(0.42, -0.56), Vector2(0.78, -0.64), Vector2(0.82, -0.18),
 					Vector2(0.50, 0.54), Vector2(-0.10, 0.62), Vector2(-0.56, 0.58),
 				]), col)
-				draw_polyline(_xform(c, s, [Vector2(-0.38, -0.56), Vector2(-0.12, -0.80), Vector2(0.14, -0.56)]), accent, 1.4, true)
+				draw_polyline(_xform(c, s, [Vector2(-0.38, -0.56), Vector2(-0.12, -0.80), Vector2(0.14, -0.56)]), accent, 1.5, true)
 			_:
-				# Fists default silhouette with crisp knuckle articulation cuts.
 				draw_colored_polygon(_xform(c, s, [
 					Vector2(-0.68, -0.34), Vector2(-0.36, -0.58), Vector2(0.36, -0.58),
 					Vector2(0.68, -0.34), Vector2(0.68, 0.22), Vector2(0.38, 0.50),
@@ -1591,10 +1683,10 @@ class _VitalsGaugeCanvas extends Control:
 					Vector2(-0.36, 0.58), Vector2(0.36, 0.58), Vector2(0.28, 0.84), Vector2(-0.28, 0.84),
 				]), accent)
 				var fcut := Color(0.03, 0.035, 0.045, 0.92)
-				draw_line(c + Vector2(-0.26, -0.56) * s, c + Vector2(-0.24, -0.02) * s, fcut, 1.1, true)
-				draw_line(c + Vector2(0.02, -0.56) * s, c + Vector2(0.02, -0.02) * s, fcut, 1.1, true)
-				draw_line(c + Vector2(0.30, -0.54) * s, c + Vector2(0.28, -0.02) * s, fcut, 1.1, true)
-				draw_polyline(_xform(c, s, [Vector2(-0.58, 0.08), Vector2(0.18, 0.06), Vector2(0.26, 0.36)]), fcut, 1.2, true)
+				draw_line(c + Vector2(-0.26, -0.56) * s, c + Vector2(-0.24, -0.02) * s, fcut, 1.2, true)
+				draw_line(c + Vector2(0.02, -0.56) * s, c + Vector2(0.02, -0.02) * s, fcut, 1.2, true)
+				draw_line(c + Vector2(0.30, -0.54) * s, c + Vector2(0.28, -0.02) * s, fcut, 1.2, true)
+				draw_polyline(_xform(c, s, [Vector2(-0.58, 0.08), Vector2(0.18, 0.06), Vector2(0.26, 0.36)]), fcut, 1.3, true)
 
 
 class _TargetLockBracket extends Control:
@@ -1604,25 +1696,15 @@ class _TargetLockBracket extends Control:
 		size = Vector2(44.0, 44.0)
 
 	func _draw() -> void:
-		var shadow := Color(0.0, 0.0, 0.0, 0.65)
-		var col := Color(0.90, 0.16, 0.16, 0.94)
-		var s: float = 44.0
-		var arm: float = 11.0
-		var w: float = 1.8
-		var corners: Array[Array] = [
-			[Vector2(0.0, 0.0), Vector2(arm, 0.0), Vector2(0.0, arm)],
-			[Vector2(s, 0.0), Vector2(s - arm, 0.0), Vector2(s, arm)],
-			[Vector2(0.0, s), Vector2(arm, s), Vector2(0.0, s - arm)],
-			[Vector2(s, s), Vector2(s - arm, s), Vector2(s, s - arm)],
-		]
-		for corner: Array in corners:
-			var p: Vector2 = corner[0] as Vector2
-			var px: Vector2 = corner[1] as Vector2
-			var py: Vector2 = corner[2] as Vector2
-			draw_line(p + Vector2(1.0, 1.0), px + Vector2(1.0, 1.0), shadow, w + 1.0, true)
-			draw_line(p + Vector2(1.0, 1.0), py + Vector2(1.0, 1.0), shadow, w + 1.0, true)
-			draw_line(p, px, col, w, true)
-			draw_line(p, py, col, w, true)
-		# Crisp center dot.
-		draw_circle(Vector2(s * 0.5, s * 0.5), 2.0, shadow)
-		draw_circle(Vector2(s * 0.5, s * 0.5), 1.3, Color(1.0, 0.82, 0.80, 0.90))
+		var s: float = size.x
+		var corner: float = 10.0
+		var col := Color(0.92, 0.16, 0.16, 0.94)
+		var w: float = 2.0
+		draw_line(Vector2(0.0, 0.0), Vector2(corner, 0.0), col, w, true)
+		draw_line(Vector2(0.0, 0.0), Vector2(0.0, corner), col, w, true)
+		draw_line(Vector2(s, 0.0), Vector2(s - corner, 0.0), col, w, true)
+		draw_line(Vector2(s, 0.0), Vector2(s, corner), col, w, true)
+		draw_line(Vector2(0.0, s), Vector2(corner, s), col, w, true)
+		draw_line(Vector2(0.0, s), Vector2(0.0, s - corner), col, w, true)
+		draw_line(Vector2(s, s), Vector2(s - corner, s), col, w, true)
+		draw_line(Vector2(s, s), Vector2(s, s - corner), col, w, true)

@@ -8,6 +8,18 @@ extends TestSuiteBase
 const TEMP_SAVE_PATH: String = "user://test_06b_ui_hud_temp_save.json"
 
 
+class MockRadarVehicle extends Node3D:
+	var vehicle_type: StringName = &"blackwatch_tank"
+	var is_player_piloted: bool = false
+	var faction_id: StringName = &"blackwatch"
+
+	func get_faction() -> StringName:
+		return faction_id
+
+	func is_dead() -> bool:
+		return false
+
+
 func suite_name() -> String:
 	return "ui_hud"
 
@@ -87,76 +99,106 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 		"Wave 6B: GameplayHUD mounts MinimapRadar and AlertIndicatorUI"
 	)
 
-	# 1. Health + Critical Mass + Devastator Ready prompt.
+	# 1. Prototype 1 numberless unified Health + Blue Critical Mass overcharge (zero 100/100 or permanent district label).
+	var legacy_hp_lbl: Node = hud.find_child("HealthValueLabel", true, false)
+	var legacy_dist_lbl: Node = hud.find_child("DistrictLabel", true, false)
+	var unarmed_alpha: float = hud.get_power_hud_alpha()
 	bus.player_health_changed.emit(42.0, 100.0, 1.0)
-	var hp_lbl: Label = hud.find_child("HealthValueLabel", true, false) as Label
-	var cm_lbl: Label = hud.find_child("CriticalMassLabel", true, false) as Label
+	var vitals: Dictionary = hud.get_vitals_summary()
 	assert_true(
-		hp_lbl != null and hp_lbl.text == "42 / 100" and cm_lbl != null and cm_lbl.text.contains("DEVASTATOR READY"),
-		"Wave 6B: GameplayHUD updates HP and flags Critical Mass Devastator Ready",
-		"hp='%s' cm='%s'" % [hp_lbl.text if hp_lbl != null else "", cm_lbl.text if cm_lbl != null else ""]
+		legacy_hp_lbl == null and legacy_dist_lbl == null and unarmed_alpha < 0.4
+		and is_equal_approx(float(vitals.get("hp", 0.0)), 42.0)
+		and bool(vitals.get("devastator_ready", false)),
+		"Wave 6B: GameplayHUD uses Prototype 1 numberless unified HP/Critical Mass bar & dims unarmed power emblem",
+		"legacy_hp=%s legacy_dist=%s alpha=%.2f vitals=%s" % [str(legacy_hp_lbl), str(legacy_dist_lbl), unarmed_alpha, str(vitals)]
 	)
 
-	# 2. Disguise + Power + EP.
+	# 2. Disguise + Shutter Eye + Bottom-Right Power Emblem + Transient EP popup.
 	bus.disguise_changed.emit(&"blackwatch_trooper", true)
+	var shutter_disg: StringName = hud.minimap_radar.get_shutter_state()
 	bus.stealth_state_changed.emit(&"suspicious", 0.65)
+	var shutter_susp: StringName = hud.minimap_radar.get_shutter_state()
 	bus.power_changed.emit(&"offensive", &"claws")
 	bus.power_changed.emit(&"defensive", &"armor")
 	bus.ep_changed.emit(2450, 500)
-	var disg_lbl: Label = hud.find_child("DisguiseLabel", true, false) as Label
-	var pwr_lbl: Label = hud.find_child("ActivePowerLabel", true, false) as Label
-	var ep_lbl: Label = hud.find_child("EpLabel", true, false) as Label
+	var disg_lbl: Label = hud.find_child("DisguiseTagLabel", true, false) as Label
+	var pwr_lbl: Label = hud.find_child("PowerFlashLabel", true, false) as Label
+	var ep_lbl: Label = hud.find_child("EpPopupLabel", true, false) as Label
+	var armed_alpha: float = hud.get_power_hud_alpha()
 	assert_true(
-		disg_lbl != null and disg_lbl.text.contains("BLACKWATCH TROOPER")
+		shutter_disg == &"disguised" and shutter_susp == &"suspicious"
+		and disg_lbl != null and disg_lbl.visible and disg_lbl.text.contains("BLACKWATCH TROOPER")
 		and pwr_lbl != null and pwr_lbl.text.contains("CLAWS") and pwr_lbl.text.contains("ARMOR")
-		and ep_lbl != null and ep_lbl.text.contains("2450"),
-		"Wave 6B: GameplayHUD reflects Disguise identity, active Offensive/Defensive powers, and EP balance",
-		"disg='%s' pwr='%s' ep='%s'" % [
+		and armed_alpha >= 0.90
+		and ep_lbl != null and hud.is_ep_popup_visible() and ep_lbl.text.contains("+500 EP") and ep_lbl.text.contains("2450"),
+		"Wave 6B: GameplayHUD updates Minimap Shutter Eye, Disguise tag, auto-brightening Power Emblem, and transient +EP popup",
+		"shutter=%s->%s disg='%s' pwr='%s' alpha=%.2f ep='%s'" % [
+			str(shutter_disg), str(shutter_susp),
 			disg_lbl.text if disg_lbl != null else "",
 			pwr_lbl.text if pwr_lbl != null else "",
+			armed_alpha,
 			ep_lbl.text if ep_lbl != null else "",
 		]
 	)
 
-	# 3. AlertIndicatorUI levels 0 -> 5 + Evasion state.
+	# 3. AlertIndicatorUI stays hidden on alert 0-1 (shutter handles suspicion), escalates 2->5 + Evasion.
+	var hidden_on_susp: bool = not hud.alert_indicator.is_threat_active()
 	var saw_strike: bool = false
 	var saw_lockdown: bool = false
 	for lvl: int in range(6):
 		bus.alert_level_changed.emit(lvl, 12.0 if lvl >= 4 else 0.0, Vector3(10.0, 0.0, -25.0))
+		if lvl == 1 and hud.alert_indicator.is_threat_active():
+			hidden_on_susp = false
 		if lvl == 4 and hud.alert_indicator.get_status_text().contains("STRIKE TEAM"):
 			saw_strike = true
 		if lvl == 5 and hud.alert_indicator.get_status_text().contains("LOCKDOWN"):
 			saw_lockdown = true
+	var shutter_comp: StringName = hud.minimap_radar.get_shutter_state()
 	bus.stealth_state_changed.emit(&"evading", 0.55)
-	var evading_ok: bool = hud.alert_indicator.get_status_text().contains("EVADING") and hud.minimap_radar.alert_level == 5
+	var shutter_evade: StringName = hud.minimap_radar.get_shutter_state()
+	var evading_ok: bool = (
+		hud.alert_indicator.get_status_text().contains("EVADING")
+		and hud.minimap_radar.alert_level == 5
+		and shutter_comp == &"compromised"
+		and shutter_evade == &"evading"
+	)
 	assert_true(
-		saw_strike and saw_lockdown and evading_ok,
-		"Wave 6B: AlertIndicatorUI escalates Alert 0->5, switches to EVADING state, and syncs MinimapRadar",
-		"strike=%s lockdown=%s evading=%s status='%s'" % [str(saw_strike), str(saw_lockdown), str(evading_ok), hud.alert_indicator.get_status_text()]
+		hidden_on_susp and saw_strike and saw_lockdown and evading_ok,
+		"Wave 6B: AlertIndicatorUI defers level 0-1 to Minimap Shutter, escalates Alert 2->5, and syncs EVADING state",
+		"hidden_susp=%s strike=%s lockdown=%s shutter=%s->%s status='%s'" % [
+			str(hidden_on_susp), str(saw_strike), str(saw_lockdown),
+			str(shutter_comp), str(shutter_evade), hud.alert_indicator.get_status_text()
+		]
 	)
 
-	# 4. Mission objective + District + MinimapRadar blips + Side Event + Vehicle overlay + Web toast.
+	# 4. Mission objective + District whisper + Real Manhattan buildings & vehicle blips on MinimapRadar.
 	bus.zone_entered.emit(&"harlem_red", &"red_infected", "Harlem Red Zone")
 	bus.mission_started.emit(&"m03_hive_assault", "M03: Hive Assault")
 	bus.mission_objective_updated.emit(&"m03_hive_assault", "Destroy the Infected Hive core", 0.45, Vector3(0.0, 0.0, -80.0))
+	hud.minimap_radar.set_map_geometry_override([
+		{"rect": Rect2(17.5, -14.0, 26.0, 24.0), "height": 46.0, "zone_z": -2.0},
+		{"rect": Rect2(-39.5, -13.0, 22.0, 22.0), "height": 24.0, "zone_z": -2.0},
+	])
 	hud.minimap_radar.set_player_pose(Vector3(0.0, 0.0, 0.0), 0.35)
 	hud.minimap_radar.set_custom_blips([
 		{"pos": Vector3(12.0, 0.0, -20.0), "kind": &"blackwatch"},
 		{"pos": Vector3(-14.0, 0.0, -18.0), "kind": &"infected"},
 		{"pos": Vector3(5.0, 0.0, -35.0), "kind": &"hive", "clamp": true},
 	])
-	var dist_lbl: Label = hud.find_child("DistrictLabel", true, false) as Label
+	var dist_banner: Control = hud.find_child("DistrictBannerPanel", true, false) as Control
 	var m_panel: Control = hud.find_child("MissionPanel", true, false) as Control
 	var mission_ok: bool = (
 		m_panel != null and m_panel.visible
-		and dist_lbl != null and dist_lbl.text.contains("HARLEM RED ZONE")
+		and dist_banner != null and dist_banner.visible
+		and hud.get_current_district_name().contains("HARLEM RED ZONE")
 		and hud.minimap_radar.zone_type == &"red_infected"
+		and hud.minimap_radar.get_building_count() == 2
 		and hud.minimap_radar.has_mission_marker
 		and hud.minimap_radar.get_rendered_blip_count() >= 4
 	)
 	assert_true(
 		mission_ok,
-		"Wave 6B: GameplayHUD tracks Mission objective/marker, District zone tint, and MinimapRadar blips"
+		"Wave 6B: GameplayHUD tracks Mission objective/marker, transient District whisper, and real MinimapRadar building/blips"
 	)
 
 	var dummy_veh := Node3D.new()
@@ -182,6 +224,56 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 	remove_child(hud)
 	hud.free()
 	await get_tree().process_frame
+
+	# 5. Real vehicle scan filtering (military Tank tracked, civilian_car excluded), heading-up math,
+	#    and initial alert/evading sync when GameplayHUD mounts against pre-existing GameState alert.
+	var mock_tank := MockRadarVehicle.new()
+	mock_tank.vehicle_type = &"blackwatch_tank"
+	mock_tank.faction_id = &"blackwatch"
+	mock_tank.position = Vector3(0.0, 0.0, -25.0)
+	mock_tank.add_to_group(&"vehicle")
+	add_child(mock_tank)
+
+	var mock_civ_car := MockRadarVehicle.new()
+	mock_civ_car.vehicle_type = &"civilian_car"
+	mock_civ_car.faction_id = &"civilian"
+	mock_civ_car.position = Vector3(4.0, 0.0, -18.0)
+	mock_civ_car.add_to_group(&"vehicle")
+	mock_civ_car.add_to_group(&"traffic_car")
+	add_child(mock_civ_car)
+
+	var gs: BlacklightGameState = BlacklightGameState.instance
+	gs.set_alert_level(4, 10.0, Vector3.ZERO)
+	gs.set_stealth_state(&"evading", 0.4)
+
+	var hud_reload: GameplayHUD = packed.instantiate() as GameplayHUD
+	hud_reload.respect_hide_hud_cli = false
+	add_child(hud_reload)
+	await get_tree().process_frame
+
+	var veh_count: int = hud_reload.minimap_radar.get_vehicle_blip_count()
+	var initial_sync_ok: bool = (
+		hud_reload.minimap_radar.alert_level == 4
+		and hud_reload.minimap_radar.get_shutter_state() == &"evading"
+	)
+	# Player facing North (0), Tank facing West (+PI/2) -> radar heading vector must point West (-1, 0).
+	var west_vec: Vector2 = MinimapRadar.compute_relative_vehicle_heading(0.0, PI * 0.5)
+	var heading_ok: bool = west_vec.distance_to(Vector2(-1.0, 0.0)) < 0.001
+
+	remove_child(hud_reload)
+	hud_reload.free()
+	remove_child(mock_tank)
+	mock_tank.free()
+	remove_child(mock_civ_car)
+	mock_civ_car.free()
+	gs.reset_to_defaults()
+	await get_tree().process_frame
+
+	assert_true(
+		veh_count == 1 and initial_sync_ok and heading_ok,
+		"Wave 6B: MinimapRadar filters civilian cars, tracks military vehicles with exact heading-up rotation, and syncs initial alert state",
+		"veh_count=%d sync=%s west=%s" % [veh_count, str(initial_sync_ok), str(west_vec)]
+	)
 
 
 func _test_power_wheel_selection_and_time_scale_safety() -> void:

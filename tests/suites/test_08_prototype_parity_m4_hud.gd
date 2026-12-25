@@ -251,13 +251,14 @@ func _test_vision_mode_tinting_and_hide_hud_contract() -> void:
 
 	# Without --hide-hud in test_runner, GameplayHUD stays visible by default
 	var default_visible: bool = hud.visible
-	var power_lbl: Label = hud.find_child("ActivePowerLabel", true, false) as Label
+	var power_lbl: Label = hud.find_child("PowerFlashLabel", true, false) as Label
 	var bus: GameEventBus = GameEventBus.instance
 
 	# 1. INFECTED vision indicator + warm amber-crimson tint
 	bus.vision_mode_changed.emit(&"infected")
 	var inf_txt: String = power_lbl.text if power_lbl != null else ""
 	var inf_col: Color = power_lbl.get_theme_color(&"font_color") if power_lbl != null else Color.BLACK
+	var inf_alpha: float = hud.get_power_hud_alpha()
 
 	# 2. THERMAL vision indicator + cool steel-cyan tint
 	bus.vision_mode_changed.emit(&"thermal")
@@ -284,11 +285,12 @@ func _test_vision_mode_tinting_and_hide_hud_contract() -> void:
 	assert_true(
 		default_visible
 		and has_hide_hud_contract
+		and inf_alpha >= 0.90
 		and inf_txt.contains("INFECTED") and inf_col.r > inf_col.b
 		and thm_txt.contains("THERMAL") and thm_col.b > thm_col.r
 		and not norm_txt.contains("INFECTED") and not norm_txt.contains("THERMAL"),
-		"M4: GameplayHUD tints INFECTED/THERMAL vision labels distinctly, preserves --hide-hud, and disconnects cleanly",
-		"vis=%s hide_hud=%s inf='%s'(%s) thm='%s'(%s) norm='%s'" % [
-			str(default_visible), str(has_hide_hud_contract), inf_txt, str(inf_col), thm_txt, str(thm_col), norm_txt
+		"M4: GameplayHUD tints INFECTED/THERMAL vision flash labels distinctly, brightens power emblem, preserves --hide-hud, and disconnects cleanly",
+		"vis=%s hide_hud=%s inf_a=%.2f inf='%s'(%s) thm='%s'(%s) norm='%s'" % [
+			str(default_visible), str(has_hide_hud_contract), inf_alpha, inf_txt, str(inf_col), thm_txt, str(thm_col), norm_txt
 		]
 	)

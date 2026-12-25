@@ -321,6 +321,47 @@ func _test_devastator_critical_mass_and_eruption() -> void:
 		"Track 2B: Devastator is gated when Critical Mass is 0.0"
 	)
 
+	# Prototype 1 authentic Critical Mass blue overcharge buffer: absorbs damage before core red HP!
+	_player.health_component.reset_vitals()
+	_player.health_component.add_critical_mass(1.0) # 50 HP buffer at default capacity
+	_player.health_component.invulnerable_timer = 0.0
+	_player.apply_damage(DamageInfo.create(30.0, null, &"blackwatch", Vector3.ZERO, Vector3.ZERO, &"bullet", 0.0, 0.0))
+	var hp_after_buffer_hit: float = _player.health_component.current_hp
+	var cm_after_buffer_hit: float = _player.health_component.critical_mass
+	_player.health_component.invulnerable_timer = 0.0
+	_player.apply_damage(DamageInfo.create(30.0, null, &"blackwatch", Vector3.ZERO, Vector3.ZERO, &"bullet", 0.0, 0.0))
+	var hp_after_overflow_hit: float = _player.health_component.current_hp
+	var cm_after_overflow_hit: float = _player.health_component.critical_mass
+	assert_true(
+		is_equal_approx(hp_after_buffer_hit, 100.0)
+		and is_equal_approx(cm_after_buffer_hit, 0.4)
+		and is_equal_approx(hp_after_overflow_hit, 90.0)
+		and is_equal_approx(cm_after_overflow_hit, 0.0),
+		"Track 2B: Critical Mass blue overcharge buffer absorbs incoming damage before core red HP",
+		"hit1=(hp=%.1f,cm=%.2f) hit2=(hp=%.1f,cm=%.2f)" % [hp_after_buffer_hit, cm_after_buffer_hit, hp_after_overflow_hit, cm_after_overflow_hit]
+	)
+
+	# Adrenaline Surge: one-shot emergency Devastator at <=25% HP, locked out until HP recovers; dead player rejected!
+	_player.health_component.reset_vitals()
+	_player.health_component.current_hp = 20.0
+	var surge_ready: bool = _player.health_component.is_adrenaline_surge_active() and _player.health_component.can_use_devastator()
+	var surge_first_ok: bool = _player.health_component.consume_critical_mass()
+	var surge_second_blocked: bool = (not _player.health_component.can_use_devastator()) and (not _player.health_component.consume_critical_mass())
+	_player.health_component.heal(40.0) # Recover above threshold re-arms Adrenaline Surge
+	_player.health_component.current_hp = 20.0
+	var surge_rearmed: bool = _player.health_component.is_adrenaline_surge_active()
+	_player.health_component.is_dead_flag = true
+	_player.health_component.current_hp = 0.0
+	var dead_rejected: bool = (not _player.health_component.can_use_devastator()) and (not _player.health_component.consume_critical_mass())
+	assert_true(
+		surge_ready and surge_first_ok and surge_second_blocked and surge_rearmed and dead_rejected,
+		"Track 2B: Adrenaline Surge grants one-shot low-HP Devastator, re-arms on heal, and rejects dead players",
+		"ready=%s first=%s blocked=%s rearmed=%s dead_rej=%s" % [
+			str(surge_ready), str(surge_first_ok), str(surge_second_blocked), str(surge_rearmed), str(dead_rejected)
+		]
+	)
+	_player.health_component.reset_vitals()
+
 	var dummy: TrainingDummy = _spawn_dummy(Vector3(0.0, 0.05, -6.0), 140.0, 0.5)
 	await step_physics(4)
 

@@ -22,6 +22,9 @@ const RIFLE_REL_PATH: String = "characters/blackwatch/blackwatch_rifle.glb"
 @export var gravity: float = 24.0
 @export var death_cleanup_delay: float = 3.5
 @export var model_variant_paths: PackedStringArray = PackedStringArray()
+@export var enable_contact_shadow: bool = true
+@export_range(0.0, 0.95, 0.01) var contact_shadow_opacity: float = 0.50
+@export var contact_shadow_max_distance: float = 8.0
 
 @onready var body_pivot: Node3D = $BodyPivot
 @onready var model_slot: Node3D = $BodyPivot/ModelSlot
@@ -47,6 +50,7 @@ var _model_instance: Node3D = null
 var _skeleton: Skeleton3D = null
 var _anim_player: AnimationPlayer = null
 var _rifle_attachment: BoneAttachment3D = null
+var _contact_shadow: ContactShadow3D = null
 var _last_anim_name: StringName = &""
 var _active_swing_hits: Dictionary = {}
 var _active_swing_damage: float = 10.0
@@ -139,6 +143,27 @@ func _setup_visual_model() -> void:
 
 	if equip_rifle and _skeleton != null:
 		_attach_blackwatch_rifle()
+
+	_setup_contact_shadow()
+
+
+func _setup_contact_shadow() -> void:
+	if not enable_contact_shadow:
+		return
+	var existing: ContactShadow3D = get_node_or_null("ContactShadow") as ContactShadow3D
+	if existing != null:
+		_contact_shadow = existing
+		return
+	var shadow := ContactShadow3D.new()
+	shadow.name = "ContactShadow"
+	var diameter: float = 1.65 if (stats != null and stats.archetype_id == &"hunter_brawler") else 1.02
+	shadow.shadow_size = Vector2(diameter, diameter)
+	shadow.base_opacity = contact_shadow_opacity
+	shadow.max_ray_distance = contact_shadow_max_distance
+	shadow.corner_roundness = 1.0
+	shadow.follow_parent_yaw = false
+	add_child(shadow)
+	_contact_shadow = shadow
 
 
 func _attach_blackwatch_rifle() -> void:
@@ -519,6 +544,8 @@ func _die(killer: Node) -> void:
 
 
 func _disable_actor_participation() -> void:
+	if _contact_shadow != null and is_instance_valid(_contact_shadow):
+		_contact_shadow.set_shadow_suppressed(true)
 	if is_in_group("damageable"):
 		remove_from_group("damageable")
 	if is_in_group("consumable"):

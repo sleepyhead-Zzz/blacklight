@@ -22,16 +22,16 @@ const VISION_REFRESH_INTERVAL: float = 0.25
 @export var district_manager_path: NodePath = NodePath("../WorldSystems/DistrictManager")
 
 @export_group("Lighting & Shadows")
-@export var sun_rotation_degrees: Vector3 = Vector3(-33.0, 156.0, 0.0)
+@export var sun_rotation_degrees: Vector3 = Vector3(-40.0, 162.0, 0.0)
 @export var sun_color_green: Color = Color(0.99, 0.97, 0.93, 1.0)
 @export var sun_color_yellow: Color = Color(0.98, 0.93, 0.85, 1.0)
 @export var sun_color_red: Color = Color(0.96, 0.82, 0.60, 1.0)
-@export var sun_energy_green: float = 2.15
-@export var sun_energy_red: float = 1.95
+@export var sun_energy_green: float = 1.85
+@export var sun_energy_red: float = 1.72
 @export var shadow_opacity: float = 0.84
 @export var shadow_max_distance: float = 152.0
 @export var shadow_bias: float = 0.025
-@export var shadow_normal_bias: float = 0.90
+@export var shadow_normal_bias: float = 0.55
 @export var shadow_blur: float = 0.65
 
 @export_group("Rendering Quality (Metal 4.0 / M1 Pro)")
@@ -511,7 +511,7 @@ func _collect_eligible_meshes(root: Node, out_meshes: Array[MeshInstance3D]) -> 
 		var current: Node = stack.pop_back()
 		if current == null or not is_instance_valid(current):
 			continue
-		if current is BiomassTrail or current is GPUParticles3D or current is Decal:
+		if current is BiomassTrail or current is GPUParticles3D or current is Decal or current is ContactShadow3D:
 			continue
 		if current is MeshInstance3D:
 			out_meshes.append(current as MeshInstance3D)

@@ -1,4 +1,4 @@
-[gd_scene load_steps=29 format=3]
+[gd_scene load_steps=30 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Resource" path="res://resources/default_player_movement.tres" id="2_config"]
@@ -24,6 +24,7 @@
 [ext_resource type="Script" path="res://scripts/player/states/ground_pound_state.gd" id="22_gpound"]
 [ext_resource type="Script" path="res://scripts/player/states/devastator_state.gd" id="23_devastator"]
 [ext_resource type="Script" path="res://scripts/player/states/grab_state.gd" id="24_grab"]
+[ext_resource type="Script" path="res://scripts/vfx/contact_shadow.gd" id="25_contact_shadow"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4
@@ -78,6 +79,13 @@ script = ExtResource("19_target")
 
 [node name="HitstopController" type="Node" parent="."]
 script = ExtResource("20_hitstop")
+
+[node name="ContactShadow" type="Node3D" parent="."]
+script = ExtResource("25_contact_shadow")
+shadow_size = Vector2(1.08, 1.08)
+base_opacity = 0.54
+max_ray_distance = 14.0
+listen_player_state_bus = true
 
 [node name="BodyPivot" type="Node3D" parent="."]
 

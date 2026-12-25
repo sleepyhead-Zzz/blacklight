@@ -34,6 +34,7 @@ func _test_round2_shaders_clean() -> void:
 		"res://shaders/biomass_weapon.gdshader",
 		"res://shaders/hive_biomass.gdshader",
 		"res://shaders/groundspike_obsidian.gdshader",
+		"res://shaders/contact_shadow.gdshader",
 	]
 	var all_ok: bool = true
 	var bad: String = ""
@@ -325,6 +326,84 @@ func _test_pillar_abc_integrated_manhattan_and_hero() -> void:
 		glass_ok and contact_ok and zero_colliders_ok and crater_ok,
 		"R2 Pillar C: Storefront glass uses office_interior_atlas, static vehicle contact-shadow MultiMesh exists, CraterDecal cull_mask=2, 0 colliders",
 		"glass=%s contact=%s zero_col=%s crater=%s" % [str(glass_ok), str(contact_ok), str(zero_colliders_ok), str(crater_ok)]
+	)
+
+	# --- Pillar D: Dynamic ContactShadow3D across Player, AI Actors, Ground Vehicles & Vision safety ---
+	var player_shadow: Node = player.get_node_or_null("ContactShadow") if player != null else null
+	var shadow_mesh: MeshInstance3D = null
+	if player_shadow != null and player_shadow.has_method("get_shadow_mesh"):
+		shadow_mesh = player_shadow.call("get_shadow_mesh") as MeshInstance3D
+
+	var ground_active: bool = (
+		player_shadow != null
+		and player_shadow.has_method("is_shadow_active")
+		and bool(player_shadow.call("is_shadow_active"))
+		and shadow_mesh != null
+		and shadow_mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and not subtree_has_collider(player_shadow)
+	)
+	var ground_opacity: float = float(player_shadow.call("get_current_opacity")) if (player_shadow != null and player_shadow.has_method("get_current_opacity")) else 0.0
+	var ground_scale_x: float = shadow_mesh.scale.x if shadow_mesh != null else 0.0
+	var ground_height: float = float(player_shadow.call("get_projected_height")) if (player_shadow != null and player_shadow.has_method("get_projected_height")) else 999.0
+
+	var airborne_fade_ok: bool = false
+	var high_hidden_ok: bool = false
+	var wall_sprint_hidden_ok: bool = false
+	var idle_restore_ok: bool = false
+	if player != null and player_shadow != null and player_shadow.has_method("refresh_now"):
+		var orig_pos: Vector3 = player.global_position
+		player.global_position = Vector3(orig_pos.x, 6.0, orig_pos.z)
+		player_shadow.call("refresh_now")
+		var air_active: bool = bool(player_shadow.call("is_shadow_active"))
+		var air_opacity: float = float(player_shadow.call("get_current_opacity"))
+		var air_scale_x: float = shadow_mesh.scale.x if shadow_mesh != null else 0.0
+		airborne_fade_ok = air_active and air_opacity > 0.02 and air_opacity < ground_opacity and air_scale_x > ground_scale_x
+
+		player.global_position = Vector3(orig_pos.x, 22.0, orig_pos.z)
+		player_shadow.call("refresh_now")
+		high_hidden_ok = not bool(player_shadow.call("is_shadow_active"))
+
+		player.global_position = orig_pos
+		player_shadow.call("refresh_now")
+		if GameEventBus.instance != null:
+			GameEventBus.instance.player_state_changed.emit(&"IdleState", &"WallSprintState")
+			player_shadow.call("refresh_now")
+			wall_sprint_hidden_ok = not bool(player_shadow.call("is_shadow_active"))
+			GameEventBus.instance.player_state_changed.emit(&"WallSprintState", &"IdleState")
+			player_shadow.call("refresh_now")
+			idle_restore_ok = bool(player_shadow.call("is_shadow_active"))
+
+	var npc_civ: Node = city.get_node_or_null("Entities/Civilian_01")
+	var npc_hunter: Node = city.get_node_or_null("Entities/HunterBrawler_01")
+	var veh_tank: Node = city.get_node_or_null("Vehicles/BlackwatchTank_01")
+	var veh_apc: Node = city.get_node_or_null("Vehicles/BlackwatchAPC_01")
+	var veh_heli: Node = city.get_node_or_null("Vehicles/BlackwatchHeli_01")
+	var entity_coverage_ok: bool = (
+		npc_civ != null and npc_civ.get_node_or_null("ContactShadow") != null
+		and npc_hunter != null and npc_hunter.get_node_or_null("ContactShadow") != null
+		and veh_tank != null and veh_tank.get_node_or_null("ContactShadow") != null
+		and veh_apc != null and veh_apc.get_node_or_null("ContactShadow") != null
+		and veh_heli != null and veh_heli.get_node_or_null("ContactShadow") == null
+	)
+
+	var vision_clean_ok: bool = false
+	if atmo != null and shadow_mesh != null and GameEventBus.instance != null:
+		GameEventBus.instance.vision_mode_changed.emit(&"thermal")
+		await get_tree().process_frame
+		vision_clean_ok = shadow_mesh.material_overlay == null
+		GameEventBus.instance.vision_mode_changed.emit(&"normal")
+		await get_tree().process_frame
+
+	assert_true(
+		ground_active and ground_opacity > 0.25 and ground_height <= 0.30
+		and airborne_fade_ok and high_hidden_ok and wall_sprint_hidden_ok and idle_restore_ok
+		and entity_coverage_ok and vision_clean_ok,
+		"R2 Pillar D: ContactShadow3D grounds Player/NPCs/ground vehicles, scales+fades 0..14m airborne, hides on WallSprint/Heli, and stays excluded from Vision overlays",
+		"ground=%s op=%.2f h=%.2f air=%s high=%s wall=%s idle=%s entities=%s vision=%s" % [
+			str(ground_active), ground_opacity, ground_height,
+			str(airborne_fade_ok), str(high_hidden_ok), str(wall_sprint_hidden_ok),
+			str(idle_restore_ok), str(entity_coverage_ok), str(vision_clean_ok),
+		]
 	)
 
 	city.queue_free()

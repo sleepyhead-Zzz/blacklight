@@ -178,15 +178,17 @@ func _build_layout() -> void:
 
 
 func is_threat_active() -> bool:
-	return alert_level > 0 or suspicion_ratio > 0.01 or stealth_state != &"clear"
+	# Prototype 1 layout: Suspicion (level 1) is handled by the Minimap Shutter Eye.
+	# Top-right AlertIndicatorUI only surfaces during full military Alert (level >= 2).
+	return alert_level >= 2
 
 
 func should_show_suspicion_bar() -> bool:
-	return suspicion_ratio > 0.01 and stealth_state != &"evading" and alert_level <= 2
+	return false
 
 
 func should_show_evasion_bar() -> bool:
-	return stealth_state == &"evading" and alert_level > 0
+	return stealth_state == &"evading" and alert_level >= 2
 
 
 func get_accent_color() -> Color:
