@@ -30,6 +30,15 @@ func physics_update(delta: float) -> void:
 		state_machine.transition_to(&"WallSprintState")
 		return
 
+	if not move_dir.is_zero_approx() and player.is_on_floor() and player.can_vault_low_obstacle():
+		var forward: Vector3 = player.get_body_forward()
+		var vault_vel: Vector3 = forward * cfg.vault_forward_speed + Vector3.UP * cfg.vault_up_speed
+		state_machine.transition_to(&"JumpState", {
+			"override_velocity": vault_vel,
+			"vault_dir": forward,
+		})
+		return
+
 	if not player.is_on_floor():
 		state_machine.transition_to(&"FallState")
 		return

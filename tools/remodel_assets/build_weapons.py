@@ -128,15 +128,15 @@ def prepare_weapon_textures() -> dict[str, dict[str, Path]]:
         bio_red_mask = fibers * 0.4
         bio_nrm = mud_n
 
-    # 1) Forged Obsidian-Steel Carapace (dark gunmetal-obsidian with directional organic striations & scratched metal micro-relief)
+    # 1) Deep Ink-Obsidian Chitin Carapace (cool charcoal-slate striations & micro-relief, zero warm bronze!)
     chitin_alb = np.zeros((sz, sz, 3), dtype=np.float32)
     scuff = np.clip((metal_lum - 0.35) * 1.4, 0.0, 1.0)
-    chitin_alb[:, :, 0] = 0.032 + 0.052 * (fibers ** 1.7) + 0.036 * scuff + 0.015 * bio_red_mask
-    chitin_alb[:, :, 1] = 0.033 + 0.054 * (fibers ** 1.7) + 0.038 * scuff
-    chitin_alb[:, :, 2] = 0.040 + 0.064 * (fibers ** 1.7) + 0.044 * scuff
-    chitin_alb = np.clip(chitin_alb, 0.02, 0.19)
-    chitin_rgh = np.clip(0.18 + 0.16 * (1.0 - fibers) + 0.12 * metal_r - 0.06 * scuff, 0.14, 0.42)
-    chitin_nrm = np.clip(0.55 * metal_n + 0.30 * bio_nrm + 0.15 * _height_to_normal_gl(fibers, strength=2.2), 0.0, 1.0)
+    chitin_alb[:, :, 0] = 0.018 + 0.032 * (fibers ** 1.8) + 0.024 * scuff
+    chitin_alb[:, :, 1] = 0.020 + 0.035 * (fibers ** 1.8) + 0.027 * scuff
+    chitin_alb[:, :, 2] = 0.026 + 0.044 * (fibers ** 1.8) + 0.034 * scuff
+    chitin_alb = np.clip(chitin_alb, 0.014, 0.12)
+    chitin_rgh = np.clip(0.22 + 0.14 * (1.0 - fibers) + 0.10 * metal_r - 0.05 * scuff, 0.18, 0.42)
+    chitin_nrm = np.clip(0.55 * metal_n + 0.30 * bio_nrm + 0.15 * _height_to_normal_gl(fibers, strength=2.4), 0.0, 1.0)
 
     # 2) Deep Recessed Dark Arterial Sinew Webbing (Nano Banana tendril texture graded to dark wet dried-blood maroon)
     sinew_alb = np.zeros((sz, sz, 3), dtype=np.float32)
@@ -602,20 +602,20 @@ def build_blade(mats: list[bpy.types.Material], out_file: Path) -> None:
     ]:
         _add_faceted_armor_plate(bm, Vector((0.0, -0.014, z_c)), (sx_c, sy_c, sz_c), rot_deg=(4, 0, 0), taper_top=0.84, keel_bulge=0.016, bevel_amt=0.006, mat_idx=0)
 
-    # 2. Razor-sleek swept scythe-greatsword blade (z = +0.24 .. +1.22m, max total width ~0.21m!)
+    # 2. Razor-sleek swept scythe-greatsword blade (z = +0.24 .. +1.28m, sleek narrow chord ~0.15m max!)
     def blade_curve(t: float) -> tuple[float, float, float, float]:
-        z = 0.24 + 0.98 * t
+        z = 0.24 + 1.04 * t
         # Graceful lethal Prototype saber-scythe curve sweeping gently forward (-Y = Bone +Z cutting direction!)
-        y_center = -0.010 + 0.022 * math.sin(t * math.pi * 0.85) - 0.115 * (t ** 2.15)
-        # Sleek lethal blade chord (~0.105m half-width = ~0.20m total width at belly, tapering to razor needle tip!)
-        chord = (0.056 + 0.068 * math.sin((min(t / 0.88, 1.0)) * math.pi * 0.92)) * (1.0 - 0.14 * t)
-        if t > 0.72:
-            chord *= max(0.04, ((1.0 - t) / 0.28) ** 0.92)
-        half_thick = (0.024 * (1.0 - 0.72 * t) + 0.004) * (0.78 + 0.32 * math.sin(t * math.pi))
+        y_center = -0.008 + 0.024 * math.sin(t * math.pi * 0.85) - 0.135 * (t ** 2.15)
+        # Sleek lethal blade chord (~0.075m half-width = ~0.15m max chord, tapering cleanly to needle tip!)
+        chord = (0.040 + 0.046 * math.sin((min(t / 0.86, 1.0)) * math.pi * 0.92)) * (1.0 - 0.16 * t)
+        if t > 0.68:
+            chord *= max(0.03, ((1.0 - t) / 0.32) ** 0.96)
+        half_thick = (0.022 * (1.0 - 0.76 * t) + 0.0035) * (0.80 + 0.32 * math.sin(t * math.pi))
         return z, y_center, half_thick, chord
 
     frames = []
-    n_seg = 28
+    n_seg = 30
     for i in range(n_seg):
         t = i / (n_seg - 1)
         z, yc, ht, ch = blade_curve(t)
@@ -626,30 +626,30 @@ def build_blade(mats: list[bpy.types.Material], out_file: Path) -> None:
         v_ax = tan.cross(u_ax).normalized()
 
         # Subtle integrated saw-notch rhythm along the continuous dark dorsal spine (NO floating teeth!)
-        spine_notch = 1.0 + (0.14 * math.sin(t * 28.0) * math.sin(t * math.pi) if (0.12 < t < 0.72) else 0.0)
+        spine_notch = 1.0 + (0.16 * math.sin(t * 28.0) * math.sin(t * math.pi) if (0.12 < t < 0.72) else 0.0)
 
         # Crisp 10-point hollow-ground katana/greatsword section:
-        # Wide continuous forged steel cutting bevel along -v_ax (indices 0,1,9) + deep fuller + dark spine!
+        # Narrow razor forged-steel cutting bevel along -v_ax (indices 0,1,9) + deep fuller + crisp obsidian ridge!
         pts2d = [
-            (0.0, -ch * 1.12),                      # 0: razor cutting edge apex (-Y)
-            (ht * 0.42, -ch * 0.42),                # 1: wide continuous forged silver-steel primary bevel (+X)
-            (ht * 0.22, -ch * 0.10),                # 2: deep concave blood fuller trough (+X)
-            (ht * 0.94, ch * 0.28),                 # 3: raised obsidian spine rib (+X)
-            (ht * 0.62, ch * 0.68 * spine_notch),   # 4: dorsal spine shoulder (+X)
-            (0.0, ch * 0.88 * spine_notch),         # 5: sharp serrated dorsal spine keel (+Y)
-            (-ht * 0.62, ch * 0.68 * spine_notch),  # 6: dorsal spine shoulder (-X)
-            (-ht * 0.94, ch * 0.28),                # 7: raised obsidian spine rib (-X)
-            (-ht * 0.22, -ch * 0.10),               # 8: deep concave blood fuller trough (-X)
-            (-ht * 0.42, -ch * 0.42),               # 9: wide continuous forged silver-steel primary bevel (-X)
+            (0.0, -ch * 1.18),                      # 0: razor cutting edge apex (-Y)
+            (ht * 0.28, -ch * 0.72),                # 1: crisp narrow forged silver-steel cutting bevel (+X)
+            (ht * 0.12, -ch * 0.16),                # 2: deep concave hollow-ground fuller trough (+X)
+            (ht * 0.96, ch * 0.24),                 # 3: crisp faceted obsidian dorsal ridge (+X)
+            (ht * 0.58, ch * 0.68 * spine_notch),   # 4: dorsal spine shoulder (+X)
+            (0.0, ch * 0.92 * spine_notch),         # 5: sharp serrated obsidian dorsal keel (+Y)
+            (-ht * 0.58, ch * 0.68 * spine_notch),  # 6: dorsal spine shoulder (-X)
+            (-ht * 0.96, ch * 0.24),                # 7: crisp faceted obsidian dorsal ridge (-X)
+            (-ht * 0.12, -ch * 0.16),               # 8: deep concave hollow-ground fuller trough (-X)
+            (-ht * 0.28, -ch * 0.72),               # 9: crisp narrow forged silver-steel cutting bevel (-X)
         ]
         frames.append((Vector((0.0, yc, z)), u_ax, v_ax, pts2d))
 
     z_end, y_end, _, _ = blade_curve(1.0)
     z_p, y_p, _, _ = blade_curve(0.94)
     tip_dir = Vector((0.0, y_end - y_p, z_end - z_p)).normalized()
-    # Continuous forged steel bevel ONLY on cutting edge (0, 9) — spine stays cohesive matte-dark obsidian!
+    # Continuous forged steel bevel ONLY on narrow cutting edge (0, 9) — spine stays crisp dark obsidian!
     blade_face_mats = [2, 0, 0, 0, 0, 0, 0, 0, 0, 2]
-    _sweep_profile(bm, frames, face_mats=blade_face_mats, cap_start=True, cap_end_tip=Vector((0.0, y_end, z_end)) + tip_dir * 0.085, default_mat=0)
+    _sweep_profile(bm, frames, face_mats=blade_face_mats, cap_start=True, cap_end_tip=Vector((0.0, y_end, z_end)) + tip_dir * 0.118, default_mat=0)
 
     # 3. Compact swept elbow guard blade (tight & sleek, z=0.02..-0.18m, zero awkward long stick!)
     pts_elbow = [
@@ -690,7 +690,7 @@ def build_armor_carapace(mats: list[bpy.types.Material], out_file: Path) -> None
     # =========================================================================
     bm_t = bmesh.new()
 
-    # 1. Contoured segmented angular exo-torso + waist/hip armor fauld (z = -0.40 .. +0.35m!)
+    # 1. Sleek contoured angular exo-torso + waist/hip armor fauld (slimmed ~14% laterally!)
     rings, segs = 32, 32
     grid: list[list[bmesh.types.BMVert]] = []
     for ri in range(rings + 1):
@@ -699,22 +699,22 @@ def build_armor_carapace(mats: list[bpy.types.Material], out_file: Path) -> None
         if t < 0.22:
             # Segmented armored hip/pelvis fauld flaring cleanly over untucked shirt hem!
             tf = t / 0.22
-            rx = 0.226 - 0.012 * tf
-            ry_f = 0.168 - 0.010 * tf
-            ry_b = 0.208 - 0.008 * tf
+            rx = 0.194 - 0.014 * tf
+            ry_f = 0.156 - 0.010 * tf
+            ry_b = 0.194 - 0.008 * tf
         elif t < 0.85:
             tn = (t - 0.22) / 0.63
-            rx = 0.214 + 0.056 * (tn ** 0.82)
-            ry_f = 0.158 + 0.036 * math.sin(tn * math.pi * 0.86)
-            ry_b = 0.200 + 0.028 * math.sin(tn * math.pi * 0.84)
+            rx = 0.180 + 0.052 * (tn ** 0.84)
+            ry_f = 0.146 + 0.036 * math.sin(tn * math.pi * 0.86)
+            ry_b = 0.186 + 0.028 * math.sin(tn * math.pi * 0.84)
         else:
             tn = (t - 0.85) / 0.15
-            rx = 0.270 * (1.0 - 0.44 * tn)
-            ry_f = 0.180 * (1.0 - 0.20 * tn)
-            ry_b = 0.208 * (1.0 - 0.20 * tn)
+            rx = 0.232 * (1.0 - 0.44 * tn)
+            ry_f = 0.170 * (1.0 - 0.20 * tn)
+            ry_b = 0.196 * (1.0 - 0.20 * tn)
 
         saw = (t * 7.5) % 1.0
-        lame_step = 0.015 * (1.0 - saw) if (0.04 < t < 0.84) else 0.0
+        lame_step = 0.018 * (1.0 - saw) if (0.04 < t < 0.84) else 0.0
         row = []
         for si in range(segs):
             ang = (math.tau * si) / segs
@@ -722,19 +722,19 @@ def build_armor_carapace(mats: list[bpy.types.Material], out_file: Path) -> None
             ry = ry_f if cy < 0 else ry_b
 
             # Hard-planed angular chest/rib/fauld faceting (breaks round barrel silhouette!)
-            chevron_z = -0.032 * (abs(cy) ** 1.4) * math.sin(t * math.pi)
+            chevron_z = -0.034 * (abs(cy) ** 1.4) * math.sin(t * math.pi)
             pec_w = max(0.0, -cy) * math.exp(-((t - 0.68) / 0.13) ** 2)
-            pec_slab = 0.028 * math.exp(-((abs(sx) - 0.48) / 0.32) ** 2) * pec_w
-            sternum_v = -0.018 * math.exp(-(sx / 0.15) ** 2) * pec_w
-            ab_keel = 0.016 * (max(0.0, -cy) ** 3) * math.exp(-((t - 0.36) / 0.18) ** 2)
-            scap_wing = 0.028 * max(0.0, cy) * math.exp(-((abs(sx) - 0.48) / 0.28) ** 2) * math.exp(-((t - 0.66) / 0.16) ** 2)
-            spine_keel = 0.024 * (max(0.0, cy) ** 4)
-            rib_facet = 0.012 * math.cos(ang * 6.0) * (1.0 - 0.45 * abs(cy))
+            pec_slab = 0.032 * math.exp(-((abs(sx) - 0.48) / 0.30) ** 2) * pec_w
+            sternum_v = -0.022 * math.exp(-(sx / 0.15) ** 2) * pec_w
+            ab_keel = 0.018 * (max(0.0, -cy) ** 3) * math.exp(-((t - 0.36) / 0.18) ** 2)
+            scap_wing = 0.028 * max(0.0, cy) * math.exp(-((abs(sx) - 0.46) / 0.26) ** 2) * math.exp(-((t - 0.66) / 0.16) ** 2)
+            spine_keel = 0.026 * (max(0.0, cy) ** 4)
+            rib_facet = 0.015 * math.cos(ang * 6.0) * (1.0 - 0.45 * abs(cy))
             # Split side-hip armor fauld cutouts for mobility silhouette at bottom (t < 0.16)
             fauld_slit = 0.028 * max(0.0, 1.0 - t / 0.16) * (sx * sx)
 
             r_add = lame_step + pec_slab + sternum_v + ab_keel + scap_wing + spine_keel + rib_facet
-            row.append(bm_t.verts.new((sx * (rx + r_add * 0.72), cy * (ry + r_add), z + chevron_z + fauld_slit)))
+            row.append(bm_t.verts.new((sx * (rx + r_add * 0.58), cy * (ry + r_add), z + chevron_z + fauld_slit)))
         grid.append(row)
 
     for ri in range(rings):
@@ -754,23 +754,23 @@ def build_armor_carapace(mats: list[bpy.types.Material], out_file: Path) -> None
             if xy.length > 0.01:
                 g.co -= xy.normalized() * 0.014
 
-    # 2. Sleek Sweeping 3-Tier Crescent Shoulder Pauldrons
+    # 2. Sleek Sweeping 3-Tier Crescent Shoulder Pauldrons (tightly contoured laterally!)
     for sgn in (-1.0, 1.0):
         for tier in range(3):
             p_rows, p_cols = 5, 9
             p_grid = []
-            x0 = 0.165 + tier * 0.044
-            z0 = 0.305 - tier * 0.056
-            arc_r = 0.118 - tier * 0.008
+            x0 = 0.144 + tier * 0.038
+            z0 = 0.305 - tier * 0.054
+            arc_r = 0.112 - tier * 0.008
             for r in range(p_rows):
                 vr = r / (p_rows - 1)
                 row = []
                 for c in range(p_cols):
                     uc = (c / (p_cols - 1)) * 2.0 - 1.0
                     ang_c = uc * math.radians(78.0)
-                    x_p = sgn * (x0 + vr * 0.125)
-                    y_p = math.sin(ang_c) * (arc_r * (1.0 - 0.18 * vr)) + 0.025 * vr * max(0.0, uc)
-                    z_p = z0 + math.cos(ang_c) * 0.052 - vr * 0.068 + 0.016 * (1.0 - abs(uc))
+                    x_p = sgn * (x0 + vr * 0.106)
+                    y_p = math.sin(ang_c) * (arc_r * (1.0 - 0.18 * vr)) + 0.024 * vr * max(0.0, uc)
+                    z_p = z0 + math.cos(ang_c) * 0.050 - vr * 0.068 + 0.016 * (1.0 - abs(uc))
                     row.append(bm_t.verts.new((x_p, y_p, z_p)))
                 p_grid.append(row)
             tier_faces = []
@@ -789,15 +789,15 @@ def build_armor_carapace(mats: list[bpy.types.Material], out_file: Path) -> None
     # 3. 6 Articulated Dorsal Spinal Keel Blades
     for si in range(6):
         z0 = -0.22 + si * 0.094
-        y0 = 0.205 + 0.020 * math.sin((si / 5.0) * math.pi)
+        y0 = 0.190 + 0.020 * math.sin((si / 5.0) * math.pi)
         pts_sp = [
-            (Vector((0.0, y0 - 0.02, z0)), 0.020, 0.042),
-            (Vector((0.0, y0 + 0.048, z0 + 0.020)), 0.013, 0.026),
-            (Vector((0.0, y0 + 0.088, z0 - 0.014)), 0.004, 0.006),
+            (Vector((0.0, y0 - 0.02, z0)), 0.018, 0.040),
+            (Vector((0.0, y0 + 0.046, z0 + 0.020)), 0.012, 0.024),
+            (Vector((0.0, y0 + 0.086, z0 - 0.014)), 0.004, 0.006),
         ]
         _add_faceted_spike(bm_t, pts_sp, diamond_blade=True, mat_idx=0, edge_mat_idx=2)
 
-    torso_obj = _finalize_mesh_object(bm_t, "ArmorTorso", mats, split_angle_deg=32.0, location=(0.0, 0.0, 0.0))
+    torso_obj = _finalize_mesh_object(bm_t, "ArmorTorso", mats, split_angle_deg=26.0, location=(0.0, 0.0, 0.0))
 
     # =========================================================================
     # PART B: ArmorHelm (origin = DEF-head at (0, -0.005, 0.395) rel to DEF-spine.002!)
@@ -864,7 +864,7 @@ def build_armor_carapace(mats: list[bpy.types.Material], out_file: Path) -> None
             if si in (3, 9) and ri >= 3:
                 x_mod *= 0.94
 
-            x = sx * rx_s * x_mod
+            x = sx * rx_s * x_mod * 0.91
             y = 0.008 + cy * ry_s + y_mod
             z = z_s + z_mod
             row.append(bm_h.verts.new((x, y, z)))
@@ -1027,32 +1027,38 @@ def build_hammerfist(mats: list[bpy.types.Material], mirror_x: bool, out_file: P
 
 
 def build_whipfist_arm(mats: list[bpy.types.Material], out_file: Path) -> None:
-    """Barbed articulated obsidian-spine forearm Whipfist emitter (matches alex_mercer_rooftop_whip.jpg!)."""
+    """Organic braided arterial-sinew Whipfist forearm emitter with swept-back scythe-barbs."""
     bm = bmesh.new()
-    _add_arm_gauntlet_sheath(bm, z_start=-0.28, z_end=0.10, r_base=0.076, r_tip=0.056)
+    _add_arm_gauntlet_sheath(bm, z_start=-0.28, z_end=0.10, r_base=0.074, r_tip=0.052)
 
-    # 4 Spirally coiled barbed razor-spine tendrils coalescing into a spear-tipped whip head
-    for s in range(4):
-        a0 = (math.tau * s) / 4.0
-        pts = []
+    # 3 Braided double-twisted arterial sinew + dark chitin tendrils tapering cleanly into whip root
+    for s in range(3):
+        a0 = (math.tau * s) / 3.0
+        pts_s = []
+        pts_c = []
         for i in range(14):
             t = i / 13.0
-            z = -0.16 + 0.60 * t
-            ang = a0 + t * 4.2
-            rad = 0.070 * (1.0 - 0.72 * t)
-            th = 0.019 * (1.0 - 0.58 * t) + 0.003
-            pts.append((Vector((math.cos(ang) * rad, math.sin(ang) * rad, z)), th * 0.7, th * 1.15))
-        _add_faceted_spike(bm, pts, diamond_blade=True, mat_idx=0, edge_mat_idx=2)
+            z = -0.14 + 0.52 * t
+            ang = a0 + t * 5.2
+            rad = 0.062 * (1.0 - 0.72 * t)
+            th = 0.017 * (1.0 - 0.55 * t) + 0.003
+            pts_c.append((Vector((math.cos(ang) * rad, math.sin(ang) * rad, z)), th * 0.68, th * 1.10))
+            pts_s.append((Vector((math.cos(ang + 1.05) * rad * 0.86, math.sin(ang + 1.05) * rad * 0.86, z)), th * 0.75, th * 0.75))
+        _add_faceted_spike(bm, pts_c, diamond_blade=True, mat_idx=0, edge_mat_idx=2)
+        _add_faceted_spike(bm, pts_s, segs=6, rib_freq=3, rib_amp=0.16, mat_idx=1)
 
-        for bi in range(4):
-            tb = 0.18 + bi * 0.20
-            z0 = -0.16 + 0.60 * tb
-            ang = a0 + tb * 4.2
+        # Swept-back asymmetrical serrated scythe-barbs hugging the spiral flow (zero perpendicular spikes!)
+        for bi in range(3):
+            tb = 0.22 + bi * 0.24
+            z0 = -0.14 + 0.52 * tb
+            ang = a0 + tb * 5.2
             ca, sa = math.cos(ang), math.sin(ang)
-            r0 = 0.070 * (1.0 - 0.72 * tb)
+            ta, tb_tan = -sa, ca
+            r0 = 0.062 * (1.0 - 0.72 * tb)
             pts_b = [
-                (Vector((ca * r0 * 0.85, sa * r0 * 0.85, z0)), 0.014, 0.022),
-                (Vector((ca * (r0 + 0.078), sa * (r0 + 0.078), z0 - 0.042)), 0.004, 0.006),
+                (Vector((ca * r0 * 0.82, sa * r0 * 0.82, z0)), 0.010, 0.020),
+                (Vector((ca * (r0 + 0.036) + ta * 0.024, sa * (r0 + 0.036) + tb_tan * 0.024, z0 - 0.034)), 0.007, 0.014),
+                (Vector((ca * (r0 + 0.056) + ta * 0.048, sa * (r0 + 0.056) + tb_tan * 0.048, z0 - 0.088)), 0.0025, 0.004),
             ]
             _add_faceted_spike(bm, pts_b, diamond_blade=True, mat_idx=0, edge_mat_idx=2)
 
@@ -1061,24 +1067,50 @@ def build_whipfist_arm(mats: list[bpy.types.Material], out_file: Path) -> None:
 
 
 def build_whipfist_segment(mats: list[bpy.types.Material], out_file: Path) -> None:
-    """Articulated barbed razor vertebra segment for live Whipfist spline (0.32m along Godot +Y)."""
+    """Organic braided arterial-sinew & swept scythe-barb vertebra for live Whipfist spline (0.32m along Godot +Y)."""
     bm = bmesh.new()
-    pts_core = [
-        (Vector((0.0, 0.0, 0.00)), 0.024, 0.024),
-        (Vector((0.008, 0.006, 0.11)), 0.030, 0.026),
-        (Vector((-0.008, -0.006, 0.22)), 0.028, 0.026),
-        (Vector((0.0, 0.0, 0.32)), 0.022, 0.022),
-    ]
-    _add_faceted_spike(bm, pts_core, segs=8, rib_freq=4, rib_amp=0.20, twist_total=1.4, mat_idx=1)
 
-    for bi in range(4):
-        ang = (math.tau * bi) / 4.0 + 0.35
-        z0 = 0.04 + bi * 0.072
+    # 1. Braided double-helix arterial sinew core + interlocking dark chitin dorsal tendon
+    pts_core_a = [
+        (Vector((0.006, 0.000, 0.00)), 0.018, 0.018),
+        (Vector((0.010, 0.009, 0.11)), 0.022, 0.019),
+        (Vector((-0.009, 0.008, 0.22)), 0.020, 0.018),
+        (Vector((-0.006, -0.005, 0.32)), 0.016, 0.016),
+    ]
+    pts_core_b = [
+        (Vector((-0.006, 0.002, 0.00)), 0.016, 0.016),
+        (Vector((-0.009, -0.009, 0.11)), 0.019, 0.018),
+        (Vector((0.010, -0.007, 0.22)), 0.018, 0.017),
+        (Vector((0.006, 0.005, 0.32)), 0.015, 0.015),
+    ]
+    _add_faceted_spike(bm, pts_core_a, segs=7, rib_freq=3, rib_amp=0.18, twist_total=1.2, mat_idx=1)
+    _add_faceted_spike(bm, pts_core_b, segs=7, rib_freq=3, rib_amp=0.16, twist_total=-1.0, mat_idx=1)
+
+    # 2. Tapered interlocking chitin vertebra collar flanges wrapping the sinew core
+    for fi, (fz0, fz1, fr0, fr1, ang_off) in enumerate([
+        (0.00, 0.13, 0.030, 0.022, 0.2),
+        (0.14, 0.28, 0.026, 0.018, 2.3),
+    ]):
+        pts_flange = [
+            (Vector((math.cos(ang_off) * 0.006, math.sin(ang_off) * 0.006, fz0)), fr0, fr0 * 0.82),
+            (Vector((math.cos(ang_off + 0.5) * 0.004, math.sin(ang_off + 0.5) * 0.004, 0.5 * (fz0 + fz1))), (fr0 + fr1) * 0.54, (fr0 + fr1) * 0.44),
+            (Vector((0.0, 0.0, fz1)), fr1, fr1 * 0.80),
+        ]
+        _add_faceted_spike(bm, pts_flange, segs=6, rib_freq=3, rib_amp=0.22, twist_total=0.8, mat_idx=0)
+
+    # 3. Asymmetrical swept-back serrated scythe-barbs flowing along the lash (NOT straight radial pegs!)
+    barb_specs = [
+        (0.05, 0.40, 0.056, -0.078, 0.032),
+        (0.14, 2.55, 0.068, -0.090, 0.040),
+        (0.23, 4.75, 0.052, -0.072, 0.028),
+    ]
+    for z0, ang, r_out, sweep_z, tan_curv in barb_specs:
         ca, sa = math.cos(ang), math.sin(ang)
+        ta, tb_tan = -sa, ca
         pts_barb = [
-            (Vector((ca * 0.014, sa * 0.014, z0)), 0.012, 0.026),
-            (Vector((ca * 0.078, sa * 0.078, z0 + 0.038)), 0.009, 0.020),
-            (Vector((ca * 0.125, sa * 0.125, z0 - 0.032)), 0.003, 0.005),
+            (Vector((ca * 0.012, sa * 0.012, z0)), 0.009, 0.020),
+            (Vector((ca * (r_out * 0.58) + ta * (tan_curv * 0.45), sa * (r_out * 0.58) + tb_tan * (tan_curv * 0.45), z0 + sweep_z * 0.35)), 0.006, 0.014),
+            (Vector((ca * r_out + ta * tan_curv, sa * r_out + tb_tan * tan_curv, z0 + sweep_z)), 0.002, 0.004),
         ]
         _add_faceted_spike(bm, pts_barb, diamond_blade=True, mat_idx=0, edge_mat_idx=2)
 
@@ -1275,9 +1307,9 @@ def main() -> None:
     tex_sets = prepare_weapon_textures()
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    mat_chitin = make_biomass_material("BiomassChitinObsidian", tex_sets["chitin"], metallic=0.44, normal_strength=1.10, coat_weight=0.55)
+    mat_chitin = make_biomass_material("BiomassChitinObsidian", tex_sets["chitin"], metallic=0.18, normal_strength=1.15, coat_weight=0.35)
     mat_sinew = make_biomass_material("BiomassSinewCrimson", tex_sets["sinew"], metallic=0.06, normal_strength=0.95, coat_weight=0.22)
-    mat_edge = make_biomass_material("BiomassObsidianEdge", tex_sets["edge"], metallic=0.64, normal_strength=0.75, coat_weight=0.70)
+    mat_edge = make_biomass_material("BiomassObsidianEdge", tex_sets["edge"], metallic=0.76, normal_strength=0.75, coat_weight=0.65)
     mats = [mat_chitin, mat_sinew, mat_edge]
 
     print("=== Building 10 AAA Prototype Biomechanical Weapons / Armor / Groundspikes ===")
@@ -1289,7 +1321,7 @@ def main() -> None:
     build_whipfist_arm(mats, out_file=OUT_DIR / "whipfist_arm.glb")
     build_whipfist_segment(mats, out_file=OUT_DIR / "whipfist_segment.glb")
     build_shield(mats, out_file=OUT_DIR / "shield_l.glb")
-    mat_armor_chitin = make_biomass_material("BiomassChitinObsidian", tex_sets["chitin"], metallic=0.48, normal_strength=1.05, coat_weight=0.10)
+    mat_armor_chitin = make_biomass_material("BiomassChitinObsidian", tex_sets["chitin"], metallic=0.18, normal_strength=1.10, coat_weight=0.15)
     armor_mats = [mat_armor_chitin, mat_sinew, mat_edge]
     build_armor_carapace(armor_mats, out_file=OUT_DIR / "armor_carapace.glb")
     build_groundspike_cluster(mats, out_file=OUT_DIR / "groundspike_cluster.glb")

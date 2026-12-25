@@ -11,6 +11,9 @@ const COLOR_AMBER := Color(0.90, 0.66, 0.20, 1.0)
 const COLOR_STEEL_BLUE := Color(0.38, 0.66, 0.90, 1.0)
 const COLOR_TEXT := Color(0.94, 0.95, 0.97, 0.97)
 const COLOR_SUBTEXT := Color(0.74, 0.78, 0.84, 0.88)
+const COLOR_VISION_INFECTED := Color(0.96, 0.42, 0.24, 0.98)
+const COLOR_VISION_THERMAL := Color(0.36, 0.84, 0.96, 0.98)
+const PROXIMITY_POLL_INTERVAL: float = 0.12
 
 @export var respect_hide_hud_cli: bool = true
 
@@ -84,6 +87,12 @@ var _hp_lag_ratio: float = 1.0
 var _pulse_time: float = 0.0
 var _font_bold: FontVariation = null
 var _font_reg: FontVariation = null
+var _current_player_state: StringName = &""
+var _held_grab_target: Node3D = null
+var _near_hijackable: Node3D = null
+var _near_consumable: Node3D = null
+var _near_grabbable: Node3D = null
+var _proximity_poll_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -99,6 +108,12 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_disconnect_events()
+	_held_grab_target = null
+	_near_hijackable = null
+	_near_consumable = null
+	_near_grabbable = null
+	active_vehicle = null
+	locked_target = null
 
 
 func _init_fonts() -> void:
@@ -143,7 +158,10 @@ func _connect_events() -> void:
 	if bus == null:
 		return
 	_safe_connect(bus.player_health_changed, _on_player_health_changed)
+	_safe_connect(bus.player_state_changed, _on_player_state_changed)
 	_safe_connect(bus.player_telemetry_updated, _on_player_telemetry_updated)
+	_safe_connect(bus.object_grabbed, _on_object_grabbed)
+	_safe_connect(bus.object_thrown, _on_object_thrown)
 	_safe_connect(bus.power_changed, _on_power_changed)
 	_safe_connect(bus.power_wheel_toggled, _on_power_wheel_toggled)
 	_safe_connect(bus.vision_mode_changed, _on_vision_mode_changed)
@@ -176,7 +194,10 @@ func _disconnect_events() -> void:
 	if bus == null:
 		return
 	_safe_disconnect(bus.player_health_changed, _on_player_health_changed)
+	_safe_disconnect(bus.player_state_changed, _on_player_state_changed)
 	_safe_disconnect(bus.player_telemetry_updated, _on_player_telemetry_updated)
+	_safe_disconnect(bus.object_grabbed, _on_object_grabbed)
+	_safe_disconnect(bus.object_thrown, _on_object_thrown)
 	_safe_disconnect(bus.power_changed, _on_power_changed)
 	_safe_disconnect(bus.power_wheel_toggled, _on_power_wheel_toggled)
 	_safe_disconnect(bus.vision_mode_changed, _on_vision_mode_changed)
@@ -228,6 +249,18 @@ func _sync_from_game_state() -> void:
 	active_disguise_id = gs.active_disguise_id
 	is_disguised = gs.is_disguised
 	stealth_state = gs.stealth_state
+	if is_inside_tree():
+		var player_node: Node = _find_active_player_node()
+		if player_node != null:
+			var sm_v: Variant = player_node.get(&"state_machine")
+			if sm_v is Node:
+				var sm_node: Node = sm_v as Node
+				if sm_node.has_method(&"get_current_state_name"):
+					var st_v: Variant = sm_node.call(&"get_current_state_name")
+					if st_v is StringName:
+						_current_player_state = st_v as StringName
+					elif st_v is String:
+						_current_player_state = StringName(st_v as String)
 
 
 func _make_empty_style() -> StyleBoxEmpty:
@@ -697,6 +730,16 @@ func _process(delta: float) -> void:
 	elif active_vehicle != null:
 		active_vehicle = null
 		_vehicle_panel.visible = false
+		_refresh_prompt()
+
+	if locked_target != null and not is_instance_valid(locked_target):
+		locked_target = null
+		_refresh_prompt()
+
+	_proximity_poll_timer += maxf(delta, 0.0)
+	if _proximity_poll_timer >= PROXIMITY_POLL_INTERVAL:
+		_proximity_poll_timer = 0.0
+		_poll_proximity_targets()
 
 	_update_target_lock_bracket()
 
@@ -789,7 +832,11 @@ func _refresh_power_and_ep() -> void:
 	if active_vision_mode != &"normal" and active_vision_mode != &"":
 		parts.append(vis_name)
 	_power_label.text = " · ".join(parts)
-	if active_offensive_power == &"fists" and active_defensive_power == &"none":
+	if active_vision_mode == &"infected":
+		_power_label.add_theme_color_override(&"font_color", COLOR_VISION_INFECTED)
+	elif active_vision_mode == &"thermal":
+		_power_label.add_theme_color_override(&"font_color", COLOR_VISION_THERMAL)
+	elif active_offensive_power == &"fists" and active_defensive_power == &"none":
 		_power_label.add_theme_color_override(&"font_color", Color(0.76, 0.80, 0.86, 0.78))
 	else:
 		_power_label.add_theme_color_override(&"font_color", Color(0.95, 0.96, 0.98, 0.96))
@@ -812,10 +859,21 @@ func _refresh_prompt() -> void:
 		_prompt_ribbon.queue_redraw()
 		_prompt_panel.visible = true
 		return
-	if active_vehicle != null:
+	if active_vehicle != null and is_instance_valid(active_vehicle):
 		_prompt_label.text = "[LMB] FIRE   ·   [RMB] ORDNANCE   ·   [E] EJECT"
 		_prompt_label.add_theme_color_override(&"font_color", COLOR_TEXT)
 		_prompt_ribbon.accent_color = COLOR_STEEL_BLUE
+		_prompt_ribbon.queue_redraw()
+		_prompt_panel.visible = true
+		return
+	if _current_player_state == &"GrabState":
+		var hold_consumable: bool = _is_held_target_consumable()
+		var grab_text: String = "[LMB] THROW   ·   [E] DROP"
+		if hold_consumable:
+			grab_text += "   ·   [R] CONSUME"
+		_prompt_label.text = grab_text
+		_prompt_label.add_theme_color_override(&"font_color", COLOR_TEXT)
+		_prompt_ribbon.accent_color = COLOR_CRIMSON_BRIGHT if hold_consumable else COLOR_AMBER
 		_prompt_ribbon.queue_redraw()
 		_prompt_panel.visible = true
 		return
@@ -830,6 +888,27 @@ func _refresh_prompt() -> void:
 		_prompt_label.text = "[R] CONSUME   ·   [E] GRAB"
 		_prompt_label.add_theme_color_override(&"font_color", COLOR_TEXT)
 		_prompt_ribbon.accent_color = Color(0.82, 0.18, 0.18, 0.65)
+		_prompt_ribbon.queue_redraw()
+		_prompt_panel.visible = true
+		return
+	if _near_hijackable != null and is_instance_valid(_near_hijackable) and _near_hijackable.is_inside_tree():
+		_prompt_label.text = "[E] HIJACK"
+		_prompt_label.add_theme_color_override(&"font_color", COLOR_TEXT)
+		_prompt_ribbon.accent_color = COLOR_STEEL_BLUE
+		_prompt_ribbon.queue_redraw()
+		_prompt_panel.visible = true
+		return
+	if _near_consumable != null and is_instance_valid(_near_consumable) and _near_consumable.is_inside_tree():
+		_prompt_label.text = "[R] CONSUME"
+		_prompt_label.add_theme_color_override(&"font_color", COLOR_TEXT)
+		_prompt_ribbon.accent_color = COLOR_CRIMSON_BRIGHT
+		_prompt_ribbon.queue_redraw()
+		_prompt_panel.visible = true
+		return
+	if _near_grabbable != null and is_instance_valid(_near_grabbable) and _near_grabbable.is_inside_tree():
+		_prompt_label.text = "[E] GRAB"
+		_prompt_label.add_theme_color_override(&"font_color", COLOR_TEXT)
+		_prompt_ribbon.accent_color = COLOR_AMBER
 		_prompt_ribbon.queue_redraw()
 		_prompt_panel.visible = true
 		return
@@ -883,12 +962,105 @@ func _update_target_lock_bracket() -> void:
 	_lock_reticle.position = screen_pos - Vector2(22.0, 22.0)
 
 
+func _find_active_player_node() -> Node:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return null
+	var players: Array[Node] = tree.get_nodes_in_group(&"player")
+	for p: Node in players:
+		if p != null and is_instance_valid(p) and p.is_inside_tree():
+			return p
+	return null
+
+
+func _is_held_target_consumable() -> bool:
+	if _held_grab_target != null and is_instance_valid(_held_grab_target):
+		return _held_grab_target.is_in_group(&"consumable")
+	var player_node: Node = _find_active_player_node()
+	if player_node == null:
+		return false
+	var sm_v: Variant = player_node.get(&"state_machine")
+	var sm_node: Node = sm_v as Node if sm_v is Node else player_node.get_node_or_null("StateMachine")
+	if sm_node == null:
+		return false
+	var grab_node: Node = sm_node.get_node_or_null("GrabState")
+	if grab_node == null:
+		return false
+	var held_v: Variant = grab_node.get(&"held_target")
+	if held_v is Node3D and is_instance_valid(held_v as Node3D):
+		return (held_v as Node3D).is_in_group(&"consumable")
+	return false
+
+
+func _poll_proximity_targets() -> void:
+	var prev_hijack: Node3D = _near_hijackable if (_near_hijackable != null and is_instance_valid(_near_hijackable)) else null
+	var prev_consume: Node3D = _near_consumable if (_near_consumable != null and is_instance_valid(_near_consumable)) else null
+	var prev_grab: Node3D = _near_grabbable if (_near_grabbable != null and is_instance_valid(_near_grabbable)) else null
+	var had_stale: bool = (
+		(_near_hijackable != null and prev_hijack == null)
+		or (_near_consumable != null and prev_consume == null)
+		or (_near_grabbable != null and prev_grab == null)
+	)
+
+	var next_hijack: Node3D = null
+	var next_consume: Node3D = null
+	var next_grab: Node3D = null
+	var player_node: Node = _find_active_player_node()
+	if player_node != null:
+		if player_node.has_method(&"find_nearest_hijackable"):
+			var h_v: Variant = player_node.call(&"find_nearest_hijackable")
+			if h_v is Node3D and is_instance_valid(h_v as Node3D):
+				next_hijack = h_v as Node3D
+		if player_node.has_method(&"find_nearest_consumable"):
+			var c_v: Variant = player_node.call(&"find_nearest_consumable")
+			if c_v is Node3D and is_instance_valid(c_v as Node3D):
+				next_consume = c_v as Node3D
+		if player_node.has_method(&"find_nearest_grabbable"):
+			var g_v: Variant = player_node.call(&"find_nearest_grabbable")
+			if g_v is Node3D and is_instance_valid(g_v as Node3D):
+				next_grab = g_v as Node3D
+
+	var changed: bool = (
+		had_stale
+		or next_hijack != prev_hijack
+		or next_consume != prev_consume
+		or next_grab != prev_grab
+	)
+	_near_hijackable = next_hijack
+	_near_consumable = next_consume
+	_near_grabbable = next_grab
+	if changed:
+		_refresh_prompt()
+
+
 func _on_player_health_changed(hp: float, p_max_hp: float, crit_mass: float) -> void:
 	current_hp = hp
 	max_hp = maxf(p_max_hp, 1.0)
 	critical_mass = crit_mass
 	_refresh_vitals()
 	_refresh_prompt()
+
+
+func _on_player_state_changed(_previous_state: StringName, current_state: StringName) -> void:
+	_current_player_state = current_state
+	if current_state != &"GrabState":
+		_held_grab_target = null
+	_refresh_prompt()
+
+
+func _on_object_grabbed(grabber: Node, target: Node3D) -> void:
+	if grabber == null or grabber.is_in_group(&"player"):
+		_held_grab_target = target if (target != null and is_instance_valid(target)) else null
+		if _current_player_state == &"GrabState":
+			_refresh_prompt()
+
+
+func _on_object_thrown(grabber: Node, target: Node3D, _launch_velocity: Vector3) -> void:
+	if grabber == null or grabber.is_in_group(&"player"):
+		if _held_grab_target != null and (not is_instance_valid(_held_grab_target) or _held_grab_target == target):
+			_held_grab_target = null
+			if _current_player_state == &"GrabState":
+				_refresh_prompt()
 
 
 func _on_player_telemetry_updated(telemetry: Dictionary) -> void:

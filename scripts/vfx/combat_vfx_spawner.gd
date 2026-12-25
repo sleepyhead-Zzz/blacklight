@@ -16,12 +16,19 @@ const SPIKE_OBSIDIAN_SHADER: Shader = preload("res://shaders/groundspike_obsidia
 
 @export var max_active_vfx: int = 24
 @export var comfort_flash_scale: float = 0.3
+@export var wall_dust_interval_sec: float = 0.14
 
 var _comfort_mode_enabled: bool = false
+var _current_player_state: StringName = &"IdleState"
+var _player_pos: Vector3 = Vector3.ZERO
+var _wall_normal: Vector3 = Vector3.ZERO
+var _wall_dust_timer: float = 0.0
 var _active_entries: Array[Dictionary] = []
 var spawn_counts: Dictionary = {
 	"slash": 0,
 	"hit": 0,
+	"shield_deflect": 0,
+	"wall_dust": 0,
 	"consume": 0,
 	"devastator": 0,
 	"explosion": 0,
@@ -82,6 +89,10 @@ func _connect_events() -> void:
 		bus.vehicle_destroyed.connect(_on_vehicle_destroyed)
 	if not bus.landmark_destroyed.is_connected(_on_landmark_destroyed):
 		bus.landmark_destroyed.connect(_on_landmark_destroyed)
+	if not bus.player_state_changed.is_connected(_on_player_state_changed):
+		bus.player_state_changed.connect(_on_player_state_changed)
+	if not bus.player_telemetry_updated.is_connected(_on_player_telemetry_updated):
+		bus.player_telemetry_updated.connect(_on_player_telemetry_updated)
 
 
 func _disconnect_events() -> void:
@@ -102,6 +113,10 @@ func _disconnect_events() -> void:
 		bus.vehicle_destroyed.disconnect(_on_vehicle_destroyed)
 	if bus.landmark_destroyed.is_connected(_on_landmark_destroyed):
 		bus.landmark_destroyed.disconnect(_on_landmark_destroyed)
+	if bus.player_state_changed.is_connected(_on_player_state_changed):
+		bus.player_state_changed.disconnect(_on_player_state_changed)
+	if bus.player_telemetry_updated.is_connected(_on_player_telemetry_updated):
+		bus.player_telemetry_updated.disconnect(_on_player_telemetry_updated)
 
 
 func clear_active_vfx() -> void:
@@ -151,12 +166,32 @@ func _on_attack_performed(attacker: Node, attack_type: StringName, power_id: Str
 	spawn_biomass_slash(pos, forward, power_id, attack_type)
 
 
+func _on_player_state_changed(_previous_state: StringName, current_state: StringName) -> void:
+	_current_player_state = current_state
+	if current_state != &"WallSprintState":
+		_wall_dust_timer = 0.0
+
+
+func _on_player_telemetry_updated(telemetry: Dictionary) -> void:
+	if telemetry.has("position") and telemetry["position"] is Vector3:
+		_player_pos = telemetry["position"] as Vector3
+	if telemetry.has("wall_normal") and telemetry["wall_normal"] is Vector3:
+		_wall_normal = telemetry["wall_normal"] as Vector3
+	if telemetry.has("state"):
+		_current_player_state = StringName(str(telemetry["state"]))
+
+
 func _on_damage_dealt(target: Node, damage_info: Dictionary) -> void:
 	var hit_pos: Vector3 = Vector3.ZERO
 	if damage_info.has("hit_position") and damage_info["hit_position"] is Vector3:
-		hit_pos = damage_info["hit_position"] as Vector3
-	elif target is Node3D and is_instance_valid(target):
+		var hp_v: Vector3 = damage_info["hit_position"] as Vector3
+		if not hp_v.is_zero_approx():
+			hit_pos = hp_v
+	if hit_pos.is_zero_approx() and target is Node3D and is_instance_valid(target):
 		hit_pos = (target as Node3D).global_position + Vector3(0.0, 1.15, 0.0)
+	if bool(damage_info.get("blocked", false)):
+		spawn_shield_deflect(hit_pos)
+		return
 	var is_ballistic: bool = String(damage_info.get("damage_type", "")).to_lower().contains("bullet")
 	spawn_hit_impact(hit_pos, is_ballistic)
 
@@ -260,6 +295,93 @@ func spawn_hit_impact(world_pos: Vector3, is_ballistic: bool = false) -> Node3D:
 		"duration": 0.48,
 		"flash": flash,
 		"flash_base": flash.light_energy if flash != null else 0.0,
+	})
+	return root
+
+
+func _get_soft_radial_fallback() -> Texture2D:
+	# Strictly set_color(0) & set_color(1) BEFORE add_point per GODOT_PITFALLS #2
+	var g: Gradient = Gradient.new()
+	g.set_color(0, Color(1.0, 1.0, 1.0, 0.90))
+	g.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	g.add_point(0.35, Color(1.0, 1.0, 1.0, 0.38))
+	var gt: GradientTexture2D = GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	gt.width = 64
+	gt.height = 64
+	return gt
+
+
+func spawn_shield_deflect(world_pos: Vector3) -> Node3D:
+	_enforce_pool_cap()
+	var root: Node3D = _instantiate_vfx_scene(MUZZLE_HIT_SCENE_PATH)
+	add_child(root)
+	root.global_position = world_pos
+
+	var sparks: GPUParticles3D = root.get_node_or_null("ImpactBurst") as GPUParticles3D
+	if sparks != null:
+		var spark_tex: Texture2D = _tex_ember if _tex_ember != null else (_tex_muzzle if _tex_muzzle != null else _get_soft_radial_fallback())
+		_configure_sprite_particles(sparks, spark_tex, 14, 0.22, 0.16, 6.2, 13.5, Color(1.50, 1.04, 0.42, 0.96), Color(0.65, 0.24, 0.04, 0.0), false, true)
+		var s_proc: ParticleProcessMaterial = sparks.process_material as ParticleProcessMaterial
+		if s_proc != null:
+			s_proc.emission_sphere_radius = 0.16
+			s_proc.scale_min = 0.50
+			s_proc.scale_max = 1.15
+			s_proc.gravity = Vector3(0.0, -14.0, 0.0)
+
+	var flash: OmniLight3D = root.get_node_or_null("HitFlash") as OmniLight3D
+	if flash != null:
+		flash.shadow_enabled = false
+		flash.light_color = Color(1.0, 0.78, 0.36)
+		flash.light_energy = 2.2 * (comfort_flash_scale if _comfort_mode_enabled else 1.0)
+
+	spawn_counts["shield_deflect"] = int(spawn_counts.get("shield_deflect", 0)) + 1
+	_active_entries.append({
+		"type": "hit",
+		"node": root,
+		"elapsed": 0.0,
+		"duration": 0.38,
+		"flash": flash,
+		"flash_base": flash.light_energy if flash != null else 0.0,
+	})
+	return root
+
+
+func spawn_wall_dust_puff(world_pos: Vector3, wall_normal: Vector3 = Vector3.ZERO) -> Node3D:
+	_enforce_pool_cap()
+	var root: Node3D = Node3D.new()
+	root.name = "WallDustPuff"
+	add_child(root)
+	root.global_position = world_pos
+
+	var puff: GPUParticles3D = GPUParticles3D.new()
+	puff.name = "MasonryDustParticles"
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(puff)
+
+	var dtex: Texture2D = _tex_dust if _tex_dust != null else _get_soft_radial_fallback()
+	_configure_sprite_particles(puff, dtex, 8, 0.55, 0.76, 1.2, 3.0, Color(0.56, 0.54, 0.50, 0.38), Color(0.48, 0.46, 0.44, 0.0))
+	var d_proc: ParticleProcessMaterial = puff.process_material as ParticleProcessMaterial
+	if d_proc != null:
+		d_proc.emission_sphere_radius = 0.22
+		if wall_normal.length_squared() > 0.01:
+			d_proc.direction = (wall_normal.normalized() * 0.75 + Vector3.UP * 0.65).normalized()
+		else:
+			d_proc.direction = Vector3(0.0, 0.85, 0.0)
+		d_proc.spread = 58.0
+		d_proc.gravity = Vector3(0.0, 0.65, 0.0)
+		d_proc.scale_min = 0.65
+		d_proc.scale_max = 1.25
+
+	spawn_counts["wall_dust"] = int(spawn_counts.get("wall_dust", 0)) + 1
+	_active_entries.append({
+		"type": "wall_dust",
+		"node": root,
+		"elapsed": 0.0,
+		"duration": 0.62,
 	})
 	return root
 
@@ -513,6 +635,13 @@ func _configure_sprite_particles(
 
 func _process(delta: float) -> void:
 	var dt: float = minf(delta, 0.05)
+	if _current_player_state == &"WallSprintState":
+		_wall_dust_timer -= dt
+		if _wall_dust_timer <= 0.0:
+			_wall_dust_timer = maxf(wall_dust_interval_sec, 0.05)
+			var n_off: Vector3 = -_wall_normal.normalized() * 0.32 if _wall_normal.length_squared() > 0.01 else Vector3.ZERO
+			spawn_wall_dust_puff(_player_pos + Vector3(0.0, 0.25, 0.0) + n_off, _wall_normal)
+
 	var i: int = _active_entries.size() - 1
 	while i >= 0:
 		var entry: Dictionary = _active_entries[i]

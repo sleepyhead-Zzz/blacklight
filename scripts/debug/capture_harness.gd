@@ -15,10 +15,14 @@ const ALL_SCENARIOS: PackedStringArray = [
 	"heavy_land",
 	"power_claws",
 	"power_blade",
+	"power_whipfist",
+	"vision_infected",
+	"vision_thermal",
 	"street_infected",
 	"military_base",
 	"vehicle_heli",
 	"hud_wheel",
+	"hero_closeup",
 ]
 
 @export var capture_output_dir: String = "res://.tmp"
@@ -215,6 +219,14 @@ func _cleanup_scenario_state() -> void:
 	if _override_cam != null and is_instance_valid(_override_cam):
 		_override_cam.queue_free()
 		_override_cam = null
+	if _player != null and _player.visual_root != null and _player.visual_root.has_method("clear_action_animation"):
+		_player.visual_root.call("clear_action_animation")
+	if _player != null and _player.power_component != null:
+		_player.power_component.equip_power(&"vision", &"normal")
+	elif BlacklightGameState.instance != null:
+		BlacklightGameState.instance.set_active_power(&"vision", &"normal")
+	elif GameEventBus.instance != null:
+		GameEventBus.instance.vision_mode_changed.emit(&"normal")
 	if _player != null and _player.camera != null:
 		_player.camera.make_current()
 	if _root_scene != null:
@@ -260,6 +272,8 @@ func _reset_player_base(pos: Vector3, yaw_rad: float = 0.0, pitch_deg: float = -
 		_player.set("_current_spring_length", _player.config.camera_spring_length)
 		_player.camera.position = Vector3(0.0, 0.0, _player.config.camera_spring_length)
 	_player.reset_visual_pose()
+	if _player.visual_root != null and _player.visual_root.has_method("clear_action_animation"):
+		_player.visual_root.call("clear_action_animation")
 	_player.reset_camera_offset()
 	_player.reset_camera_shake()
 	_player.coyote_timer = 0.0
@@ -272,6 +286,9 @@ func _reset_player_base(pos: Vector3, yaw_rad: float = 0.0, pitch_deg: float = -
 	if _player.power_component != null:
 		_player.power_component.equip_power(&"defensive", &"none")
 		_player.power_component.select_power(&"fists")
+		_player.power_component.equip_power(&"vision", &"normal")
+	elif BlacklightGameState.instance != null:
+		BlacklightGameState.instance.set_active_power(&"vision", &"normal")
 	if _player.state_machine != null:
 		_player.state_machine.transition_to(&"IdleState")
 
@@ -305,6 +322,12 @@ func _begin_current_scenario() -> void:
 			_setup_power_claws()
 		"power_blade":
 			_setup_power_blade()
+		"power_whipfist":
+			_setup_power_whipfist()
+		"vision_infected":
+			_setup_vision_infected()
+		"vision_thermal":
+			_setup_vision_thermal()
 		"street_infected":
 			_setup_street_infected()
 		"military_base":
@@ -313,6 +336,8 @@ func _begin_current_scenario() -> void:
 			_setup_vehicle_heli()
 		"hud_wheel":
 			_setup_hud_wheel()
+		"hero_closeup":
+			_setup_hero_closeup()
 		_:
 			_setup_default()
 
@@ -321,6 +346,14 @@ func _setup_default() -> void:
 	_reset_player_base(Vector3(0.0, 0.05, 14.0), 0.0, -7.5)
 	if _district_mgr != null:
 		_district_mgr.update_player_position(Vector3(0.0, 0.05, 14.0), 1.0)
+
+
+func _setup_hero_closeup() -> void:
+	var spot := Vector3(7.8, 0.05, -4.0)
+	_reset_player_base(spot, deg_to_rad(-18.0), -4.0)
+	if _district_mgr != null:
+		_district_mgr.update_player_position(spot, 1.0)
+	_set_override_camera(Vector3(6.2, 1.46, -6.35), Vector3(8.4, 1.16, -3.5), 44.0)
 
 
 func _setup_rooftop() -> void:
@@ -432,6 +465,44 @@ func _setup_power_blade() -> void:
 	_set_override_camera(Vector3(2.35, 1.55, -20.85), Vector3(-0.05, 1.05, -18.0), 48.0)
 
 
+func _setup_power_whipfist() -> void:
+	var spot: Vector3 = Vector3(0.0, 0.05, -18.0)
+	_reset_player_base(spot, 0.0, -6.0)
+	if _district_mgr != null:
+		_district_mgr.update_player_position(spot, 1.0)
+	if _player.power_component != null:
+		_player.power_component.unlock_all_powers()
+		_player.power_component.select_power(&"whipfist")
+	if _player.visual_root != null:
+		if _player.visual_root.has_method("trigger_whipfist_showcase"):
+			_player.visual_root.call("trigger_whipfist_showcase")
+		elif _player.visual_root.has_method("play_action_animation"):
+			_player.visual_root.call("play_action_animation", "Whip_Lash", 0.15)
+	_set_override_camera(Vector3(3.6, 1.70, -22.2), Vector3(0.0, 1.20, -20.2), 56.0)
+
+
+func _setup_vision_infected() -> void:
+	_reset_player_base(Vector3(4.5, 0.05, -88.0), deg_to_rad(14.0), -6.0)
+	if _district_mgr != null:
+		_district_mgr.update_player_position(Vector3(0.0, 0.0, -120.0), 1.0)
+	if _player.power_component != null:
+		_player.power_component.equip_power(&"vision", &"infected")
+	elif BlacklightGameState.instance != null:
+		BlacklightGameState.instance.set_active_power(&"vision", &"infected")
+	_set_override_camera(Vector3(7.5, 4.2, -78.0), Vector3(-5.0, 4.0, -108.0), 62.0)
+
+
+func _setup_vision_thermal() -> void:
+	_reset_player_base(Vector3(-2.5, 0.05, -26.0), deg_to_rad(-18.0), -6.0)
+	if _district_mgr != null:
+		_district_mgr.update_player_position(Vector3(0.0, 0.0, -35.0), 1.0)
+	if _player.power_component != null:
+		_player.power_component.equip_power(&"vision", &"thermal")
+	elif BlacklightGameState.instance != null:
+		BlacklightGameState.instance.set_active_power(&"vision", &"thermal")
+	_set_override_camera(Vector3(-9.5, 5.2, -16.5), Vector3(4.0, 2.4, -41.0), 60.0)
+
+
 func _setup_street_infected() -> void:
 	_reset_player_base(Vector3(4.5, 0.05, -88.0), deg_to_rad(14.0), -6.0)
 	if _district_mgr != null:
@@ -490,8 +561,12 @@ func _setup_hud_wheel() -> void:
 func _on_heavy_landed(world_pos: Vector3, _ratio: float) -> void:
 	_heavy_land_triggered = true
 	_phase_frames = 0
-	# Elevated 3/4 framing showing crouched hero silhouette inside obsidian spike crater & dust shockwave.
-	_set_override_camera(world_pos + Vector3(3.8, 2.35, 4.4), world_pos + Vector3(0.0, 1.10, 0.0), 55.0)
+	if _player != null and _player.visual_root != null:
+		if _player.visual_root.has_method("play_action_animation"):
+			_player.visual_root.call("play_action_animation", "HeavyLand_3Pt", 0.35)
+		_player.visual_root.set("_land_squash", 0.85)
+	# Foreground-right crouched Alex silhouette unoccluded in front of left-background -2.4m obsidian spikes (heavy_land_spikes.jpg).
+	_set_override_camera(world_pos + Vector3(-2.4, 1.25, 3.0), world_pos + Vector3(0.6, 1.15, -1.6), 56.0)
 
 
 func _process(delta: float) -> void:
@@ -502,7 +577,7 @@ func _process(delta: float) -> void:
 		return
 	if not is_active or _capturing_now:
 		return
-	if _current_scenario in ["default", "rooftop", "power_claws", "power_blade", "street_infected", "military_base", "vehicle_heli", "hud_wheel"]:
+	if _current_scenario in ["default", "rooftop", "power_claws", "power_blade", "power_whipfist", "vision_infected", "vision_thermal", "street_infected", "military_base", "vehicle_heli", "hud_wheel", "hero_closeup"]:
 		_frames_elapsed += 1
 		if _frames_elapsed >= capture_wait_frames:
 			_capturing_now = true
@@ -535,9 +610,9 @@ func _step_wall_sprint() -> void:
 		and _player.state_machine.get_current_state_name() == &"WallSprintState"
 		and _player.global_position.y >= wall_sprint_capture_target_y
 	):
-		# Angled 3/4 street-depth perspective matching docs/references/street_wallrun.jpg!
+		# Angled 3/4 street-depth perspective from avenue roadway, clear of x=12.75m street lamps!
 		var p: Vector3 = _player.global_position
-		_set_override_camera(p + Vector3(-5.8, -1.8, 5.2), p + Vector3(-1.2, 0.2, -16.0), 64.0)
+		_set_override_camera(p + Vector3(-8.4, -0.6, 5.4), p + Vector3(-0.6, -0.4, -14.0), 62.0)
 		_capturing_now = true
 		_capture_and_advance()
 		return
@@ -566,6 +641,8 @@ func _step_glide() -> void:
 	if _player != null and _player.state_machine.get_current_state_name() == &"GlideState":
 		_phase_frames += 1
 		if _phase_frames >= glide_capture_hold_frames:
+			var gp: Vector3 = _player.global_position
+			_set_override_camera(gp + Vector3(2.8, 1.35, 3.8), gp + Vector3(-0.2, 0.65, -2.5), 60.0)
 			_capturing_now = true
 			_capture_and_advance()
 			return
@@ -683,6 +760,7 @@ func _build_telemetry_payload() -> Dictionary:
 		"camera_roll": telemetry.get("camera_roll", 0.0),
 		"active_power": telemetry.get("active_power", "fists"),
 		"active_defense": telemetry.get("active_defense", "none"),
+		"vision_mode": String(gs.active_vision_mode) if gs != null else "normal",
 		"disguise_id": String(gs.active_disguise_id) if gs != null else "alex",
 		"alert_level": gs.alert_level if gs != null else 0,
 		"zone_id": String(_district_mgr.current_zone_id) if _district_mgr != null else "yellow_quarantine",

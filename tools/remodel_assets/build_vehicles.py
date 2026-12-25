@@ -212,17 +212,17 @@ def generate_vehicle_pbr_sets() -> dict[str, dict[str, pathlib.Path]]:
             # Classic weathered NYC checker stripe along the beltline (PIL y ~ 0.53..0.59)
             y0, y1 = int(S * 0.53), int(S * 0.59)
             sq = 18
-            draw.rectangle([0, y0 - 4, S, y1 + 4], fill=(26, 26, 28))
+            draw.rectangle([0, y0 - 4, S, y1 + 4], fill=(24, 24, 26))
             for r_idx, ry in enumerate(range(y0, y1, sq)):
                 for c_idx, rx in enumerate(range(0, S, sq)):
-                    col = (212, 206, 190) if ((r_idx + c_idx) % 2 == 0) else (24, 24, 26)
+                    col = (196, 188, 172) if ((r_idx + c_idx) % 2 == 0) else (22, 22, 24)
                     draw.rectangle([rx, ry, min(rx + sq, S), min(ry + sq, y1)], fill=col)
             # NYC fare/medallion stencil box on front door
-            draw.rectangle([int(S * 0.34), int(S * 0.62), int(S * 0.48), int(S * 0.72)], outline=(28, 28, 30), width=3)
-            draw.rectangle([int(S * 0.35), int(S * 0.63), int(S * 0.47), int(S * 0.66)], fill=(28, 28, 30))
+            draw.rectangle([int(S * 0.34), int(S * 0.62), int(S * 0.48), int(S * 0.72)], outline=(26, 26, 28), width=3)
+            draw.rectangle([int(S * 0.35), int(S * 0.63), int(S * 0.47), int(S * 0.66)], fill=(26, 26, 28))
         elif livery == "nypd":
-            navy = (20, 40, 76)
-            light_blue = (38, 72, 122)
+            navy = (18, 34, 64)
+            light_blue = (34, 62, 102)
             draw.rectangle([0, int(S * 0.52), S, int(S * 0.59)], fill=navy)
             draw.rectangle([0, int(S * 0.61), S, int(S * 0.64)], fill=light_blue)
             draw.polygon(
@@ -231,21 +231,30 @@ def generate_vehicle_pbr_sets() -> dict[str, dict[str, pathlib.Path]]:
                  (int(S * 0.38), int(S * 0.50))],
                 fill=navy,
             )
-            draw.rectangle([0, int(S * 0.87), S, S], fill=(30, 32, 36))
+            # Dark weathered rocker & lower-bumper trim
+            draw.rectangle([0, int(S * 0.85), S, S], fill=(24, 26, 30))
         elif livery == "van":
             for ry in (0.44, 0.54, 0.64):
                 py = int(S * ry)
-                draw.rectangle([0, py - 3, S, py + 3], fill=(160, 160, 154))
-                draw.rectangle([0, py + 3, S, py + 6], fill=(116, 116, 112))
-            draw.rectangle([0, int(S * 0.71), S, int(S * 0.74)], fill=(64, 74, 86))
+                draw.rectangle([0, py - 3, S, py + 3], fill=(138, 138, 132))
+                draw.rectangle([0, py + 3, S, py + 6], fill=(102, 102, 98))
+            draw.rectangle([0, int(S * 0.71), S, int(S * 0.74)], fill=(54, 62, 72))
 
         alb = np.asarray(pil_im, dtype=np.float32) / 255.0
 
-        grime_col = np.array([0.16, 0.155, 0.14], dtype=np.float32)
-        grime_mask = np.clip(lower_grime * (0.42 + 0.90 * rust_lum) * grime_amt + streaks * 0.12 * grime_amt, 0.0, 0.80)
+        # Stronger lower-door road grime, fender splash & vertical rain streaks
+        door_grime = np.clip((yy - 0.54) / 0.46, 0.0, 1.0)[..., None] ** 1.45
+        grime_col = np.array([0.135, 0.132, 0.122], dtype=np.float32)
+        grime_mask = np.clip(
+            lower_grime * (0.50 + 0.92 * rust_lum) * grime_amt
+            + door_grime * 0.34 * grime_amt * (0.45 + 0.55 * rust_lum)
+            + streaks * 0.18 * grime_amt,
+            0.0,
+            0.84,
+        )
         alb = alb * (1.0 - grime_mask) + grime_col * grime_mask
 
-        rgh_v = np.clip(base_rough + (paint_rgh[..., 0:1] - 0.5) * 0.16 + grime_mask * 0.46, 0.20, 0.94)
+        rgh_v = np.clip(base_rough + (paint_rgh[..., 0:1] - 0.5) * 0.18 + grime_mask * 0.48, 0.22, 0.95)
         rgh = np.repeat(rgh_v, 3, axis=-1)
 
         seam_nrm = _height_to_normal(1.0 - seam_h, strength=1.7)
@@ -265,7 +274,7 @@ def generate_vehicle_pbr_sets() -> dict[str, dict[str, pathlib.Path]]:
         base = np.zeros((S, S, 3), dtype=np.float32)
         base[..., 0], base[..., 1], base[..., 2] = base_rgb
 
-        mottle = 0.84 + 0.30 * metal_lum
+        mottle = 0.82 + 0.32 * metal_lum
         alb = base * mottle
 
         plate_h = np.ones((S, S), dtype=np.float32)
@@ -274,7 +283,7 @@ def generate_vehicle_pbr_sets() -> dict[str, dict[str, pathlib.Path]]:
         for v in (0.0, 0.25, 0.5, 0.75):
             plate_h -= np.exp(-((yy - v) / 0.0032) ** 2) * 0.52
         plate_h = np.clip(plate_h, 0.2, 1.0)
-        alb *= (0.80 + 0.20 * plate_h[..., None])
+        alb *= (0.78 + 0.22 * plate_h[..., None])
 
         pil_im = Image.fromarray(np.clip(alb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
         draw = ImageDraw.Draw(pil_im)
@@ -282,30 +291,34 @@ def generate_vehicle_pbr_sets() -> dict[str, dict[str, pathlib.Path]]:
             for ri in range(16):
                 px = int(u * S)
                 py = int((ri + 0.5) * S / 16.0)
-                draw.ellipse([px - 2, py - 2, px + 2, py + 2], fill=(22, 25, 22))
+                draw.ellipse([px - 2, py - 2, px + 2, py + 2], fill=(20, 22, 20))
         # Matte military tactical chevron ID
-        stencil = (118, 122, 112)
+        stencil = (108, 112, 102)
         cx, cy = int(S * 0.37), int(S * 0.38)
         draw.line([(cx - 32, cy + 20), (cx, cy - 16), (cx + 32, cy + 20)], fill=stencil, width=9)
         # Muted exhaust caution strip
         hx0, hy0 = int(S * 0.77), int(S * 0.77)
         for si in range(6):
-            col = (122, 94, 34) if (si % 2 == 0) else (22, 24, 22)
+            col = (112, 86, 30) if (si % 2 == 0) else (20, 22, 20)
             draw.rectangle([hx0 + si * 18, hy0, hx0 + (si + 1) * 18, hy0 + 16], fill=col)
 
         alb = np.asarray(pil_im, dtype=np.float32) / 255.0
 
-        rust_mask = np.clip((rust_lum - 0.56) * 2.2 * wear_amt, 0.0, 0.38)
-        soot_mask = np.clip(lower_grime * 0.62 * wear_amt + streaks * 0.16, 0.0, 0.58)
-        alb = alb * (1.0 - rust_mask) + (rust_alb * 0.42) * rust_mask
-        alb = alb * (1.0 - soot_mask) + np.array([0.11, 0.11, 0.10], dtype=np.float32) * soot_mask
+        # Lower-hull skirt road dust, mud splatter & soot weathering
+        skirt_grime = np.clip((yy - 0.52) / 0.48, 0.0, 1.0)[..., None] ** 1.35
+        rust_mask = np.clip((rust_lum - 0.54) * 2.3 * wear_amt, 0.0, 0.42)
+        soot_mask = np.clip(lower_grime * 0.72 * wear_amt + skirt_grime * 0.34 * wear_amt + streaks * 0.22, 0.0, 0.72)
+        dust_mask = np.clip(skirt_grime * (0.35 + 0.65 * paint_lum) * wear_amt, 0.0, 0.45)
+        alb = alb * (1.0 - rust_mask) + (rust_alb * 0.38) * rust_mask
+        alb = alb * (1.0 - soot_mask) + np.array([0.095, 0.096, 0.090], dtype=np.float32) * soot_mask
+        alb = alb * (1.0 - dust_mask) + np.array([0.165, 0.160, 0.145], dtype=np.float32) * dust_mask
 
-        rgh_v = np.clip(0.64 + (metal_rgh[..., 0:1] - 0.5) * 0.26 + rust_mask * 0.24 + soot_mask * 0.20, 0.46, 0.94)
+        rgh_v = np.clip(0.68 + (metal_rgh[..., 0:1] - 0.5) * 0.26 + rust_mask * 0.22 + soot_mask * 0.18 + dust_mask * 0.12, 0.50, 0.95)
         rgh = np.repeat(rgh_v, 3, axis=-1)
 
         plate_nrm = _height_to_normal(plate_h, strength=2.2)
         nrm = _blend_normals(metal_nrm, plate_nrm, weight=0.50)
-        nrm = _blend_normals(nrm, rust_nrm, weight=0.22)
+        nrm = _blend_normals(nrm, rust_nrm, weight=0.24)
 
         return {
             "albedo": _save_np_png(alb, TEX_GEN_DIR / f"{name}_albedo.png"),
@@ -318,26 +331,27 @@ def generate_vehicle_pbr_sets() -> dict[str, dict[str, pathlib.Path]]:
         tread_h += (metal_lum[..., 0] - 0.5) * 0.2
         tread_h = np.clip(tread_h, 0.0, 1.0)
         alb = np.zeros((S, S, 3), dtype=np.float32)
-        dust = np.clip(tread_h * 0.35 + (rust_lum[..., 0] - 0.4) * 0.2, 0.0, 0.5)
-        alb[..., 0] = 0.072 + dust * 0.085
-        alb[..., 1] = 0.073 + dust * 0.082
-        alb[..., 2] = 0.076 + dust * 0.075
-        rgh = np.full((S, S, 3), 0.87, dtype=np.float32) + (metal_rgh - 0.5) * 0.12
+        # Road dust packed into tread grooves and sidewall shoulder
+        dust = np.clip(tread_h * 0.42 + (rust_lum[..., 0] - 0.34) * 0.28, 0.0, 0.62)
+        alb[..., 0] = 0.064 + dust * 0.105
+        alb[..., 1] = 0.064 + dust * 0.100
+        alb[..., 2] = 0.066 + dust * 0.088
+        rgh = np.full((S, S, 3), 0.89, dtype=np.float32) + (metal_rgh - 0.5) * 0.12
         nrm = _blend_normals(_height_to_normal(tread_h, strength=3.0), shutter_nrm, weight=0.18)
         return {
             "albedo": _save_np_png(alb, TEX_GEN_DIR / "tire_rubber_albedo.png"),
             "normal": _save_np_png(nrm, TEX_GEN_DIR / "tire_rubber_normal.png"),
-            "roughness": _save_np_png(np.clip(rgh, 0.74, 0.96), TEX_GEN_DIR / "tire_rubber_roughness.png"),
+            "roughness": _save_np_png(np.clip(rgh, 0.78, 0.96), TEX_GEN_DIR / "tire_rubber_roughness.png"),
         }
 
-    sets["taxi"] = make_car_paint("taxi", (0.84, 0.62, 0.11), base_rough=0.22, grime_amt=0.64, livery="taxi")
-    sets["sedan"] = make_car_paint("sedan", (0.14, 0.20, 0.21), base_rough=0.18, grime_amt=0.48, livery="none")
-    sets["suv"] = make_car_paint("suv", (0.10, 0.11, 0.125), base_rough=0.20, grime_amt=0.56, livery="none")
-    sets["van"] = make_car_paint("van", (0.68, 0.68, 0.66), base_rough=0.38, grime_amt=0.78, livery="van")
-    sets["nypd"] = make_car_paint("nypd", (0.76, 0.78, 0.80), base_rough=0.20, grime_amt=0.52, livery="nypd")
-    sets["blackwatch_apc"] = make_military_armor("bw_apc", (0.265, 0.295, 0.250), wear_amt=0.68)
-    sets["blackwatch_tank"] = make_military_armor("bw_tank", (0.280, 0.308, 0.252), wear_amt=0.78)
-    sets["blackwatch_heli"] = make_military_armor("bw_heli", (0.255, 0.285, 0.245), wear_amt=0.58)
+    sets["taxi"] = make_car_paint("taxi", (0.78, 0.56, 0.10), base_rough=0.25, grime_amt=0.72, livery="taxi")
+    sets["sedan"] = make_car_paint("sedan", (0.12, 0.17, 0.19), base_rough=0.20, grime_amt=0.58, livery="none")
+    sets["suv"] = make_car_paint("suv", (0.09, 0.10, 0.115), base_rough=0.22, grime_amt=0.64, livery="none")
+    sets["van"] = make_car_paint("van", (0.54, 0.54, 0.52), base_rough=0.44, grime_amt=0.84, livery="van")
+    sets["nypd"] = make_car_paint("nypd", (0.58, 0.60, 0.62), base_rough=0.26, grime_amt=0.68, livery="nypd")
+    sets["blackwatch_apc"] = make_military_armor("bw_apc", (0.240, 0.268, 0.225), wear_amt=0.76)
+    sets["blackwatch_tank"] = make_military_armor("bw_tank", (0.250, 0.275, 0.225), wear_amt=0.84)
+    sets["blackwatch_heli"] = make_military_armor("bw_heli", (0.235, 0.262, 0.222), wear_amt=0.64)
     sets["tire"] = make_tire_rubber()
     return sets
 
@@ -436,28 +450,28 @@ def make_solid_material(
 
 def create_common_mats(tex_sets: dict[str, dict[str, pathlib.Path]]) -> dict[str, bpy.types.Material]:
     return {
-        # Ultra-glossy dark smoked automotive clearcoat glass (roughness 0.04, Coat 1.0, semi-translucent over cabin interior!)
-        "glass": make_solid_material("DarkTintedGlass", (0.010, 0.016, 0.024, 1.0), metallic=0.28, roughness=0.030, coat_weight=1.0, coat_roughness=0.02, alpha=0.84),
-        "trim_black": make_solid_material("MatteBlackTrim", (0.048, 0.050, 0.054, 1.0), metallic=0.14, roughness=0.66),
+        # Ultra-glossy dark smoked automotive clearcoat glass (deep specular sky depth over dark cabin interior)
+        "glass": make_solid_material("DarkTintedGlass", (0.008, 0.013, 0.020, 1.0), metallic=0.34, roughness=0.025, coat_weight=1.0, coat_roughness=0.015, alpha=0.86),
+        "trim_black": make_solid_material("MatteBlackTrim", (0.042, 0.044, 0.048, 1.0), metallic=0.14, roughness=0.68),
         "blade_carbon": make_solid_material("RotorCarbonMatte", (0.055, 0.058, 0.060, 1.0), metallic=0.18, roughness=0.62),
         "gunmetal": make_solid_material("WeatheredGunmetal", (0.145, 0.150, 0.160, 1.0), metallic=0.72, roughness=0.44),
-        "chrome": make_solid_material("BrushedChrome", (0.72, 0.74, 0.77, 1.0), metallic=0.92, roughness=0.14, coat_weight=0.5, coat_roughness=0.06),
-        "rim_steel": make_solid_material("AlloyRim", (0.58, 0.60, 0.64, 1.0), metallic=0.86, roughness=0.22, coat_weight=0.45, coat_roughness=0.08),
-        "rim_military": make_solid_material("MilitaryWheelHub", (0.28, 0.30, 0.27, 1.0), metallic=0.45, roughness=0.56),
-        "brake_disc": make_solid_material("BrakeDisc", (0.22, 0.21, 0.20, 1.0), metallic=0.74, roughness=0.52),
-        "headlight": make_solid_material("HeadlightLens", (0.88, 0.90, 0.86, 1.0), metallic=0.18, roughness=0.06, coat_weight=1.0, coat_roughness=0.03, emission_rgb=(0.95, 0.92, 0.80), emission_strength=0.08),
-        "amber_lens": make_solid_material("AmberSignal", (0.78, 0.42, 0.04, 1.0), metallic=0.08, roughness=0.12, coat_weight=0.85, coat_roughness=0.05),
-        "taillight": make_solid_material("TaillightLens", (0.52, 0.04, 0.04, 1.0), metallic=0.12, roughness=0.10, coat_weight=0.90, coat_roughness=0.04, emission_rgb=(0.75, 0.08, 0.06), emission_strength=0.06),
-        "taxi_sign": make_solid_material("TaxiSignPanel", (0.90, 0.82, 0.44, 1.0), metallic=0.0, roughness=0.28, coat_weight=0.5, coat_roughness=0.12, emission_rgb=(0.95, 0.86, 0.55), emission_strength=0.10),
-        "lightbar_red": make_solid_material("PoliceRedLens", (0.62, 0.06, 0.06, 1.0), metallic=0.08, roughness=0.10, coat_weight=0.90, coat_roughness=0.04, emission_rgb=(0.8, 0.1, 0.1), emission_strength=0.08),
-        "lightbar_blue": make_solid_material("PoliceBlueLens", (0.06, 0.18, 0.68, 1.0), metallic=0.08, roughness=0.10, coat_weight=0.90, coat_roughness=0.04, emission_rgb=(0.1, 0.25, 0.8), emission_strength=0.08),
+        "chrome": make_solid_material("BrushedChrome", (0.68, 0.70, 0.73, 1.0), metallic=0.90, roughness=0.16, coat_weight=0.45, coat_roughness=0.08),
+        "rim_steel": make_solid_material("AlloyRim", (0.48, 0.50, 0.54, 1.0), metallic=0.82, roughness=0.26, coat_weight=0.40, coat_roughness=0.10),
+        "rim_military": make_solid_material("MilitaryWheelHub", (0.16, 0.17, 0.15, 1.0), metallic=0.32, roughness=0.68),
+        "brake_disc": make_solid_material("BrakeDisc", (0.20, 0.19, 0.18, 1.0), metallic=0.72, roughness=0.54),
+        "headlight": make_solid_material("HeadlightLens", (0.86, 0.88, 0.84, 1.0), metallic=0.18, roughness=0.06, coat_weight=1.0, coat_roughness=0.03, emission_rgb=(0.95, 0.92, 0.80), emission_strength=0.08),
+        "amber_lens": make_solid_material("AmberSignal", (0.76, 0.40, 0.04, 1.0), metallic=0.08, roughness=0.12, coat_weight=0.85, coat_roughness=0.05),
+        "taillight": make_solid_material("TaillightLens", (0.50, 0.04, 0.04, 1.0), metallic=0.12, roughness=0.10, coat_weight=0.90, coat_roughness=0.04, emission_rgb=(0.75, 0.08, 0.06), emission_strength=0.06),
+        "taxi_sign": make_solid_material("TaxiSignPanel", (0.88, 0.80, 0.42, 1.0), metallic=0.0, roughness=0.28, coat_weight=0.5, coat_roughness=0.12, emission_rgb=(0.95, 0.86, 0.55), emission_strength=0.10),
+        "lightbar_red": make_solid_material("PoliceRedLens", (0.60, 0.06, 0.06, 1.0), metallic=0.08, roughness=0.10, coat_weight=0.90, coat_roughness=0.04, emission_rgb=(0.8, 0.1, 0.1), emission_strength=0.08),
+        "lightbar_blue": make_solid_material("PoliceBlueLens", (0.06, 0.18, 0.66, 1.0), metallic=0.08, roughness=0.10, coat_weight=0.90, coat_roughness=0.04, emission_rgb=(0.1, 0.25, 0.8), emission_strength=0.08),
         "nav_green": make_solid_material("NavGreenLens", (0.08, 0.42, 0.14, 1.0), metallic=0.1, roughness=0.22, emission_rgb=(0.15, 0.7, 0.2), emission_strength=0.08),
         "nav_red": make_solid_material("NavRedLens", (0.48, 0.08, 0.08, 1.0), metallic=0.1, roughness=0.22, emission_rgb=(0.75, 0.12, 0.1), emission_strength=0.08),
-        "tire": make_pbr_material("TireRubber", tex_sets["tire"], metallic=0.02, roughness_mul=1.0, normal_strength=0.88),
+        "tire": make_pbr_material("TireRubber", tex_sets["tire"], metallic=0.02, roughness_mul=1.0, normal_strength=0.90),
         "track": make_pbr_material("TankTrackSteel", tex_sets["tire"], metallic=0.45, roughness_mul=0.88, normal_strength=0.95),
         "missile_band": make_solid_material("MissileBand", (0.58, 0.48, 0.14, 1.0), metallic=0.15, roughness=0.55),
-        "tarp_olive": make_solid_material("StowageTarp", (0.24, 0.25, 0.20, 1.0), metallic=0.0, roughness=0.88),
-        "interior": make_solid_material("DarkInterior", (0.045, 0.048, 0.052, 1.0), metallic=0.02, roughness=0.88),
+        "tarp_olive": make_solid_material("StowageTarp", (0.21, 0.22, 0.18, 1.0), metallic=0.0, roughness=0.88),
+        "interior": make_solid_material("DarkInterior", (0.032, 0.034, 0.038, 1.0), metallic=0.02, roughness=0.90),
     }
 
 
@@ -832,10 +846,10 @@ def build_civilian_vehicle(
     body_mat = make_pbr_material(
         f"{spec_name}_Paint",
         tex_sets[pbr_key],
-        metallic=0.52 if pbr_key in ("sedan", "suv") else 0.18,
-        roughness_mul=0.92,
-        normal_strength=0.45,
-        coat_weight=0.86 if pbr_key != "van" else 0.32,
+        metallic=0.46 if pbr_key in ("sedan", "suv") else 0.16,
+        roughness_mul=0.96,
+        normal_strength=0.48,
+        coat_weight=0.68 if pbr_key != "van" else 0.26,
     )
 
     mat_list = [

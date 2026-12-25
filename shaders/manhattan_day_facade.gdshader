@@ -123,7 +123,8 @@ void fragment() {
 	float grime_macro = value_noise(vec2(u * 0.13 + building_seed * 4.3, v * 0.075));
 	float rain_streak = value_noise(vec2(u * 1.45 + building_seed * 2.1, v * 0.045));
 	float fine_drip = value_noise(vec2(u * 4.20 + building_seed * 5.7, v * 0.14));
-	float dirt_base = 1.0 - smoothstep(0.0, 13.0, v);
+	float dirt_base = 1.0 - smoothstep(0.0, 12.0, v);
+	float street_splash = (1.0 - smoothstep(0.0, 5.0, v)) * mix(0.60, 1.0, grime_macro * 0.6 + rain_streak * 0.4);
 
 	// Targeted vertical grime streaks directly underneath window sills (fy < spandrel_bot)
 	float under_sill_x = smoothstep(pier_edge - 0.02, pier_edge + 0.06, fx) * (1.0 - smoothstep(1.0 - pier_edge - 0.06, 1.0 - pier_edge + 0.02, fx));
@@ -137,22 +138,22 @@ void fragment() {
 
 	if (is_brick) {
 		vec3 brick_base = mix(vec3(0.28, 0.135, 0.10), brick_tex * vec3(0.86, 0.68, 0.58), 0.78);
-		wall_col = brick_base * mix(0.74, 1.10, grime_macro) * mix(0.82, 1.06, rain_streak);
+		wall_col = brick_base * mix(0.72, 1.12, grime_macro) * mix(0.82, 1.06, rain_streak);
 		wall_nrm = brick_nrm;
-		wall_rgh = clamp(mix(0.86, brick_rgh * 0.35 + 0.62, 0.68), 0.76, 0.95);
+		wall_rgh = clamp(mix(0.84, brick_rgh * 0.48 + 0.48, 0.76) + (1.0 - grime_macro) * 0.08, 0.58, 0.96);
 		wall_met = 0.02;
 	} else if (is_deco) {
-		vec3 lime_base = mix(vec3(0.48, 0.455, 0.41), conc_tex * vec3(0.92, 0.88, 0.80), 0.62);
+		vec3 lime_base = mix(vec3(0.46, 0.435, 0.39), conc_tex * vec3(0.90, 0.86, 0.78), 0.64);
 		float flute = 0.88 + 0.12 * sin(fx * 37.699);
-		wall_col = lime_base * mix(0.76, 1.08, grime_macro) * mix(0.84, 1.05, rain_streak) * mix(1.0, flute, step(fx, pier_edge) + step(1.0 - pier_edge, fx));
+		wall_col = lime_base * mix(0.74, 1.08, grime_macro) * mix(0.84, 1.05, rain_streak) * mix(1.0, flute, step(fx, pier_edge) + step(1.0 - pier_edge, fx));
 		wall_nrm = conc_nrm;
-		wall_rgh = clamp(conc_rgh * 0.32 + 0.66, 0.72, 0.93);
+		wall_rgh = clamp(conc_rgh * 0.46 + 0.52 + (1.0 - grime_macro) * 0.08, 0.56, 0.95);
 		wall_met = 0.04;
 	} else if (is_concrete) {
-		vec3 slate_base = mix(vec3(0.34, 0.355, 0.37), conc_tex * vec3(0.76, 0.78, 0.80), 0.62);
-		wall_col = slate_base * mix(0.74, 1.08, grime_macro) * mix(0.82, 1.06, rain_streak);
+		vec3 slate_base = mix(vec3(0.32, 0.335, 0.35), conc_tex * vec3(0.76, 0.78, 0.80), 0.64);
+		wall_col = slate_base * mix(0.72, 1.08, grime_macro) * mix(0.82, 1.06, rain_streak);
 		wall_nrm = conc_nrm;
-		wall_rgh = clamp(conc_rgh * 0.32 + 0.66, 0.72, 0.93);
+		wall_rgh = clamp(conc_rgh * 0.44 + 0.54 + (1.0 - grime_macro) * 0.08, 0.58, 0.95);
 		wall_met = 0.05;
 	} else {
 		// Dark anodized gunmetal/bronze Manhattan curtain-wall spandrels
@@ -161,8 +162,9 @@ void fragment() {
 		wall_rgh = 0.34;
 		wall_met = 0.68;
 	}
-	wall_col *= 1.0 - dirt_base * 0.32;
-	wall_col *= 1.0 - sill_drip * 0.36;
+	wall_col *= 1.0 - dirt_base * 0.24;
+	wall_col *= 1.0 - street_splash * 0.34;
+	wall_col *= 1.0 - sill_drip * 0.38;
 
 	float spandrel = step(fy, spandrel_bot) + step(spandrel_top, fy);
 	float pier = step(fx, pier_edge) + step(1.0 - pier_edge, fx);
@@ -200,10 +202,10 @@ void fragment() {
 	wall_col = mix(wall_col, plinth_col, sf_plinth * in_storefront * 0.88);
 
 	// Deep cornice & floor-band ledge AO shadow for strong vertical architectural rhythm
-	float ledge_ao = smoothstep(spandrel_top - 0.12, spandrel_top, fy) * (1.0 - in_storefront);
-	float sill_under_shadow = (1.0 - smoothstep(0.0, 0.045, spandrel_bot - 0.055 - fy)) * step(fy, spandrel_bot - 0.055) * (1.0 - in_storefront);
-	wall_col *= 1.0 - ledge_ao * 0.38;
-	wall_col *= 1.0 - sill_under_shadow * 0.30;
+	float ledge_ao = smoothstep(spandrel_top - 0.14, spandrel_top, fy) * (1.0 - in_storefront);
+	float sill_under_shadow = (1.0 - smoothstep(0.0, 0.055, spandrel_bot - 0.055 - fy)) * step(fy, spandrel_bot - 0.055) * (1.0 - in_storefront);
+	wall_col *= 1.0 - ledge_ao * 0.44;
+	wall_col *= 1.0 - sill_under_shadow * 0.36;
 
 	// Red-Zone creeping organic arterial crust near street level (street_wallrun.jpg)
 	float inf = clamp(infection_blend, 0.0, 1.0);
@@ -220,6 +222,7 @@ void fragment() {
 	float h_quad = hash21(win_cell + vec2(13.7, 53.1));
 	float h_blind = hash21(win_cell + vec2(29.1, 71.4));
 	float h_warm = hash21(win_cell + vec2(61.7, 43.3));
+	float h_flip = hash21(win_cell + vec2(11.1, 89.7));
 
 	vec2 pane_uv = vec2(
 		clamp((fx - pier_edge) / max(1.0 - pier_edge * 2.0, 0.05), 0.001, 0.999),
@@ -257,12 +260,13 @@ void fragment() {
 	}
 
 	// Randomized dim warm-amber vs cool overcast office/apartment interior tint (strictly dark realistic!)
-	vec3 interior_tint = mix(vec3(0.76, 0.84, 0.94), vec3(1.06, 0.90, 0.68), smoothstep(0.58, 0.92, h_warm));
-	float room_luma = mix(0.10, 0.34, h_tone * h_tone);
+	vec3 interior_tint = mix(vec3(0.72, 0.82, 0.94), vec3(1.08, 0.90, 0.66), smoothstep(0.52, 0.92, h_warm));
+	float room_luma = mix(0.09, 0.38, h_tone * h_tone);
 
 	vec3 room_col = vec3(0.024, 0.030, 0.038);
 	if (t_hit == tz) {
-		vec2 local_xy = vec2(clamp(hit_p.x, 0.03, 0.97), clamp(1.0 - hit_p.y, 0.03, 0.97));
+		float sample_x = (h_flip > 0.5) ? (1.0 - hit_p.x) : hit_p.x;
+		vec2 local_xy = vec2(clamp(sample_x, 0.03, 0.97), clamp(1.0 - hit_p.y, 0.03, 0.97));
 		vec2 atlas_uv = quad_offset + local_xy * 0.48 + vec2(0.01);
 		vec3 tex_room = texture(interior_atlas, atlas_uv).rgb;
 		room_col = tex_room * room_luma * interior_tint;
@@ -277,18 +281,18 @@ void fragment() {
 		room_col = vec3(0.052, 0.062, 0.074) * depth_ao * interior_tint;
 	}
 
-	// Venetian blinds in random office/apartment windows
-	float blind_drop = mix(0.44, 0.88, h_blind);
-	float has_blinds = step(0.38, h_tone) * (1.0 - in_storefront);
+	// Venetian blinds & side drapes in random office/apartment windows
+	float blind_drop = mix(0.36, 0.90, h_blind);
+	float has_blinds = step(0.34, h_tone) * (1.0 - in_storefront);
 	float blind_band = smoothstep(blind_drop - 0.02, blind_drop + 0.02, pane_uv.y) * has_blinds;
-	float slat = 0.74 + 0.26 * sin(pane_uv.y * 88.0);
-	room_col = mix(room_col, vec3(0.15, 0.16, 0.17) * slat, blind_band * 0.68);
+	float slat = 0.72 + 0.28 * sin(pane_uv.y * 88.0);
+	room_col = mix(room_col, vec3(0.14, 0.15, 0.165) * slat, blind_band * 0.72);
 
 	// Recessed window-frame perimeter AO shadow (makes every window feel deeply inset into masonry!)
-	float frame_ao_x = smoothstep(0.0, 0.14, pane_uv.x) * smoothstep(0.0, 0.14, 1.0 - pane_uv.x);
-	float frame_ao_top = smoothstep(0.0, 0.24, 1.0 - pane_uv.y);
-	float frame_ao_bot = smoothstep(0.0, 0.10, pane_uv.y);
-	float win_recess_ao = mix(0.36, 1.0, frame_ao_x * frame_ao_top * frame_ao_bot);
+	float frame_ao_x = smoothstep(0.0, 0.18, pane_uv.x) * smoothstep(0.0, 0.18, 1.0 - pane_uv.x);
+	float frame_ao_top = smoothstep(0.0, 0.28, 1.0 - pane_uv.y);
+	float frame_ao_bot = smoothstep(0.0, 0.14, pane_uv.y);
+	float win_recess_ao = mix(0.24, 1.0, frame_ao_x * frame_ao_top * frame_ao_bot);
 	room_col *= win_recess_ao;
 
 	// Realistic overcast sky & storm-cloud reflection with subtle per-pane normal variation
@@ -301,7 +305,7 @@ void fragment() {
 
 	vec3 sky_refl_green = mix(vec3(0.18, 0.22, 0.26), vec3(0.46, 0.52, 0.58), smoothstep(0.35, 0.85, refl_elev));
 	vec3 sky_refl_red = mix(vec3(0.24, 0.21, 0.15), vec3(0.58, 0.47, 0.28), smoothstep(0.35, 0.85, refl_elev));
-	vec3 sky_refl_col = mix(sky_refl_green, sky_refl_red, inf) * mix(0.76, 1.24, refl_clouds);
+	vec3 sky_refl_col = mix(sky_refl_green, sky_refl_red, smoothstep(0.55, 1.0, inf)) * mix(0.76, 1.24, refl_clouds);
 	sky_refl_col = mix(sky_refl_col, glass_sky_reflect, 0.22);
 
 	float ndv = clamp(dot(glass_n, V), 0.0, 1.0);

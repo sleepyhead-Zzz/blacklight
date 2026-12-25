@@ -87,6 +87,9 @@ extends Resource
 @export var glide_pitch_lerp_speed: float = 12.0
 @export var glide_fov_offset: float = 3.0
 @export var glide_fov_lerp_speed: float = 3.5
+@export var glide_dive_pitch_threshold_deg: float = -18.0
+@export var glide_dive_speed_boost: float = 4.5
+@export var glide_dive_fall_multiplier: float = 1.65
 
 @export_group("Air Dash")
 @export var air_dash_speed: float = 28.0
@@ -108,3 +111,19 @@ extends Resource
 @export var camera_shake_frequency: float = 28.0
 @export var heavy_land_min_trauma: float = 0.35
 @export var heavy_land_max_trauma: float = 0.95
+
+@export_group("Parkour Vault & Dodge")
+@export var vault_max_height: float = 1.15
+@export var vault_forward_speed: float = 14.5
+@export var vault_up_speed: float = 8.2
+@export var vault_check_distance: float = 1.25
+@export var vault_assist_time: float = 0.22
+@export var dodge_cancel_min_ratio: float = 0.25
+@export var dodge_burst_speed: float = 20.0
+@export var dodge_iframe_duration: float = 0.20
+
+@export_group("Combat & Powers")
+@export var whipfist_grab_range: float = 12.0
+@export var whipfist_reel_speed: float = 34.0
+@export var shield_frontal_damage_reduction: float = 0.72
+@export var lock_on_camera_assist_speed: float = 3.8

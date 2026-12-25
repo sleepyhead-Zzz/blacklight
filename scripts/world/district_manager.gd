@@ -213,16 +213,8 @@ func _apply_atmosphere_visuals() -> void:
 	if _sky_shader_mat != null:
 		_sky_shader_mat.set_shader_parameter("infection_blend", infection_blend)
 
-	if _world_env != null and _world_env.environment != null:
-		var green_fog := Color(0.66, 0.72, 0.78, 1.0)
-		var yellow_fog := Color(0.65, 0.67, 0.66, 1.0)
-		var red_fog := Color(0.64, 0.56, 0.42, 1.0)
-		var fog_col: Color
-		if infection_blend <= 0.5:
-			fog_col = green_fog.lerp(yellow_fog, infection_blend * 2.0)
-		else:
-			fog_col = yellow_fog.lerp(red_fog, (infection_blend - 0.5) * 2.0)
-		_world_env.environment.fog_light_color = fog_col
+	# Note: WorldEnvironment.environment.fog_light_color is owned exclusively by AtmosphereDirector
+	# so DistrictManager never fights AtmosphereDirector's cool-slate vs Red-Zone depth fog per frame.
 
 	if _floor_mesh != null and _floor_mesh.material_override is ShaderMaterial:
 		var road_mat: ShaderMaterial = _floor_mesh.material_override as ShaderMaterial

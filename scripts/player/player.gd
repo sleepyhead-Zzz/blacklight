@@ -244,6 +244,10 @@ func _handle_action_state_inputs(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"consume"):
 		var victim: Node3D = find_nearest_consumable()
 		if victim != null:
+			var dist: float = global_position.distance_to(victim.global_position)
+			if dist > 3.4 and state_machine.has_state(&"GrabState"):
+				state_machine.transition_to(&"GrabState", {"target": victim, "auto_consume": true})
+				return true
 			if state_machine.has_state(&"ConsumeState"):
 				state_machine.transition_to(&"ConsumeState", {"target": victim})
 				return true
@@ -310,6 +314,7 @@ func _physics_process(delta: float) -> void:
 	camera_pivot.position = Vector3(0.0, config.camera_pivot_height, 0.0) + _current_camera_offset + _camera_follow_lag
 
 	_update_spring_arm_damping(delta)
+	_update_lock_on_camera_assist(delta)
 	_update_camera_shake(delta)
 	# Strictly lock camera roll to zero in all states (banking/tilt lives exclusively on VisualRoot).
 	camera_pivot.rotation.z = 0.0
@@ -318,10 +323,19 @@ func _physics_process(delta: float) -> void:
 
 
 func apply_damage(info: DamageInfo) -> void:
-	if health_component == null:
+	if info == null or health_component == null:
 		return
 	var dmg_red: float = power_component.get_damage_reduction() if power_component != null else 0.0
-	health_component.apply_damage(info, dmg_red)
+	var is_blocked: bool = false
+	var has_direction: bool = (info.source is Node3D and is_instance_valid(info.source)) or not info.hit_position.is_zero_approx()
+	if has_direction and power_component != null and power_component.active_defensive_id == &"shield":
+		var attacker_pos: Vector3 = (info.source as Node3D).global_position if (info.source is Node3D and is_instance_valid(info.source)) else info.hit_position
+		var to_attacker: Vector3 = attacker_pos - global_position
+		to_attacker.y = 0.0
+		if to_attacker.length_squared() < 0.001 or get_body_forward().dot(to_attacker.normalized()) >= -0.15:
+			dmg_red = config.shield_frontal_damage_reduction if config != null else 0.72
+			is_blocked = true
+	health_component.apply_damage(info, dmg_red, is_blocked)
 
 
 func get_health_ratio() -> float:
@@ -342,15 +356,27 @@ func set_disguise_visual(model_path: String) -> bool:
 	return false
 
 
-func find_nearest_grabbable(max_radius: float = 3.8) -> Node3D:
-	var best_throwable: Node3D = _find_nearest_in_group(&"throwable", max_radius, "can_be_grabbed")
+func find_nearest_grabbable(max_radius: float = -1.0) -> Node3D:
+	var resolved_radius: float = max_radius
+	if resolved_radius <= 0.0:
+		if power_component != null and power_component.active_offensive_id == &"whipfist" and config != null:
+			resolved_radius = config.whipfist_grab_range
+		else:
+			resolved_radius = 3.8
+	var best_throwable: Node3D = _find_nearest_in_group(&"throwable", resolved_radius, "can_be_grabbed")
 	if best_throwable != null:
 		return best_throwable
-	return find_nearest_consumable(max_radius)
+	return find_nearest_consumable(resolved_radius)
 
 
-func find_nearest_consumable(max_radius: float = 3.4) -> Node3D:
-	return _find_nearest_in_group(&"consumable", max_radius, "can_be_consumed")
+func find_nearest_consumable(max_radius: float = -1.0) -> Node3D:
+	var resolved_radius: float = max_radius
+	if resolved_radius <= 0.0:
+		if power_component != null and power_component.active_offensive_id == &"whipfist" and config != null:
+			resolved_radius = config.whipfist_grab_range
+		else:
+			resolved_radius = 3.4
+	return _find_nearest_in_group(&"consumable", resolved_radius, "can_be_consumed")
 
 
 func find_nearest_hijackable(max_radius: float = 6.5) -> Node3D:
@@ -425,6 +451,23 @@ func _update_spring_arm_damping(delta: float) -> void:
 	var weight := 1.0 - exp(-rate * delta)
 	_current_spring_length = lerpf(_current_spring_length, desired_length, weight)
 	camera.position = Vector3(0.0, 0.0, _current_spring_length)
+
+
+func _update_lock_on_camera_assist(delta: float) -> void:
+	if comfort_mode_enabled or targeting_component == null or camera_pivot == null or config == null:
+		return
+	var locked: Node3D = targeting_component.get_locked_target()
+	if locked == null or not is_instance_valid(locked):
+		return
+	var to_target: Vector3 = locked.global_position - global_position
+	to_target.y = 0.0
+	if to_target.length_squared() < 0.04:
+		return
+	var desired_dir: Vector3 = to_target.normalized()
+	var target_yaw: float = atan2(-desired_dir.x, -desired_dir.z)
+	var blend: float = 1.0 - exp(-config.lock_on_camera_assist_speed * delta)
+	camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, target_yaw, blend)
+	camera_pivot.rotation.z = 0.0
 
 
 func set_target_fov(target_fov: float, lerp_speed: float = -1.0) -> void:
@@ -678,6 +721,59 @@ func can_start_wall_sprint(approach_speed: float = -1.0) -> bool:
 	var pushing_wall := input_dir.dot(normal) < config.wall_entry_dot_threshold
 	var facing_wall := get_body_forward().dot(normal) < config.wall_entry_dot_threshold
 	return pushing_wall or facing_wall
+
+
+func can_vault_low_obstacle() -> bool:
+	if wall_ray_foot == null or wall_ray_chest == null or config == null:
+		return false
+	wall_ray_foot.force_raycast_update()
+	wall_ray_chest.force_raycast_update()
+	if not wall_ray_foot.is_colliding() or wall_ray_chest.is_colliding():
+		return false
+
+	var foot_normal: Vector3 = wall_ray_foot.get_collision_normal()
+	if absf(foot_normal.y) > 0.45:
+		return false
+	var horiz_normal: Vector3 = Vector3(foot_normal.x, 0.0, foot_normal.z)
+	if horiz_normal.length_squared() < 0.0001:
+		return false
+	horiz_normal = horiz_normal.normalized()
+
+	var fwd: Vector3 = get_body_forward()
+	if fwd.dot(horiz_normal) > -0.25:
+		return false
+
+	var hit_point: Vector3 = wall_ray_foot.get_collision_point()
+	var flat_dist: float = Vector2(hit_point.x - global_position.x, hit_point.z - global_position.z).length()
+	if flat_dist > config.vault_check_distance:
+		return false
+
+	var world: World3D = get_world_3d()
+	if world == null or world.direct_space_state == null:
+		return false
+
+	var probe_dist: float = minf(flat_dist + 0.14, config.vault_check_distance)
+	var probe_xz: Vector3 = global_position + fwd * probe_dist
+	var top_origin: Vector3 = Vector3(probe_xz.x, global_position.y + config.vault_max_height + 0.25, probe_xz.z)
+	var top_end: Vector3 = Vector3(probe_xz.x, global_position.y + 0.05, probe_xz.z)
+	var top_query := PhysicsRayQueryParameters3D.create(top_origin, top_end, 1, [get_rid()])
+	var top_hit: Dictionary = world.direct_space_state.intersect_ray(top_query)
+	if top_hit.is_empty():
+		return false
+
+	var hit_pos_v: Variant = top_hit.get("position", Vector3.ZERO)
+	if not (hit_pos_v is Vector3):
+		return false
+	var top_y: float = (hit_pos_v as Vector3).y
+	var obstacle_height: float = top_y - global_position.y
+	if obstacle_height < 0.18 or obstacle_height > config.vault_max_height:
+		return false
+
+	var head_origin: Vector3 = Vector3(probe_xz.x, top_y + 0.12, probe_xz.z)
+	var head_end: Vector3 = Vector3(probe_xz.x, top_y + 1.85, probe_xz.z)
+	var head_query := PhysicsRayQueryParameters3D.create(head_origin, head_end, 1, [get_rid()])
+	var head_hit: Dictionary = world.direct_space_state.intersect_ray(head_query)
+	return head_hit.is_empty()
 
 
 func get_telemetry() -> Dictionary:

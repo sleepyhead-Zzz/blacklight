@@ -135,14 +135,14 @@ def prepare_hero_textures() -> dict[str, dict[str, Path]]:
         nb_arr = _make_seamless_tile(np.asarray(cropped, dtype=np.float32) / 255.0, margin=0.18)
         nb_lum = 0.299 * nb_arr[:, :, 0] + 0.587 * nb_arr[:, :, 1] + 0.114 * nb_arr[:, :, 2]
         # Rich charcoal-black biker leather (deep dark value with warm worn scuffs & clear specular creases)
-        jacket_alb = np.clip(nb_arr * np.array([0.36, 0.35, 0.38], dtype=np.float32) + 0.010, 0.018, 0.20)
+        jacket_alb = np.clip(nb_arr * np.array([0.33, 0.32, 0.35], dtype=np.float32) + 0.008, 0.015, 0.18)
         blur_h = np.asarray(
             Image.fromarray(np.clip(nb_lum * 255.0, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)),
             dtype=np.float32,
         ) / 255.0
-        jacket_nrm = _height_to_normal_gl(0.65 * nb_lum + 0.35 * blur_h, strength=2.8)
+        jacket_nrm = _height_to_normal_gl(0.65 * nb_lum + 0.35 * blur_h, strength=3.2)
         lum_norm = np.clip((nb_lum - float(np.percentile(nb_lum, 8))) / max(float(np.percentile(nb_lum, 94) - np.percentile(nb_lum, 8)), 0.05), 0.0, 1.0)
-        jacket_rgh = np.clip(0.74 - 0.32 * lum_norm, 0.40, 0.78)
+        jacket_rgh = np.clip(0.80 - 0.44 * lum_norm, 0.34, 0.82)
         l_var_sm = np.asarray(Image.fromarray(np.clip((0.72 + 0.56 * lum_norm) * 127.0, 0, 255).astype(np.uint8)).resize((sm, sm), Image.Resampling.LANCZOS), dtype=np.float32) / 127.0
         l_var_sm = l_var_sm[:, :, None]
         l_nrm_sm = np.asarray(Image.fromarray(np.clip(jacket_nrm * 255.0, 0, 255).astype(np.uint8)).resize((sm, sm), Image.Resampling.LANCZOS), dtype=np.float32) / 255.0
@@ -183,18 +183,18 @@ def prepare_hero_textures() -> dict[str, dict[str, Path]]:
         "roughness": _save_jpg(hoodie_rgh, BAKED_TEX_DIR / "hoodie_roughness.jpg", gray=True),
     }
 
-    # 3) Off-White Weathered Cotton Dress Shirt (512px)
+    # 3) Weathered Off-Grey Cotton Dress Shirt (tamed from stark white to ~0.44, 0.43, 0.42!)
     f_nrm_sm = _load_rgb(TEX_CACHE / "fabric_pattern_05" / "normal.jpg", sm, (128, 128, 255))
     f_rgh_sm = _load_gray(TEX_CACHE / "fabric_pattern_05" / "roughness.jpg", sm, 0.88)
     shirt_grime = _fbm_tileable(sm, seed=55, octaves=4)
     shirt_alb = np.zeros((sm, sm, 3), dtype=np.float32)
-    shirt_alb[:, :, 0] = 0.72 - 0.08 * shirt_grime
-    shirt_alb[:, :, 1] = 0.71 - 0.08 * shirt_grime
-    shirt_alb[:, :, 2] = 0.69 - 0.07 * shirt_grime
+    shirt_alb[:, :, 0] = 0.44 - 0.08 * shirt_grime
+    shirt_alb[:, :, 1] = 0.43 - 0.08 * shirt_grime
+    shirt_alb[:, :, 2] = 0.42 - 0.07 * shirt_grime
     out["shirt"] = {
-        "albedo": _save_jpg(np.clip(shirt_alb, 0.54, 0.80), BAKED_TEX_DIR / "shirt_albedo.jpg"),
+        "albedo": _save_jpg(np.clip(shirt_alb, 0.28, 0.48), BAKED_TEX_DIR / "shirt_albedo.jpg"),
         "normal": _save_jpg(f_nrm_sm, BAKED_TEX_DIR / "shirt_normal.jpg"),
-        "roughness": _save_jpg(np.clip(0.85 + 0.09 * f_rgh_sm, 0.82, 0.95), BAKED_TEX_DIR / "shirt_roughness.jpg", gray=True),
+        "roughness": _save_jpg(np.clip(0.86 + 0.09 * f_rgh_sm, 0.82, 0.96), BAKED_TEX_DIR / "shirt_roughness.jpg", gray=True),
     }
 
     # 4) Distressed Dark Slate-Indigo Denim Jeans (1024px)
@@ -237,17 +237,17 @@ def prepare_hero_textures() -> dict[str, dict[str, Path]]:
         "roughness": _save_jpg(np.clip(0.58 + 0.22 * l_rgh_sm, 0.50, 0.82), BAKED_TEX_DIR / "stripe_roughness.jpg", gray=True),
     }
 
-    # 8) Realistic Overcast Human Skin (512px micro-pore normal + natural variation)
+    # 8) Realistic Overcast Human Skin (512px desaturated gritty Prototype complexion)
     pore = rng.normal(0.0, 0.018, (sm, sm)).astype(np.float32)
     skin_var = _fbm_tileable(sm, seed=99, octaves=4)
     skin_alb = np.zeros((sm, sm, 3), dtype=np.float32)
-    skin_alb[:, :, 0] = 0.58 * (0.92 + 0.14 * skin_var) + pore * 0.4
-    skin_alb[:, :, 1] = 0.44 * (0.91 + 0.14 * skin_var) + pore * 0.35
-    skin_alb[:, :, 2] = 0.37 * (0.90 + 0.14 * skin_var) + pore * 0.3
+    skin_alb[:, :, 0] = 0.51 * (0.90 + 0.14 * skin_var) + pore * 0.35
+    skin_alb[:, :, 1] = 0.41 * (0.89 + 0.14 * skin_var) + pore * 0.32
+    skin_alb[:, :, 2] = 0.36 * (0.88 + 0.14 * skin_var) + pore * 0.28
     out["skin"] = {
-        "albedo": _save_jpg(np.clip(skin_alb, 0.25, 0.74), BAKED_TEX_DIR / "skin_albedo.jpg"),
+        "albedo": _save_jpg(np.clip(skin_alb, 0.22, 0.64), BAKED_TEX_DIR / "skin_albedo.jpg"),
         "normal": _save_jpg(_height_to_normal_gl(np.clip(0.5 + pore * 3.0 + 0.15 * skin_var, 0.0, 1.0), strength=1.2), BAKED_TEX_DIR / "skin_normal.jpg"),
-        "roughness": _save_jpg(np.clip(0.58 + 0.14 * skin_var, 0.52, 0.74), BAKED_TEX_DIR / "skin_roughness.jpg", gray=True),
+        "roughness": _save_jpg(np.clip(0.60 + 0.14 * skin_var, 0.54, 0.76), BAKED_TEX_DIR / "skin_roughness.jpg", gray=True),
     }
 
     return out
@@ -1115,25 +1115,25 @@ def _build_tailored_sleeves_and_stripes(body_obj: bpy.types.Object) -> tuple[bpy
 def _build_shirt_and_hoodie_front() -> tuple[bpy.types.Object, bpy.types.Object]:
     """Cleanly layered open white collared dress shirt + creased untucked tails + open-V gray hoodie inner vest.
     Strict radial spacing guarantees ZERO z-fighting or lapel/hem clipping!"""
-    # 1. Off-White Dress Shirt (untucked creased tails + open-collar front chest)
+    # 1. Weathered Off-Grey Dress Shirt (shortened subtle untucked hem + open-collar front chest)
     bm_sh = bmesh.new()
-    rings = 12
+    rings = 10
     segs = 42
     grid: list[list[bmesh.types.BMVert]] = []
     for ri in range(rings + 1):
         t = ri / rings
-        z = 0.910 - t * 0.148
+        z = 0.905 - t * 0.085
         row = []
         for si in range(segs):
             ang = (math.tau * si) / segs
             sx = math.sin(ang)
             cy = -math.cos(ang)
-            side_scoop = 0.044 * (sx * sx) * (t ** 1.1)
-            rx = 0.184 + 0.016 * t
-            ry_f = 0.124 + 0.014 * t
-            ry_b = 0.166 + 0.018 * t
+            side_scoop = 0.022 * (sx * sx) * (t ** 1.1)
+            rx = 0.174 + 0.006 * t
+            ry_f = 0.120 + 0.008 * t
+            ry_b = 0.148 + 0.006 * t
             ry = ry_f if cy < 0 else ry_b
-            fold = (0.0085 * math.sin(ang * 6.0 + 0.8 + t * 2.5) + 0.0042 * math.cos(ang * 11.0 - t * 3.0)) * (t ** 0.85)
+            fold = (0.0045 * math.sin(ang * 6.0 + 0.8 + t * 2.5) + 0.0025 * math.cos(ang * 11.0 - t * 3.0)) * (t ** 0.85)
             row.append(bm_sh.verts.new((sx * (rx + fold), 0.008 + cy * (ry + fold), z + side_scoop)))
         grid.append(row)
     for ri in range(rings):
@@ -1407,25 +1407,25 @@ def bake_hero_ao_and_face_shading(hero_obj: bpy.types.Object, skin_mat_idx: int,
 
             if mi == skin_mat_idx and co.z > 1.50 and co.y < 0.02:
                 ax = abs(co.x)
-                # Deep dramatic hood-overhang shadow across upper forehead/hairline + moody brow & eyes!
-                hood_shadow = 1.0 - 0.72 * (1.0 / (1.0 + math.exp(-(co.z - 1.690) / 0.014)))
-                hairline = 1.0 - 0.62 * (1.0 / (1.0 + math.exp(-(co.z - 1.716) / 0.010)))
-                eye_l = math.exp(-(((ax - 0.028) / 0.016) ** 2 + ((co.z - 1.681) / 0.011) ** 2))
-                eyebrow = math.exp(-(((ax - 0.028) / 0.024) ** 2 + ((co.z - 1.699) / 0.0065) ** 2))
+                # Deep dramatic hood-overhang shadow across upper forehead/brow + moody eyes!
+                hood_shadow = 1.0 - 0.82 * (1.0 / (1.0 + math.exp(-(co.z - 1.682) / 0.014)))
+                hairline = 1.0 - 0.68 * (1.0 / (1.0 + math.exp(-(co.z - 1.712) / 0.010)))
+                eye_l = math.exp(-(((ax - 0.028) / 0.017) ** 2 + ((co.z - 1.681) / 0.012) ** 2))
+                eyebrow = math.exp(-(((ax - 0.028) / 0.024) ** 2 + ((co.z - 1.699) / 0.007) ** 2))
                 under_nose = math.exp(-((ax / 0.015) ** 2 + ((co.z - 1.648) / 0.008) ** 2))
                 lips = math.exp(-((ax / 0.022) ** 2 + ((co.z - 1.622) / 0.007) ** 2))
                 stubble = math.exp(-(((co.z - 1.592) / 0.026) ** 2)) * math.exp(-((ax / 0.052) ** 2))
 
-                face_mul = hood_shadow * hairline * (1.0 - 0.54 * eye_l) * (1.0 - 0.72 * eyebrow) * (1.0 - 0.28 * under_nose)
+                face_mul = hood_shadow * hairline * (1.0 - 0.62 * eye_l) * (1.0 - 0.76 * eyebrow) * (1.0 - 0.30 * under_nose)
                 r *= face_mul * (1.0 - 0.16 * stubble) * (1.0 - 0.10 * lips)
                 g *= face_mul * (1.0 - 0.22 * stubble) * (1.0 - 0.26 * lips)
                 b *= face_mul * (1.0 - 0.23 * stubble) * (1.0 - 0.26 * lips)
             elif mi == hood_mat_idx and co.z > 1.48:
                 to_head = Vector((0.0 - co.x, 0.005 - co.y, 1.665 - co.z))
-                if to_head.length > 0.01 and verts[vi].normal.dot(to_head.normalized()) > 0.20:
-                    r *= 0.34
-                    g *= 0.34
-                    b *= 0.36
+                if to_head.length > 0.01 and verts[vi].normal.dot(to_head.normalized()) > 0.16:
+                    r *= 0.24
+                    g *= 0.24
+                    b *= 0.26
 
             col_attr.data[li].color = (max(0.07, min(1.0, r)), max(0.07, min(1.0, g)), max(0.07, min(1.0, b)), 1.0)
 
@@ -1588,7 +1588,7 @@ def build_alex_mercer() -> None:
     # --- Materials (strictly 0.0 emission + COLOR_0 AO multiply!) ---
     mat_skin = make_pbr_material("AlexSkinMat", tex_sets["skin"], roughness=0.64, metallic=0.0, normal_strength=0.42, uv_scale=2.6)
     mat_eyes = make_pbr_material("AlexEyeMat", base_color=(0.022, 0.020, 0.022, 1.0), roughness=0.22, metallic=0.02, use_vcol_ao=True)
-    mat_jacket = make_pbr_material("AlexLeatherJacketMat", tex_sets["jacket"], roughness=0.56, metallic=0.06, normal_strength=0.95, uv_scale=2.2)
+    mat_jacket = make_pbr_material("AlexLeatherJacketMat", tex_sets["jacket"], roughness=0.52, metallic=0.08, normal_strength=1.15, uv_scale=2.2)
     mat_hoodie = make_pbr_material("AlexHoodieMat", tex_sets["hoodie"], roughness=0.90, metallic=0.0, normal_strength=0.64, uv_scale=3.4)
     mat_shirt = make_pbr_material("AlexWhiteShirtMat", tex_sets["shirt"], roughness=0.88, metallic=0.0, normal_strength=0.36, uv_scale=3.2)
     mat_jeans = make_pbr_material("AlexDenimJeansMat", tex_sets["jeans"], roughness=0.86, metallic=0.0, normal_strength=0.68, uv_scale=3.0)

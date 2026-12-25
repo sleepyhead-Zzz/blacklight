@@ -1,7 +1,10 @@
 class_name JumpState
 extends PlayerState
 
-## Ascending airborne state supporting charged jumps, wall jumps, momentum inheritance, and midair wall-sprint entry.
+## Ascending airborne state supporting charged jumps, wall jumps, parkour vaults, momentum inheritance, and midair wall-sprint entry.
+
+var _vault_timer: float = 0.0
+var _vault_dir: Vector3 = Vector3.ZERO
 
 
 func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
@@ -17,7 +20,22 @@ func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 		var target_height := lerpf(cfg.normal_jump_height, cfg.max_charge_jump_height, charge_ratio)
 		player.velocity.y = player.compute_jump_velocity_for_height(target_height)
 
+	if data.has("vault_dir"):
+		var raw_dir_v: Variant = data.get("vault_dir", Vector3.ZERO)
+		var vdir: Vector3 = raw_dir_v as Vector3 if raw_dir_v is Vector3 else Vector3.ZERO
+		vdir.y = 0.0
+		_vault_dir = vdir.normalized() if vdir.length_squared() > 0.0001 else Vector3.ZERO
+		_vault_timer = cfg.vault_assist_time if not _vault_dir.is_zero_approx() else 0.0
+	else:
+		_vault_dir = Vector3.ZERO
+		_vault_timer = 0.0
+
 	player.air_horizontal_speed_cap = maxf(cfg.move_speed, player.get_horizontal_speed())
+
+
+func exit() -> void:
+	_vault_timer = 0.0
+	_vault_dir = Vector3.ZERO
 
 
 func physics_update(delta: float) -> void:
@@ -35,7 +53,12 @@ func physics_update(delta: float) -> void:
 	var move_dir := player.get_camera_relative_direction()
 	var air_cap := maxf(cfg.move_speed, player.air_horizontal_speed_cap)
 
-	if not move_dir.is_zero_approx():
+	if _vault_timer > 0.0 and not _vault_dir.is_zero_approx():
+		_vault_timer = maxf(_vault_timer - delta, 0.0)
+		player.velocity.x = _vault_dir.x * cfg.vault_forward_speed
+		player.velocity.z = _vault_dir.z * cfg.vault_forward_speed
+		player.rotate_body_toward(_vault_dir, delta)
+	elif not move_dir.is_zero_approx():
 		player.apply_horizontal_velocity(move_dir * air_cap, cfg.air_acceleration, delta)
 		player.rotate_body_toward(move_dir, delta)
 	else:

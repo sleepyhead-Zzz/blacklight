@@ -6,12 +6,12 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // fluted ridge normal perturbation, crisp directional rim specular sheen, and deep dark
 // dried-blood organic roots hugging the asphalt crater base. STRICTLY ZERO EMISSION.
 
-uniform vec3 obsidian_color : source_color = vec3(0.020, 0.022, 0.026);
-uniform vec3 ridge_sheen_color : source_color = vec3(0.13, 0.14, 0.16);
-uniform vec3 root_sinew_color : source_color = vec3(0.16, 0.028, 0.025);
-uniform vec3 base_dust_color : source_color = vec3(0.20, 0.195, 0.185);
+uniform vec3 obsidian_color : source_color = vec3(0.011, 0.012, 0.015);
+uniform vec3 ridge_sheen_color : source_color = vec3(0.16, 0.18, 0.22);
+uniform vec3 root_sinew_color : source_color = vec3(0.11, 0.018, 0.018);
+uniform vec3 base_dust_color : source_color = vec3(0.16, 0.165, 0.175);
 uniform float erupt_progress : hint_range(0.0, 1.0) = 1.0;
-uniform float wetness : hint_range(0.0, 1.0) = 0.90;
+uniform float wetness : hint_range(0.0, 1.0) = 0.94;
 
 varying vec3 v_local;
 varying float v_height;
@@ -77,19 +77,19 @@ void fragment() {
 	float dust_mask = (1.0 - smoothstep(0.0, 0.28, v_height)) * (1.0 - root_mask * 0.5);
 
 	float ndv = clamp(dot(n_pert, normalize(VIEW)), 0.0, 1.0);
-	float fresnel = pow(1.0 - ndv, 3.6) * height_gloss;
+	float fresnel = pow(1.0 - ndv, 3.2) * height_gloss;
 	float sharp_ridge = smoothstep(0.45, 0.92, h0);
 
-	vec3 col = mix(obsidian_color, ridge_sheen_color, sharp_ridge * 0.44 + fresnel * 0.38 * wetness);
-	col = mix(col, root_sinew_color, root_mask * 0.78);
-	col = mix(col, base_dust_color, dust_mask * 0.36);
+	vec3 col = mix(obsidian_color, ridge_sheen_color, sharp_ridge * 0.42 + fresnel * 0.50 * wetness);
+	col = mix(col, root_sinew_color, root_mask * 0.72);
+	col = mix(col, base_dust_color, dust_mask * 0.34);
 
 	NORMAL = n_pert;
 	ALBEDO = col;
-	ROUGHNESS = clamp(mix(0.32, 0.13, sharp_ridge * wetness * height_gloss) + root_mask * 0.16 + dust_mask * 0.36, 0.12, 0.68);
-	METALLIC = mix(0.34 * height_gloss, 0.04, clamp(root_mask + dust_mask, 0.0, 1.0));
-	SPECULAR = mix(0.38, 0.84, height_gloss) * (1.0 - dust_mask * 0.55);
-	CLEARCOAT = wetness * 0.62 * height_gloss * (1.0 - clamp(root_mask * 0.5 + dust_mask, 0.0, 1.0));
-	CLEARCOAT_ROUGHNESS = 0.12;
+	ROUGHNESS = clamp(mix(0.30, 0.11, sharp_ridge * wetness * height_gloss) + root_mask * 0.16 + dust_mask * 0.36, 0.10, 0.68);
+	METALLIC = mix(0.18 * height_gloss, 0.02, clamp(root_mask + dust_mask, 0.0, 1.0));
+	SPECULAR = mix(0.42, 0.88, height_gloss) * (1.0 - dust_mask * 0.55);
+	CLEARCOAT = wetness * 0.70 * height_gloss * (1.0 - clamp(root_mask * 0.5 + dust_mask, 0.0, 1.0));
+	CLEARCOAT_ROUGHNESS = 0.10;
 	EMISSION = vec3(0.0);
 }

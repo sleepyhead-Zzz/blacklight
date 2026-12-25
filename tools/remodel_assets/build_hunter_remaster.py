@@ -146,38 +146,38 @@ def prepare_hunter_source_textures() -> tuple[dict[str, dict[str, Path]], np.nda
     fibers = np.clip(fibers, 0.0, 1.0)
     fiber_nrm = _height_to_normal_gl(0.65 * fibers + 0.35 * nb_lum, strength=2.6)
 
-    # 1) Rough Matte Scarred Dark-Mahogany / Bruised Necrotic Hide (EXACT rooftop_whip.jpg palette:
-    # rich dark mahogany-brown/raw flesh mid-value ~0.16..0.28 linear — NEVER pale pink & NEVER black coal!)
+    # 1) Rough Matte Scarred Dark Charcoal-Umber Necrotic Hide (broad bellies stay dark bruised hide, ~0.78 roughness)
     org_lum = np.clip((0.3 * org_a[:, :, 0] + 0.59 * org_a[:, :, 1] + 0.11 * org_a[:, :, 2]) / max(float(org_a.mean()), 0.1), 0.55, 1.45)
     hide_base = np.zeros((sz, sz, 3), dtype=np.float32)
-    hide_base[:, :, 0] = 0.36 * org_lum * (0.76 + 0.34 * grime)
-    hide_base[:, :, 1] = 0.135 * org_lum * (0.74 + 0.32 * grime)
-    hide_base[:, :, 2] = 0.105 * org_lum * (0.72 + 0.30 * grime)
-    char_patch = np.clip((grime - 0.38) * 2.2, 0.0, 1.0)[:, :, None]
-    char_col = np.array([0.16, 0.088, 0.078], dtype=np.float32) * (0.68 + 0.32 * org_ao[:, :, None])
-    hide_alb = hide_base * (1.0 - char_patch * 0.56) + char_col * (char_patch * 0.56)
-    # Recessed dark arterial crimson viral capillary web (Nano Banana #4)
-    web_mask = (nb_red * 0.62)[:, :, None]
-    web_col = np.array([0.26, 0.034, 0.030], dtype=np.float32)
-    hide_alb = np.clip(hide_alb * (1.0 - web_mask) + web_col * web_mask, 0.04, 0.50) * (0.64 + 0.36 * org_ao[:, :, None])
-    # MATTE ROUGH SCARRED HIDE (0.70..0.88) -> zero plastic red clay shine!
-    hide_rgh = np.clip(0.76 + 0.12 * org_r - 0.16 * nb_red, 0.64, 0.90)
+    hide_base[:, :, 0] = 0.105 * org_lum * (0.72 + 0.34 * grime)
+    hide_base[:, :, 1] = 0.058 * org_lum * (0.70 + 0.32 * grime)
+    hide_base[:, :, 2] = 0.052 * org_lum * (0.68 + 0.30 * grime)
+    char_patch = np.clip((grime - 0.34) * 2.4, 0.0, 1.0)[:, :, None]
+    char_col = np.array([0.055, 0.032, 0.030], dtype=np.float32) * (0.68 + 0.32 * org_ao[:, :, None])
+    hide_alb = hide_base * (1.0 - char_patch * 0.65) + char_col * (char_patch * 0.65)
+    # Subtle dark capillary veins (never saturating broad hide into brick-red!)
+    web_mask = (nb_red * 0.18)[:, :, None]
+    web_col = np.array([0.16, 0.024, 0.022], dtype=np.float32)
+    hide_alb = np.clip(hide_alb * (1.0 - web_mask) + web_col * web_mask, 0.022, 0.14) * (0.62 + 0.38 * org_ao[:, :, None])
+    # MATTE ROUGH SCARRED HIDE (~0.78) -> crisp contrast against glistening 0.26 crimson muscle tears!
+    hide_rgh = np.clip(0.78 + 0.10 * org_r - 0.08 * nb_red, 0.72, 0.90)
     hide_nrm = np.clip(0.55 * nb_nrm + 0.30 * org_n + 0.15 * fiber_nrm, 0.0, 1.0)
 
-    # 2) Damp Raw Striated Arterial Sinew (deep crimson exposed muscle bundles inside ribs/chest grooves!)
+    # 2) Wet Arterial-Crimson Striated Muscle Cavities (high fiber contrast + glistening roughness 0.24..0.32!)
     sinew_alb = np.zeros((sz, sz, 3), dtype=np.float32)
-    sinew_alb[:, :, 0] = np.clip((0.28 + 0.18 * fibers + 0.06 * nb_red) * (0.58 + 0.42 * org_ao), 0.08, 0.48)
-    sinew_alb[:, :, 1] = np.clip((0.038 + 0.036 * fibers) * (0.58 + 0.42 * org_ao), 0.012, 0.09)
-    sinew_alb[:, :, 2] = np.clip((0.032 + 0.028 * fibers) * (0.58 + 0.42 * org_ao), 0.010, 0.075)
-    sinew_rgh = np.clip(0.32 + 0.14 * (1.0 - fibers) + 0.05 * org_r, 0.28, 0.48)
-    sinew_nrm = np.clip(0.50 * fiber_nrm + 0.50 * nb_nrm, 0.0, 1.0)
+    muscle_band = np.clip((fibers - 0.22) / 0.78, 0.0, 1.0)
+    sinew_alb[:, :, 0] = np.clip((0.20 + 0.26 * muscle_band + 0.08 * nb_red) * (0.58 + 0.42 * org_ao), 0.10, 0.52)
+    sinew_alb[:, :, 1] = np.clip((0.022 + 0.028 * muscle_band) * (0.58 + 0.42 * org_ao), 0.008, 0.062)
+    sinew_alb[:, :, 2] = np.clip((0.020 + 0.024 * muscle_band) * (0.58 + 0.42 * org_ao), 0.008, 0.055)
+    sinew_rgh = np.clip(0.25 + 0.07 * (1.0 - muscle_band) + 0.02 * org_r, 0.23, 0.32)
+    sinew_nrm = np.clip(0.60 * fiber_nrm + 0.40 * nb_nrm, 0.0, 1.0)
 
-    # 3) Weathered Stained Dark-Bone Chitin for low dorsal ridge & predator claws (reads crisply against tarmac!)
+    # 3) Sharp Contrasting Stained Bone-Chitin for dorsal spines & talons
     bone_alb = np.zeros((sz, sz, 3), dtype=np.float32)
-    bone_alb[:, :, 0] = np.clip(0.24 + 0.16 * fibers * org_lum, 0.10, 0.44)
-    bone_alb[:, :, 1] = np.clip(0.18 + 0.12 * fibers * org_lum, 0.08, 0.34)
-    bone_alb[:, :, 2] = np.clip(0.15 + 0.10 * fibers * org_lum, 0.07, 0.28)
-    bone_rgh = np.clip(0.42 + 0.18 * org_r - 0.08 * fibers, 0.34, 0.62)
+    bone_alb[:, :, 0] = np.clip(0.32 + 0.20 * fibers * org_lum, 0.16, 0.56)
+    bone_alb[:, :, 1] = np.clip(0.25 + 0.15 * fibers * org_lum, 0.12, 0.44)
+    bone_alb[:, :, 2] = np.clip(0.20 + 0.12 * fibers * org_lum, 0.10, 0.36)
+    bone_rgh = np.clip(0.34 + 0.16 * org_r - 0.08 * fibers, 0.26, 0.54)
     bone_nrm = np.clip(0.50 * org_n + 0.50 * fiber_nrm, 0.0, 1.0)
 
     # 4) Blood-stained Bone Ivory Fangs
@@ -464,6 +464,14 @@ def _make_rigid_bone_part(
     for b in rig.data.bones:
         obj.vertex_groups.new(name=b.name)
     obj.vertex_groups[bone_name].add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    es = obj.modifiers.new("EdgeSplit", "EDGE_SPLIT")
+    es.use_edge_angle = True
+    es.split_angle = math.radians(32.0)
+    bpy.ops.object.modifier_apply(modifier=es.name)
     return obj
 
 
@@ -701,21 +709,31 @@ def _bake_seamless_hunter_body_pbr(body: bpy.types.Object, src_tex: dict[str, di
         cav = float(vert_cav[v.index])
         ao = float(vert_ao[v.index])
 
-        # Keep 78% of body ROUGH MATTE SCARRED NECROTIC HIDE; restrict damp dark-crimson sinew
-        # strictly to deep carved muscle valleys, sternum split, rib grooves & gaping maw!
-        chest_exp = math.exp(-((co.z - 1.32) / 0.11) ** 2) * math.exp(-(ax / 0.055) ** 2) * _smoothstep(0.0, -0.10, co.y)
-        rib_exp = math.exp(-((co.z - 1.13) / 0.10) ** 2) * math.exp(-((ax - 0.145) / 0.075) ** 2) * _smoothstep(0.0014, 0.0042, cav)
-        groove_exp = _smoothstep(0.0020, 0.0052, cav) * 0.85 + _smoothstep(0.42, 0.15, ao) * 0.35
-        maw_exp = math.exp(-((ax / 0.054) ** 2 + ((co.z - 1.606) / 0.028) ** 2)) * _smoothstep(0.0, -0.08, co.y)
-        wave = 0.5 + 0.5 * math.sin(co.x * 13.0 + co.z * 9.0 + math.cos(co.y * 11.0)) * math.cos(co.y * 10.0 - co.z * 7.5)
-        torn_exp = _smoothstep(0.76, 0.94, wave) * _smoothstep(1.05, 1.50, co.z) * 0.55
+        # Confine wet arterial-crimson striated muscle tears strictly to recessed anatomical crevices
+        # (pectoral split, rib intercostals, spine/deltoid grooves, deep cavities & roaring maw) so
+        # broad back, shoulder, glute, thigh & limb bellies remain dark bruised charcoal-umber hide!
+        chest_exp = math.exp(-((co.z - 1.32) / 0.10) ** 2) * math.exp(-(ax / 0.042) ** 2) * _smoothstep(0.0, -0.09, co.y)
+        rib_exp = math.exp(-((co.z - 1.13) / 0.09) ** 2) * math.exp(-((ax - 0.145) / 0.070) ** 2) * _smoothstep(0.0016, 0.0044, cav)
+        spine_groove = (
+            math.exp(-(ax / 0.040) ** 2)
+            * math.exp(-((co.z - 1.34) / 0.24) ** 2)
+            * _smoothstep(0.05, 0.15, co.y)
+            * _smoothstep(0.0010, 0.0036, cav)
+        )
+        delt_groove = (
+            math.exp(-((ax - 0.27) / 0.06) ** 2)
+            * math.exp(-((co.z - 1.44) / 0.10) ** 2)
+            * _smoothstep(0.0012, 0.0038, cav)
+        )
+        groove_exp = _smoothstep(0.0022, 0.0052, cav) * 0.90
+        maw_exp = math.exp(-((ax / 0.050) ** 2 + ((co.z - 1.606) / 0.026) ** 2)) * _smoothstep(0.0, -0.08, co.y)
 
-        sinew_raw[v.index] = min(1.0, max(chest_exp * 0.85, rib_exp, groove_exp, maw_exp, torn_exp))
+        sinew_raw[v.index] = min(1.0, max(chest_exp * 0.92, rib_exp, spine_groove * 0.90, delt_groove * 0.85, groove_exp, maw_exp))
 
         # Deep pitch-dark shading inside eye sockets & deep roaring throat!
         eye_d = math.exp(-(((ax - 0.032) / 0.022) ** 2 + ((co.z - 1.674) / 0.018) ** 2)) * _smoothstep(-0.02, -0.08, co.y)
         throat_d = math.exp(-((ax / 0.044) ** 2 + ((co.z - 1.608) / 0.022) ** 2)) * _smoothstep(-0.02, -0.09, co.y)
-        dark_cav[v.index] = (1.0 - 0.88 * eye_d) * (1.0 - 0.78 * throat_d)
+        dark_cav[v.index] = (1.0 - 0.90 * eye_d) * (1.0 - 0.82 * throat_d)
 
     # 2 passes of topological neighbor smoothing -> 100% buttery-smooth hide-to-sinew transitions!
     for _ in range(2):
@@ -739,8 +757,8 @@ def _bake_seamless_hunter_body_pbr(body: bpy.types.Object, src_tex: dict[str, di
         poly.use_smooth = True
         for li in poly.loop_indices:
             vi = mesh.loops[li].vertex_index
-            ao_g = 0.20 + 0.80 * (float(vert_ao[vi]) ** 1.35)
-            cav_dark = max(0.45, 1.0 - max(0.0, float(vert_cav[vi]) * 52.0))
+            ao_g = 0.12 + 0.88 * (float(vert_ao[vi]) ** 1.55)
+            cav_dark = max(0.32, 1.0 - max(0.0, float(vert_cav[vi]) * 64.0))
             ca.data[li].color = (float(sinew_raw[vi]), min(1.0, ao_g * cav_dark), float(dark_cav[vi]), 1.0)
 
     # 2. Clean Smart-UV unwrap (`UVMap`) for seamless 1024px baking + Object-box coordinates for source sampling!
@@ -804,8 +822,8 @@ def _bake_seamless_hunter_body_pbr(body: bpy.types.Object, src_tex: dict[str, di
 
     m_edge = nt.nodes.new("ShaderNodeMath")
     m_edge.operation = "MULTIPLY_ADD"
-    m_edge.inputs[1].default_value = 0.28
-    m_edge.inputs[2].default_value = -0.14
+    m_edge.inputs[1].default_value = 0.18
+    m_edge.inputs[2].default_value = -0.09
     nt.links.new(ntex.outputs["Fac"], m_edge.inputs[0])
 
     m_add = nt.nodes.new("ShaderNodeMath")
@@ -815,8 +833,8 @@ def _bake_seamless_hunter_body_pbr(body: bpy.types.Object, src_tex: dict[str, di
     nt.links.new(m_edge.outputs["Value"], m_add.inputs[1])
 
     ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.34
-    ramp.color_ramp.elements[1].position = 0.70
+    ramp.color_ramp.elements[0].position = 0.45
+    ramp.color_ramp.elements[1].position = 0.78
     nt.links.new(m_add.outputs["Value"], ramp.inputs["Fac"])
 
     # Blend Albedo (Hide -> Sinew) then multiply by AO (Green) * Eye/Mouth Darkening (Blue)!
@@ -873,12 +891,10 @@ def _bake_seamless_hunter_body_pbr(body: bpy.types.Object, src_tex: dict[str, di
         px = np.array(img_out.pixels[:], dtype=np.float32).reshape((1024, 1024, 4))
         px = np.flipud(px)
         if colorspace == "sRGB":
-            # Calibrated Prototype Hunter palette: rich scarred dark-mahogany / bruised necrotic crimson-umber
-            # (linear mid-value ~0.16..0.24 — reads clearly against dark street WITHOUT looking pale pink!)
+            # Direct calibrated sRGB output preserving dark scarred hide (0.11, 0.055, 0.048) vs wet arterial-crimson sinew!
             rgb = np.clip(px[:, :, :3], 0.0, 1.0)
             srgb = np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * np.power(np.maximum(rgb, 1e-8), 1.0 / 2.4) - 0.055)
-            graded = np.clip(srgb * np.array([0.66, 0.56, 0.52], dtype=np.float32), 0.0, 1.0)
-            _save_jpg(graded, out_file, gray=False, quality=90)
+            _save_jpg(np.clip(srgb, 0.0, 1.0), out_file, gray=False, quality=90)
         else:
             if is_gray:
                 _save_jpg(np.clip(px[:, :, 0], 0.0, 1.0), out_file, gray=True, quality=90)
@@ -963,21 +979,22 @@ def build_hunter_remaster() -> Path:
         _add_curved_bone_horn(bm_fangs, pts_f, segs=6, rib_freq=2, rib_amp=0.06, mat_idx=0)
     parts.append(_make_rigid_bone_part("Hunter_Fangs", bm_fangs, mat_fang, "DEF-head", rig))
 
-    # 4. Tight, Low-Profile Organic Vertebral Bone Crests (hugging hunched spine — ZERO giant shark fins!)
+    # 4. Sharpened Jagged Bone-Chitin Dorsal Spines along hunched vertebral arch
     bm_sp = bmesh.new()
     for sx, sy, sz, rad, dy_out, dz_up in [
-        (0.0, 0.228, 1.56, 0.018, 0.062, 0.025),
-        (0.0, 0.242, 1.47, 0.022, 0.072, 0.026),
-        (0.0, 0.236, 1.37, 0.020, 0.066, 0.020),
-        (0.0, 0.214, 1.27, 0.017, 0.054, 0.014),
-        (0.0, 0.188, 1.17, 0.014, 0.042, 0.008),
+        (0.0, 0.226, 1.57, 0.020, 0.095, 0.042),
+        (0.0, 0.242, 1.48, 0.025, 0.118, 0.046),
+        (0.0, 0.236, 1.38, 0.023, 0.108, 0.036),
+        (0.0, 0.218, 1.28, 0.020, 0.092, 0.026),
+        (0.0, 0.194, 1.18, 0.017, 0.074, 0.018),
+        (0.0, 0.172, 1.08, 0.014, 0.058, 0.012),
     ]:
         pts = [
-            (Vector((sx, sy - 0.03, sz)), rad, rad * 1.35),
-            (Vector((sx, sy + dy_out * 0.55, sz + dz_up * 0.60)), rad * 0.56, rad * 0.80),
-            (Vector((sx, sy + dy_out, sz + dz_up * 0.15)), 0.004, 0.006),
+            (Vector((sx, sy - 0.03, sz)), rad * 0.72, rad * 1.45),
+            (Vector((sx, sy + dy_out * 0.56, sz + dz_up * 0.68)), rad * 0.44, rad * 0.92),
+            (Vector((sx, sy + dy_out, sz + dz_up * 0.18)), 0.003, 0.005),
         ]
-        _add_curved_bone_horn(bm_sp, pts, segs=7, rib_freq=3, rib_amp=0.16, mat_idx=0)
+        _add_curved_bone_horn(bm_sp, pts, segs=7, rib_freq=3, rib_amp=0.18, mat_idx=0)
     parts.append(_make_rigid_bone_part("Hunter_DorsalCrest", bm_sp, mat_bone, "DEF-spine.003", rig))
 
     # 5. Massive Curved Hand Claws & Accurately Anchored Foot Talons (NO sideways shoulder/elbow shark fins!)

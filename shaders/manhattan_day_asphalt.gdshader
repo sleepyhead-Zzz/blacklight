@@ -91,15 +91,21 @@ void fragment() {
 	vec3 walk_nrm = texture(sidewalk_normal, uv_walk).rgb;
 	float walk_rgh = texture(sidewalk_roughness, uv_walk).r;
 
-	// Macro street weathering, subtle damp sheen patches & localized tar cracks
+	// Macro street weathering, damp micro-puddle pockets & sharp tar-sealed crack relief
 	float macro_wear = fbm(xz * 0.042);
 	float mid_patch = value_noise(xz * 0.18 + vec2(11.4, -7.2));
-	float damp_noise = fbm(xz * 0.064 + vec2(-9.1, 4.3));
-	float damp_patch = smoothstep(0.54, 0.80, damp_noise);
+	float damp_noise = fbm(xz * 0.058 + vec2(-9.1, 4.3));
+	float damp_patch = smoothstep(0.50, 0.76, damp_noise);
+	float puddle_core = smoothstep(0.68, 0.84, damp_noise);
 
-	float crack_zone = smoothstep(0.62, 0.88, value_noise(xz * 0.085 + vec2(-3.2, 6.7)));
-	float crack_ridge = pow(clamp(1.0 - abs(fbm(xz * 0.50 + vec2(mid_patch * 0.55)) * 2.0 - 1.0), 0.0, 1.0), 28.0);
+	float crack_zone = smoothstep(0.54, 0.86, value_noise(xz * 0.085 + vec2(-3.2, 6.7)));
+	vec2 crack_uv = xz * 0.52 + vec2(mid_patch * 0.58);
+	float crack_field = abs(fbm(crack_uv) * 2.0 - 1.0);
+	float crack_ridge = pow(clamp(1.0 - crack_field, 0.0, 1.0), 22.0);
 	float tar_crack = crack_ridge * crack_zone * micro_fade;
+	float crack_field_dx = abs(fbm(crack_uv + vec2(0.06, 0.0)) * 2.0 - 1.0);
+	float crack_field_dz = abs(fbm(crack_uv + vec2(0.0, 0.06)) * 2.0 - 1.0);
+	vec2 crack_slope = vec2(crack_field - crack_field_dx, crack_field - crack_field_dz) * crack_zone * micro_fade * 2.4;
 
 	// Main N-S 24m avenue & dual E-W 18m cross-streets at z = +/-54m
 	float abs_z_cross = abs(abs(xz.y) - cross_street_z);
@@ -107,11 +113,14 @@ void fragment() {
 	float on_ew_road = 1.0 - smoothstep(cross_road_half_width - 0.12, cross_road_half_width + 0.12, abs_z_cross);
 	float is_road = clamp(max(on_ns_road, on_ew_road), 0.0, 1.0);
 
-	// Worn tire-track polish + subtle oil-drip darkening down traffic lanes
-	float ns_track_in = 1.0 - smoothstep(0.0, 1.35, abs(abs(xz.x) - 3.0));
-	float ns_track_out = 1.0 - smoothstep(0.0, 1.35, abs(abs(xz.x) - 9.0));
-	float ew_track = 1.0 - smoothstep(0.0, 1.35, abs(abs_z_cross - 4.5));
+	// Longitudinal tire-wear ruts + oil-drip darkening down driving lanes
+	float ns_track_in = 1.0 - smoothstep(0.0, 1.45, abs(abs(xz.x) - 3.0));
+	float ns_track_out = 1.0 - smoothstep(0.0, 1.45, abs(abs(xz.x) - 9.0));
+	float ns_rut_twin = 1.0 - smoothstep(0.0, 0.55, abs(abs(abs(xz.x) - 3.0) - 0.85));
+	float ns_rut_outer = 1.0 - smoothstep(0.0, 0.55, abs(abs(abs(xz.x) - 9.0) - 0.85));
+	float ew_track = 1.0 - smoothstep(0.0, 1.45, abs(abs_z_cross - 4.5));
 	float track_mask = clamp(max(max(ns_track_in, ns_track_out) * on_ns_road, ew_track * on_ew_road), 0.0, 1.0);
+	float rut_mask = clamp(max(ns_rut_twin, ns_rut_outer) * on_ns_road, 0.0, 1.0);
 
 	float oil_strip_in = (1.0 - smoothstep(0.0, 0.72, abs(abs(xz.x) - 3.0))) * smoothstep(0.42, 0.78, fbm(vec2(xz.x * 0.8, xz.y * 0.12)));
 	float oil_strip_out = (1.0 - smoothstep(0.0, 0.72, abs(abs(xz.x) - 9.0))) * smoothstep(0.44, 0.80, fbm(vec2(xz.x * 0.8, xz.y * 0.11 + 4.0)));
@@ -122,10 +131,12 @@ void fragment() {
 	vec3 lifted_photo = clamp(road_alb * 1.48 + vec3(0.075, 0.078, 0.084), vec3(0.14), vec3(0.32));
 	vec3 road_col = mix(vec3(0.20, 0.21, 0.225), lifted_photo, 0.74);
 	road_col *= mix(0.86, 1.12, macro_wear);
-	road_col *= 1.0 - track_mask * 0.09;
-	road_col *= 1.0 - oil_stain * 0.18;
-	road_col *= mix(1.0, 0.84, damp_patch * 0.65);
-	road_col = mix(road_col, vec3(0.085, 0.088, 0.092), tar_crack * 0.50);
+	road_col *= 1.0 - track_mask * 0.13;
+	road_col *= 1.0 - rut_mask * 0.11;
+	road_col *= 1.0 - oil_stain * 0.20;
+	road_col *= mix(1.0, 0.72, damp_patch * 0.65);
+	road_col *= mix(1.0, 0.78, puddle_core * 0.45);
+	road_col = mix(road_col, vec3(0.07, 0.072, 0.076), tar_crack * 0.68);
 
 	float shoulder_dust = smoothstep(road_half_width - 2.4, road_half_width, abs(xz.x)) * on_ns_road * (1.0 - on_ew_road);
 	road_col = mix(road_col, road_col * vec3(1.10, 1.06, 0.98), shoulder_dust * 0.32);
@@ -149,9 +160,9 @@ void fragment() {
 	float facade_ao = smoothstep(15.2, 17.5, abs(xz.x)) * (1.0 - is_road);
 
 	vec3 col = mix(walk_col, road_col, is_road);
-	col *= 1.0 - gutter_ao * 0.24;
-	col *= 1.0 - facade_ao * 0.22;
-	col = mix(col, vec3(0.44, 0.435, 0.42), curb * 0.58);
+	col *= 1.0 - gutter_ao * 0.34;
+	col *= 1.0 - facade_ao * 0.28;
+	col = mix(col, vec3(0.44, 0.435, 0.42), curb * 0.62);
 
 	// === Chipped, Weathered NYC Road Markings ===
 	float paint_chip = smoothstep(0.20, 0.76, fbm(xz * 1.40 + vec2(2.3, -4.1)));
@@ -213,31 +224,34 @@ void fragment() {
 		col = mix(col, grime_tint, stain_patch * inf * 0.32 * (0.55 + 0.45 * gutter_ao));
 	}
 
-	// Clean satin-matte weathered daylight roughness (0.56..0.86 -> ZERO white-pixel normal sparkle!)
-	float road_dry_rgh = clamp(mix(0.76, road_rgh * 0.24 + 0.64, 0.72), 0.66, 0.86);
+	// Dry tarmac (0.86) vs satin tire ruts (0.48) vs damp micro-puddle pools (0.18..0.28)
+	float road_dry_rgh = clamp(mix(0.82, road_rgh * 0.22 + 0.68, 0.72), 0.74, 0.86);
 	float road_final_rgh = road_dry_rgh;
-	road_final_rgh = mix(road_final_rgh, 0.58, track_mask * 0.38);
-	road_final_rgh = mix(road_final_rgh, 0.54, damp_patch * (0.48 + 0.20 * gutter_ao));
-	road_final_rgh = mix(road_final_rgh, 0.56, oil_stain * 0.42);
-	road_final_rgh = mix(road_final_rgh, 0.84, tar_crack * 0.65);
+	road_final_rgh = mix(road_final_rgh, 0.52, track_mask * 0.44);
+	road_final_rgh = mix(road_final_rgh, 0.44, rut_mask * 0.55);
+	road_final_rgh = mix(road_final_rgh, 0.34, damp_patch * (0.55 + 0.20 * gutter_ao));
+	road_final_rgh = mix(road_final_rgh, 0.20, puddle_core * 0.88);
+	road_final_rgh = mix(road_final_rgh, 0.48, oil_stain * 0.45);
+	road_final_rgh = mix(road_final_rgh, 0.86, tar_crack * 0.70);
 
 	float walk_final_rgh = clamp(mix(0.84, walk_rgh * 0.24 + 0.70, 0.68), 0.72, 0.92);
-	walk_final_rgh = mix(walk_final_rgh, 0.62, damp_patch * 0.32);
+	walk_final_rgh = mix(walk_final_rgh, 0.52, damp_patch * 0.40);
 
 	float final_rgh = mix(walk_final_rgh, road_final_rgh, is_road);
 	final_rgh = mix(final_rgh, 0.48, is_manhole);
 	final_rgh = mix(final_rgh, 0.80, max(yellow_mask, white_mask) * 0.60);
 
-	// Smoothly fade normals into flat over 22..88m + gentle damp flattening so tarmac NEVER sparkles!
+	// Smoothly fade normals into flat over 22..88m, flatten water pools, and add tar-crack edge relief
 	vec3 base_nrm = mix(walk_nrm, road_nrm, is_road);
+	base_nrm.xy = clamp(base_nrm.xy + crack_slope * is_road * 0.35, vec2(0.05), vec2(0.95));
 	vec3 flat_nrm = vec3(0.5, 0.5, 1.0);
-	float nrm_weight = fine_fade * (0.78 - damp_patch * is_road * 0.25);
-	vec3 final_nrm = mix(flat_nrm, base_nrm, nrm_weight);
+	float nrm_weight = fine_fade * (0.82 - puddle_core * is_road * 0.72 - damp_patch * is_road * 0.18);
+	vec3 final_nrm = mix(flat_nrm, base_nrm, clamp(nrm_weight, 0.08, 1.0));
 
 	ALBEDO = col;
 	NORMAL_MAP = final_nrm;
-	NORMAL_MAP_DEPTH = mix(0.56, 0.46, is_road);
+	NORMAL_MAP_DEPTH = mix(0.58, 0.52, is_road);
 	ROUGHNESS = final_rgh;
 	METALLIC = mix(0.02, 0.36, is_manhole);
-	SPECULAR = mix(0.24, mix(0.32, 0.44, damp_patch), is_road);
+	SPECULAR = mix(0.24, mix(0.32, 0.58, max(damp_patch * 0.6, puddle_core)), is_road);
 }

@@ -14,12 +14,14 @@ var _power_cfg: PowerConfig = null
 var _elapsed: float = 0.0
 var _duration: float = 0.36
 var _queued_attack: StringName = &""
+var _queued_dodge: bool = false
 var _lunge_dir: Vector3 = Vector3.FORWARD
 
 
 func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 	_attack_type = StringName(str(data.get("attack_type", "light")))
 	_combo_step = clampi(int(data.get("combo_step", 1)), 1, 3)
+	_queued_dodge = false
 	_start_swing()
 
 
@@ -29,12 +31,18 @@ func exit() -> void:
 	if player.visual_root != null and player.visual_root.has_method("clear_action_animation"):
 		player.visual_root.call("clear_action_animation")
 	_queued_attack = &""
+	_queued_dodge = false
 
 
 func handle_input(event: InputEvent) -> void:
 	if _duration <= 0.01:
 		return
 	var ratio: float = _elapsed / _duration
+	if event.is_action_pressed(&"sprint") and not event.is_echo():
+		var min_ratio: float = get_config().dodge_cancel_min_ratio if get_config() != null else 0.25
+		if ratio >= min_ratio:
+			_queued_dodge = true
+			return
 	if ratio < combo_buffer_start_ratio:
 		return
 	if event.is_action_pressed(&"attack_light") and not event.is_echo():
@@ -44,6 +52,10 @@ func handle_input(event: InputEvent) -> void:
 
 
 func physics_update(delta: float) -> void:
+	if _queued_dodge:
+		_execute_dodge_cancel()
+		return
+
 	if player.hitstop_controller != null and player.hitstop_controller.is_actor_frozen(player):
 		return
 
@@ -89,6 +101,7 @@ func physics_update(delta: float) -> void:
 func _start_swing() -> void:
 	_elapsed = 0.0
 	_queued_attack = &""
+	_queued_dodge = false
 	_power_cfg = player.power_component.get_active_offensive_config() if player.power_component != null else PowerConfig.new()
 	if _power_cfg == null:
 		_power_cfg = PowerConfig.new()
@@ -130,6 +143,45 @@ func _pick_attack_animation(cfg: PowerConfig, attack_type: StringName, step: int
 	if step == 2:
 		return cfg.anim_light_2 if cfg.anim_light_2 != &"" else &"Punch_Cross"
 	return cfg.anim_light_1 if cfg.anim_light_1 != &"" else &"Punch_Jab"
+
+
+func _execute_dodge_cancel() -> void:
+	_queued_dodge = false
+	var cfg: PlayerMovementConfig = get_config()
+	if player.combat_component != null:
+		player.combat_component.end_attack()
+	if player.health_component != null:
+		player.health_component.set_invulnerable(cfg.dodge_iframe_duration)
+
+	var input_dir: Vector3 = player.get_camera_relative_direction()
+	var dodge_dir: Vector3 = input_dir if not input_dir.is_zero_approx() else -player.get_body_forward()
+	dodge_dir.y = 0.0
+	if dodge_dir.length_squared() > 0.0001:
+		dodge_dir = dodge_dir.normalized()
+	else:
+		dodge_dir = Vector3.BACK
+
+	player.velocity.x = dodge_dir.x * cfg.dodge_burst_speed
+	player.velocity.z = dodge_dir.z * cfg.dodge_burst_speed
+	player.rotate_body_toward(dodge_dir, 1.0, 60.0)
+	player.air_horizontal_speed_cap = maxf(cfg.move_speed, cfg.dodge_burst_speed)
+
+	if GameEventBus.instance != null:
+		GameEventBus.instance.sfx_requested.emit(&"air_dash", player.global_position, 0.7)
+
+	if not player.is_on_floor():
+		if player.can_air_dash() and state_machine.has_state(&"AirDashState"):
+			state_machine.transition_to(&"AirDashState")
+		else:
+			state_machine.transition_to(&"FallState")
+		return
+
+	if player.is_sprint_pressed() and not input_dir.is_zero_approx():
+		state_machine.transition_to(&"SprintState")
+	elif not input_dir.is_zero_approx():
+		state_machine.transition_to(&"MoveState")
+	else:
+		state_machine.transition_to(&"IdleState")
 
 
 func _exit_to_locomotion() -> void:

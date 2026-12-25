@@ -60,6 +60,18 @@ func physics_update(delta: float) -> void:
 	var target_speed := lerpf(_entry_speed, cfg.glide_min_speed, stall_curve)
 	var target_fall := lerpf(cfg.glide_min_fall_speed, cfg.glide_max_fall_speed, stall_curve)
 
+	var pitch_deg: float = rad_to_deg(player.camera_pivot.rotation.x) if player.camera_pivot != null else 0.0
+	var dive_ratio: float = 0.0
+	if pitch_deg < cfg.glide_dive_pitch_threshold_deg:
+		var min_pitch_deg: float = minf(cfg.camera_min_pitch_deg, cfg.glide_dive_pitch_threshold_deg - 1.0)
+		dive_ratio = clampf(
+			(cfg.glide_dive_pitch_threshold_deg - pitch_deg) / maxf(cfg.glide_dive_pitch_threshold_deg - min_pitch_deg, 1.0),
+			0.0,
+			1.0
+		)
+	target_speed = minf(target_speed + cfg.glide_dive_speed_boost * dive_ratio, cfg.glide_max_speed)
+	target_fall *= lerpf(1.0, cfg.glide_dive_fall_multiplier, dive_ratio)
+
 	# Mouse-follow steering by default; WASD blends/overrides smoothly relative to camera
 	var input_dir := player.get_camera_relative_direction()
 	var desired_dir := input_dir if not input_dir.is_zero_approx() else player.get_camera_forward()

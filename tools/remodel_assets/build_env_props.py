@@ -126,9 +126,12 @@ def fetch_hdris(force: bool = False) -> None:
     print("\n=== [Stage 1] Fetching CC0 Daylight Overcast & Infected Smog HDRIs ===")
     HDRI_OUT_DIR.mkdir(parents=True, exist_ok=True)
     for out_name, ph_id in PH_HDRIS.items():
+        dest = HDRI_OUT_DIR / out_name
+        if not force and dest.exists() and dest.stat().st_size > 0:
+            print(f"  [HDRI] cached: {dest.relative_to(ROOT)} ({dest.stat().st_size // 1024} KB)")
+            continue
         meta = fetch_json(f"https://api.polyhaven.com/files/{ph_id}")
         url = meta["hdri"]["2k"]["hdr"]["url"]
-        dest = HDRI_OUT_DIR / out_name
         changed = download_file(url, dest, force=force)
         tag = "downloaded" if changed else "cached"
         print(f"  [HDRI] {tag}: {dest.relative_to(ROOT)} ({dest.stat().st_size // 1024} KB)")
@@ -1427,7 +1430,11 @@ def build_all_props(only_props: set[str] | None = None) -> None:
         BpyEnv.clear_scene()
         src = fetch_ph_model("tree_small_02")
         ph_leaves = list((src.parent / "textures").glob("*leaf*")) if (src.parent / "textures").exists() else []
-        card_png = _build_botanical_leaf_cluster_rgba(TEX_CACHE_DIR / "nyc_leaf_cluster_01.png", ph_leaves, (0.36, 0.42, 0.25), seed=101)
+        card_png = TEX_CACHE_DIR / "nyc_leaf_cluster_01.png"
+        if not card_png.exists():
+            card_png = CACHE_DIR / "prop_tex" / "nyc_leaf_cluster_01.png"
+            if not card_png.exists():
+                _build_botanical_leaf_cluster_rgba(card_png, ph_leaves, (0.36, 0.42, 0.25), seed=101)
         objs = _build_realistic_nyc_tree(bpy, bmesh, Vector, Euler, BpyEnv, p_bark_a, p_bark_n, p_bark_r, card_png, target_h=6.2, seed=101, wide_canopy=False)
         BpyEnv.export_glb(objs, PROPS_OUT_DIR / "nyc_tree_01.glb", keep_alpha=True)
         print(f"  [PROP] nyc_tree_01.glb ({sum(BpyEnv.count_tris(o) for o in objs)} tris)")
@@ -1439,7 +1446,11 @@ def build_all_props(only_props: set[str] | None = None) -> None:
         BpyEnv.clear_scene()
         src = fetch_ph_model("island_tree_01")
         ph_leaves = list((src.parent / "textures").glob("*leaf*")) if (src.parent / "textures").exists() else []
-        card_png = _build_botanical_leaf_cluster_rgba(TEX_CACHE_DIR / "nyc_leaf_cluster_02.png", ph_leaves, (0.39, 0.38, 0.22), seed=202)
+        card_png = TEX_CACHE_DIR / "nyc_leaf_cluster_02.png"
+        if not card_png.exists():
+            card_png = CACHE_DIR / "prop_tex" / "nyc_leaf_cluster_02.png"
+            if not card_png.exists():
+                _build_botanical_leaf_cluster_rgba(card_png, ph_leaves, (0.39, 0.38, 0.22), seed=202)
         objs = _build_realistic_nyc_tree(bpy, bmesh, Vector, Euler, BpyEnv, p_bark_a, p_bark_n, p_bark_r, card_png, target_h=6.8, seed=202, wide_canopy=True)
         BpyEnv.export_glb(objs, PROPS_OUT_DIR / "nyc_tree_02.glb", keep_alpha=True)
         print(f"  [PROP] nyc_tree_02.glb ({sum(BpyEnv.count_tris(o) for o in objs)} tris)")
@@ -1449,9 +1460,9 @@ def build_all_props(only_props: set[str] | None = None) -> None:
     # ------------------------------------------------------------------
     if want("nyc_water_tower"):
         BpyEnv.clear_scene()
-        wood_mat = BpyEnv.make_pbr_mat("WoodStave", (0.48, 0.36, 0.25), 0.88, 0.0, p_wood_a, p_wood_n, p_wood_r, uv_scale=1.0)
-        steel_mat = BpyEnv.make_pbr_mat("LatticeSteel", (0.20, 0.21, 0.22), 0.62, 0.65, p_rust_a, p_rust_n, p_rust_r, tint=(0.45, 0.44, 0.42))
-        roof_mat = BpyEnv.make_pbr_mat("TowerRoof", (0.24, 0.25, 0.26), 0.72, 0.42, p_met_a, p_met_n, p_met_r, tint=(0.48, 0.47, 0.45))
+        wood_mat = BpyEnv.make_pbr_mat("WoodStave", (0.42, 0.31, 0.21), 0.89, 0.0, p_wood_a, p_wood_n, p_wood_r, uv_scale=1.0, normal_strength=1.15, tint=(0.56, 0.44, 0.34))
+        steel_mat = BpyEnv.make_pbr_mat("LatticeSteel", (0.14, 0.145, 0.15), 0.66, 0.58, p_rust_a, p_rust_n, p_rust_r, tint=(0.28, 0.27, 0.26))
+        roof_mat = BpyEnv.make_pbr_mat("TowerRoof", (0.17, 0.18, 0.19), 0.72, 0.42, p_met_a, p_met_n, p_met_r, tint=(0.34, 0.35, 0.36))
 
         parts = []
         leg_h = 3.6
@@ -1579,23 +1590,27 @@ def build_all_props(only_props: set[str] | None = None) -> None:
         BpyEnv.normalize_and_ground([duct], target_height=1.15, center_xy=True)
         duct.location = Vector((0.72, 0.15, 0.55))
 
-        conc_mat = BpyEnv.make_pbr_mat("BulkheadConcrete", (0.44, 0.43, 0.41), 0.88, 0.02, p_conc_a, p_conc_n, p_conc_r, uv_scale=0.6)
-        door_mat = BpyEnv.make_pbr_mat("SteelDoor", (0.22, 0.24, 0.26), 0.54, 0.68, p_met_a, p_met_n, p_met_r, tint=(0.42, 0.44, 0.46))
-        galv_mat = BpyEnv.make_pbr_mat("GalvanizedSteel", (0.48, 0.50, 0.52), 0.44, 0.72, p_met_a, p_met_n, p_met_r, tint=(0.76, 0.78, 0.80))
+        conc_mat = BpyEnv.make_pbr_mat("BulkheadConcrete", (0.24, 0.24, 0.23), 0.92, 0.02, p_conc_a, p_conc_n, p_conc_r, uv_scale=0.6, normal_strength=1.15, tint=(0.46, 0.45, 0.43))
+        door_mat = BpyEnv.make_pbr_mat("SteelDoor", (0.14, 0.15, 0.16), 0.58, 0.62, p_met_a, p_met_n, p_met_r, tint=(0.28, 0.29, 0.31))
+        galv_mat = BpyEnv.make_pbr_mat("GalvanizedSteel", (0.28, 0.30, 0.32), 0.52, 0.64, p_met_a, p_met_n, p_met_r, tint=(0.44, 0.46, 0.48))
+        tar_mat = BpyEnv.make_pbr_mat("BulkheadTarTrim", (0.09, 0.092, 0.096), 0.88, 0.04, p_conc_a, p_conc_n, p_conc_r, uv_scale=0.8, tint=(0.20, 0.20, 0.21))
 
         extra = [
-            # Stair access bulkhead structure
+            # Stair access bulkhead structure with weathered tar flashing base & dark coping
             BpyEnv.add_box("BulkheadWall", (2.4, 2.2, 2.55), (-0.85, 0.0, 1.275), conc_mat, bevel=0.03),
-            BpyEnv.add_box("BulkheadCap", (2.62, 2.42, 0.18), (-0.85, 0.0, 2.60), door_mat, bevel=0.02),
+            BpyEnv.add_box("BulkheadTarBase", (2.54, 2.34, 0.22), (-0.85, 0.0, 0.11), tar_mat, bevel=0.015),
+            BpyEnv.add_box("BulkheadCap", (2.64, 2.44, 0.18), (-0.85, 0.0, 2.60), tar_mat, bevel=0.02),
             BpyEnv.add_box("DoorFrame", (1.06, 0.12, 2.12), (-0.85, -1.11, 1.06), door_mat),
             BpyEnv.add_box("FireDoor", (0.94, 0.08, 2.02), (-0.85, -1.15, 1.04), door_mat),
             BpyEnv.add_box("DoorHandle", (0.16, 0.08, 0.04), (-0.52, -1.21, 1.02), galv_mat),
-            # Steel chiller skid + louvered box unit beside bulkhead
+            # Steel chiller skid + louvered box unit beside bulkhead + conduit pipe
             BpyEnv.add_box("SkidA", (1.85, 0.12, 0.16), (1.35, -0.50, 0.08), door_mat),
             BpyEnv.add_box("SkidB", (1.85, 0.12, 0.16), (1.35, 0.75, 0.08), door_mat),
             BpyEnv.add_box("VentHousing", (0.95, 0.85, 0.75), (1.45, -0.58, 0.54), galv_mat, bevel=0.02),
             BpyEnv.add_cyl("FanShroud", 0.34, 0.34, 0.16, 14, (1.45, -0.58, 0.96), door_mat),
             BpyEnv.add_box("BridgeDuct", (0.95, 0.42, 0.42), (0.65, -0.55, 0.78), galv_mat),
+            BpyEnv.add_cyl("ConduitRiser", 0.045, 0.045, 1.45, 8, (0.36, -1.06, 1.85), door_mat),
+            BpyEnv.add_cyl("ConduitRun", 0.045, 0.045, 1.55, 8, (0.36, -0.32, 2.52), door_mat, rot_deg=(90.0, 0.0, 0.0)),
         ]
         all_hvac = [ac, duct] + extra
         BpyEnv.normalize_and_ground(all_hvac, target_height=2.75, center_xy=True)
@@ -1775,8 +1790,8 @@ def build_all_props(only_props: set[str] | None = None) -> None:
         print(f"  [PROP] nyc_throwable_crate.glb ({BpyEnv.count_tris(joined)} tris)")
 
     # ------------------------------------------------------------------
-    # 12. hive_wall_growth.glb (AAA ROUND 2: Ultra-flat masonry-hugging dark-crimson arterial web + glowing ember pods!)
-    # Matches docs/references/street_wallrun.jpg — ZERO shiny bronze/gold bush! Matte-damp roughness 0.56..0.82!
+    # 12. hive_wall_growth.glb (AAA ROUND 2: Creeping clotted-crimson arterial web + dark volcanic pods!)
+    # Matches docs/references/street_wallrun.jpg — masonry visible between branching tendons, wet organic sheen, zero tan slabs!
     # ------------------------------------------------------------------
     if want("hive_wall_growth"):
         BpyEnv.clear_scene()
@@ -1784,54 +1799,55 @@ def build_all_props(only_props: set[str] | None = None) -> None:
         p_pod_e = TEX_CACHE_DIR / "hive_pod_emission.png"
         p_pod_n = TEX_CACHE_DIR / "hive_pod_normal.png"
         p_pod_r = TEX_CACHE_DIR / "hive_pod_roughness.png"
-        # Matte-damp dark dried-blood charcoal arterial web (ZERO metallic, ZERO clearcoat tinsel!)
+        # Deep clotted dried-blood crimson-black arterial webbing with wet mucus sheen (zero bronze/tan wash!)
         web_mat = BpyEnv.make_pbr_mat(
-            "HiveArterialWeb", (0.16, 0.055, 0.048), 0.72, 0.0,
-            p_bio_a, p_bio_n, None, uv_scale=0.34, normal_strength=1.45,
-            tint=(0.76, 0.42, 0.38), coat_weight=0.0,
+            "HiveArterialWeb", (0.11, 0.026, 0.024), 0.46, 0.0,
+            p_bio_a, p_bio_n, None, uv_scale=0.62, normal_strength=1.60,
+            tint=(0.34, 0.10, 0.095), coat_weight=0.18, coat_roughness=0.28,
         )
         tendon_mat = BpyEnv.make_pbr_mat(
-            "HiveObsidianTendon", (0.12, 0.032, 0.028), 0.64, 0.0,
-            p_bio_a, p_bio_n, None, uv_scale=0.75, normal_strength=1.35,
-            tint=(0.54, 0.24, 0.22), coat_weight=0.0,
+            "HiveObsidianTendon", (0.08, 0.018, 0.018), 0.36, 0.0,
+            p_bio_a, p_bio_n, None, uv_scale=0.95, normal_strength=1.55,
+            tint=(0.28, 0.070, 0.065), coat_weight=0.24, coat_roughness=0.24,
         )
-        # Distinct dark crimson-charcoal oval volcanic egg-pods w/ warm recessed ember cracks (street_wallrun.jpg!)
+        # Distinct dark charred-crimson oval volcanic egg-pods w/ restrained recessed ember fissures
         ember_pod_mat = BpyEnv.make_pbr_mat(
-            "HiveVolcanicPod", (0.18, 0.045, 0.028), 0.56, 0.0,
-            p_pod_a, p_pod_n, p_pod_r, uv_scale=1.05, normal_strength=1.55,
-            emission_path=p_pod_e, emission_strength=0.48,
-            coat_weight=0.0,
+            "HiveVolcanicPod", (0.13, 0.030, 0.022), 0.48, 0.0,
+            p_pod_a, p_pod_n, p_pod_r, uv_scale=1.10, normal_strength=1.65,
+            emission_path=p_pod_e, emission_strength=0.40,
+            coat_weight=0.12, coat_roughness=0.34, tint=(0.56, 0.32, 0.28),
         )
 
         rng = random.Random(9024)
         parts = []
 
-        # 1. Flat-hugging masonry arterial crust sheet (depth ONLY 0.01..0.09m off wall — hugs brick like skin!)
+        # 1. Fractured irregular organic web islands ONLY around pod clusters & ground skirt (masonry breathes between!)
         sheet_specs = [
-            (0.0, 4.4, 5.8, 4.4, 0.0),
-            (-2.4, 7.2, 3.8, 3.0, 2.2),
-            (2.5, 6.4, 3.6, 3.1, 4.5),
+            (0.0, 2.1, 3.6, 1.9, 0.4),
+            (-2.9, 7.4, 2.3, 2.2, 2.1),
+            (2.7, 6.1, 2.4, 2.3, 4.3),
+            (-0.3, 4.3, 1.8, 1.7, 5.7),
         ]
         for si, (cx, cz, rx, rz, soff) in enumerate(sheet_specs):
             bm = bmesh.new()
-            rings_n = 5
-            segs_n = 44
-            c_v = bm.verts.new(Vector((cx, -0.085, cz)))
+            rings_n = 4
+            segs_n = 36
+            c_v = bm.verts.new(Vector((cx, -0.065, cz)))
             ring_vs = []
             for r_i in range(1, rings_n + 1):
                 t = r_i / rings_n
                 row = []
                 for s_i in range(segs_n):
                     ang = (s_i / segs_n) * math.tau
+                    # Jagged creeping star-web silhouette (deep irregular fingers)
                     lobe = (
-                        0.88
-                        + 0.14 * math.sin(ang * 4.0 + soff)
-                        + 0.09 * math.cos(ang * 7.0 - soff * 1.4)
+                        0.68
+                        + 0.26 * math.sin(ang * 5.0 + soff)
+                        + 0.16 * math.cos(ang * 9.0 - soff * 1.6)
                     )
                     px = cx + math.cos(ang) * rx * t * lobe
                     pz = max(0.02, cz + math.sin(ang) * rz * t * lobe)
-                    # Smooth feathered edge tapering strictly to 0.001m at border so crust blends organically onto masonry!
-                    py = -0.001 if r_i == rings_n else -max(0.008, ((1.0 - t) ** 1.45) * 0.075 + 0.014 * math.sin(px * 1.8 + pz * 1.6 + soff) * (1.0 - t))
+                    py = -0.001 if r_i == rings_n else -max(0.006, ((1.0 - t) ** 1.4) * 0.060 + 0.012 * math.sin(px * 2.2 + pz * 1.9 + soff) * (1.0 - t))
                     row.append(bm.verts.new(Vector((px, py, pz))))
                 ring_vs.append(row)
             for s_i in range(segs_n):
@@ -1850,72 +1866,70 @@ def build_all_props(only_props: set[str] | None = None) -> None:
             obj = bpy.data.objects.new(f"ArterialCrustSheet_{si}", mesh)
             bpy.context.collection.objects.link(obj)
             obj.data.materials.append(web_mat)
-            BpyEnv.box_uv(obj, 0.30)
+            BpyEnv.box_uv(obj, 0.45)
             parts.append(obj)
 
-        # 2. 28 Flat-pressed sinuous arterial vein cords hugging tightly along Y = -0.02..-0.14m (zero spiky bush!)
+        # 2. Dense creeping primary & forked secondary arterial vine cords hugging masonry (Y = -0.018..-0.13m)
         branch_seeds = []
-        for ti in range(12):
-            ang = -0.10 + (ti / 11.0) * (math.pi + 0.20) + rng.uniform(-0.08, 0.08)
-            origin_x = rng.uniform(-1.8, 1.8)
-            origin_z = rng.uniform(0.8, 3.8)
-            reach = rng.uniform(4.2, 6.2)
+        for ti in range(18):
+            ang = -0.14 + (ti / 17.0) * (math.pi + 0.28) + rng.uniform(-0.08, 0.08)
+            origin_x = rng.uniform(-2.6, 2.6)
+            origin_z = rng.uniform(0.35, 3.6)
+            reach = rng.uniform(4.8, 7.4)
             pts = []
             rads = []
             for s in range(8):
                 t = s / 7.0
                 dist = t * reach
-                wiggle = math.sin(t * 5.2 + ti * 1.4) * 0.44 * t
-                px = origin_x + math.cos(ang) * dist - math.sin(ang) * wiggle
-                pz = max(0.04, min(10.8, origin_z + math.sin(ang) * dist * 1.05 + math.cos(ang) * wiggle))
-                py = -(0.095 * (1.0 - t * 0.78) + 0.018)
+                wiggle = math.sin(t * 5.8 + ti * 1.3) * 0.52 * t
+                px = max(-6.4, min(6.4, origin_x + math.cos(ang) * dist - math.sin(ang) * wiggle))
+                pz = max(0.03, min(10.9, origin_z + math.sin(ang) * dist * 1.08 + math.cos(ang) * wiggle))
+                py = -(0.115 * (1.0 - t * 0.78) + 0.016)
                 pts.append(Vector((px, py, pz)))
-                rads.append(0.11 * (1.0 - t * 0.82) + 0.018)
-                if s in (3, 5):
+                rads.append(0.115 * (1.0 - t * 0.84) + 0.016)
+                if s in (2, 4, 6):
                     branch_seeds.append((pts[-1].copy(), ang, rads[-1]))
-            t_obj = BpyEnv.add_tube_along_curve(f"PrimaryVein_{ti}", pts, rads, tendon_mat, sides=5, twist=0.25)
-            # Flatten Y thickness by 55% so veins hug the masonry flatly instead of sticking out!
+            t_obj = BpyEnv.add_tube_along_curve(f"PrimaryVein_{ti}", pts, rads, tendon_mat, sides=5, twist=0.28)
             for v in t_obj.data.vertices:
-                v.co.y *= 0.55
+                v.co.y *= 0.56
             for poly in t_obj.data.polygons:
                 poly.use_smooth = True
             parts.append(t_obj)
 
-        for fi, (b_start, parent_ang, parent_r) in enumerate(branch_seeds[:16]):
-            fork_ang = parent_ang + (0.54 if fi % 2 == 0 else -0.54) + rng.uniform(-0.20, 0.20)
-            f_len = rng.uniform(1.6, 3.0)
+        for fi, (b_start, parent_ang, parent_r) in enumerate(branch_seeds[:24]):
+            fork_ang = parent_ang + (0.58 if fi % 2 == 0 else -0.58) + rng.uniform(-0.22, 0.22)
+            f_len = rng.uniform(1.8, 3.4)
             pts = []
             rads = []
             for s in range(5):
                 t = s / 4.0
                 d = t * f_len
-                wig = math.sin(t * 4.2 + fi) * 0.24 * t
-                px = max(-6.2, min(6.2, b_start.x + math.cos(fork_ang) * d - math.sin(fork_ang) * wig))
-                pz = max(0.04, min(10.8, b_start.z + math.sin(fork_ang) * d + math.cos(fork_ang) * wig))
-                py = -max(0.02, abs(b_start.y) * (1.0 - t * 0.72))
+                wig = math.sin(t * 4.5 + fi) * 0.28 * t
+                px = max(-6.5, min(6.5, b_start.x + math.cos(fork_ang) * d - math.sin(fork_ang) * wig))
+                pz = max(0.03, min(10.9, b_start.z + math.sin(fork_ang) * d + math.cos(fork_ang) * wig))
+                py = -max(0.016, abs(b_start.y) * (1.0 - t * 0.74))
                 pts.append(Vector((px, py, pz)))
-                rads.append(max(0.015, parent_r * 0.68 * (1.0 - t * 0.76)))
+                rads.append(max(0.014, parent_r * 0.70 * (1.0 - t * 0.78)))
             f_obj = BpyEnv.add_tube_along_curve(f"SecondaryVein_{fi}", pts, rads, tendon_mat, sides=4)
             for v in f_obj.data.vertices:
-                v.co.y *= 0.55
+                v.co.y *= 0.56
             for poly in f_obj.data.polygons:
                 poly.use_smooth = True
             parts.append(f_obj)
 
         # 3. Four Distinct Oval Volcanic Ember-Egg Pods flush-embedded on wall (matching street_wallrun.jpg!)
         pod_specs = [
-            ((-3.20, -0.06, 7.65), (0.98, 0.36, 1.32)),
-            (( 2.85, -0.06, 6.20), (1.08, 0.38, 1.44)),
-            ((-0.45, -0.05, 4.10), (0.86, 0.32, 1.15)),
-            (( 0.85, -0.05, 8.85), (0.78, 0.30, 1.04)),
+            ((-3.15, -0.05, 7.65), (0.94, 0.34, 1.28)),
+            (( 2.80, -0.05, 6.20), (1.02, 0.36, 1.38)),
+            ((-0.45, -0.04, 4.10), (0.82, 0.30, 1.12)),
+            (( 0.85, -0.04, 8.85), (0.74, 0.28, 1.00)),
         ]
         for pidx, (loc, sc) in enumerate(pod_specs):
             bm_p = bmesh.new()
             bmesh.ops.create_icosphere(bm_p, subdivisions=3, radius=1.0)
             for v in bm_p.verts:
-                bump = 1.0 + 0.08 * math.sin(v.co.x * 5.0 + pidx) * math.cos(v.co.z * 4.6)
+                bump = 1.0 + 0.09 * math.sin(v.co.x * 5.2 + pidx) * math.cos(v.co.z * 4.8)
                 v.co.x *= sc[0] * bump
-                # Smooth oval egg dome flush on Y=0 wall (protrudes cleanly ~0.35m max, zero backside!)
                 v.co.y = min(v.co.y * sc[1] * bump, -loc[1] - 0.008)
                 v.co.z *= sc[2] * bump
             m_p = bpy.data.meshes.new(f"VolcanicPod_{pidx}")
@@ -1927,29 +1941,28 @@ def build_all_props(only_props: set[str] | None = None) -> None:
             bpy.context.collection.objects.link(o_p)
             o_p.location = Vector(loc)
             o_p.data.materials.append(ember_pod_mat)
-            BpyEnv.box_uv(o_p, 0.62)
+            BpyEnv.box_uv(o_p, 0.65)
             parts.append(o_p)
 
-            # 4 curved wall-hugging arterial feeder tendons wrapping snugly around pod base (NO spiky pins!)
-            for ri in range(4):
-                a = (ri / 4.0) * math.tau + pidx * 0.62 + 0.35
+            for ri in range(5):
+                a = (ri / 5.0) * math.tau + pidx * 0.62 + 0.35
                 a1 = a + (0.28 if ri % 2 == 0 else -0.28)
                 a2 = a1 + (0.24 if ri % 2 == 0 else -0.24)
                 rpts = [
                     Vector((loc[0] + math.cos(a) * sc[0] * 0.68, -sc[1] * 0.68, max(0.06, loc[2] + math.sin(a) * sc[2] * 0.68))),
-                    Vector((loc[0] + math.cos(a1) * sc[0] * 1.04, -0.10, max(0.05, loc[2] + math.sin(a1) * sc[2] * 1.04))),
-                    Vector((loc[0] + math.cos(a2) * sc[0] * 1.55, -0.025, max(0.04, loc[2] + math.sin(a2) * sc[2] * 1.55))),
+                    Vector((loc[0] + math.cos(a1) * sc[0] * 1.06, -0.10, max(0.05, loc[2] + math.sin(a1) * sc[2] * 1.06))),
+                    Vector((loc[0] + math.cos(a2) * sc[0] * 1.65, -0.022, max(0.04, loc[2] + math.sin(a2) * sc[2] * 1.65))),
                 ]
-                cr_obj = BpyEnv.add_tube_along_curve(f"PodStrap_{pidx}_{ri}", rpts, [0.065, 0.052, 0.014], tendon_mat, sides=4)
+                cr_obj = BpyEnv.add_tube_along_curve(f"PodStrap_{pidx}_{ri}", rpts, [0.068, 0.050, 0.014], tendon_mat, sides=4)
                 for v in cr_obj.data.vertices:
-                    v.co.y *= 0.62
+                    v.co.y *= 0.60
                 for poly in cr_obj.data.polygons:
                     poly.use_smooth = True
                 parts.append(cr_obj)
 
         joined = BpyEnv.join_objects(parts, "HiveWallGrowth")
-        if BpyEnv.count_tris(joined) > 4800:
-            BpyEnv.decimate_to(joined, 4600, weld_dist=0.002)
+        if BpyEnv.count_tris(joined) > 6200:
+            BpyEnv.decimate_to(joined, 6000, weld_dist=0.002)
         for poly in joined.data.polygons:
             poly.use_smooth = True
         BpyEnv.normalize_and_ground([joined], target_height=11.0, center_xy=True, align_back_y_zero=True)
@@ -2499,10 +2512,10 @@ def build_all_props(only_props: set[str] | None = None) -> None:
         p_wc_a = TEX_CACHE_DIR / "wrecked_car_albedo.png"
         p_wc_n = TEX_CACHE_DIR / "wrecked_car_normal.png"
         p_wc_r = TEX_CACHE_DIR / "wrecked_car_roughness.png"
-        wreck_mat = BpyEnv.make_pbr_mat("ScorchedCarBody", (0.20, 0.08, 0.07), 0.84, 0.22, p_wc_a, p_wc_n, p_wc_r, uv_scale=0.65, normal_strength=1.25)
-        char_mat = BpyEnv.make_pbr_mat("CharredEngineMetal", (0.06, 0.058, 0.056), 0.88, 0.48, p_rust_a, p_rust_n, p_rust_r, tint=(0.18, 0.17, 0.16))
-        tire_mat = BpyEnv.make_pbr_mat("BurntTireRubber", (0.055, 0.055, 0.058), 0.92, 0.02)
-        rim_mat = BpyEnv.make_pbr_mat("ScorchedRim", (0.26, 0.24, 0.22), 0.62, 0.68, p_rust_a, p_rust_n, p_rust_r, tint=(0.52, 0.48, 0.44))
+        wreck_mat = BpyEnv.make_pbr_mat("ScorchedCarBody", (0.16, 0.06, 0.055), 0.86, 0.18, p_wc_a, p_wc_n, p_wc_r, uv_scale=0.68, normal_strength=1.40, tint=(0.68, 0.56, 0.52))
+        char_mat = BpyEnv.make_pbr_mat("CharredEngineMetal", (0.04, 0.038, 0.038), 0.90, 0.42, p_rust_a, p_rust_n, p_rust_r, tint=(0.14, 0.13, 0.12))
+        tire_mat = BpyEnv.make_pbr_mat("BurntTireRubber", (0.045, 0.045, 0.048), 0.94, 0.02)
+        rim_mat = BpyEnv.make_pbr_mat("ScorchedRim", (0.20, 0.17, 0.15), 0.68, 0.62, p_rust_a, p_rust_n, p_rust_r, tint=(0.44, 0.36, 0.32))
 
         rng = random.Random(1919)
         parts = []
@@ -2728,10 +2741,11 @@ def build_all_props(only_props: set[str] | None = None) -> None:
     # ------------------------------------------------------------------
     if want("nyc_street_debris"):
         BpyEnv.clear_scene()
-        conc_mat = BpyEnv.make_pbr_mat("DebrisConcrete", (0.28, 0.275, 0.265), 0.90, 0.02, p_conc_a, p_conc_n, p_conc_r, uv_scale=0.8, tint=(0.56, 0.55, 0.52))
-        rust_mat = BpyEnv.make_pbr_mat("DebrisMetal", (0.16, 0.14, 0.13), 0.66, 0.68, p_rust_a, p_rust_n, p_rust_r, tint=(0.38, 0.34, 0.32))
-        trash_mat = BpyEnv.make_pbr_mat("TrashCanSteel", (0.14, 0.18, 0.15), 0.62, 0.56, p_met_a, p_met_n, p_met_r, tint=(0.28, 0.34, 0.30))
-        haz_mat = BpyEnv.make_pbr_mat("ShatteredBarrier", (0.42, 0.40, 0.38), 0.88, 0.02, p_haz_a, p_conc_n, p_conc_r, uv_scale=0.7)
+        conc_mat = BpyEnv.make_pbr_mat("DebrisConcrete", (0.22, 0.215, 0.205), 0.92, 0.02, p_conc_a, p_conc_n, p_conc_r, uv_scale=0.85, normal_strength=1.25, tint=(0.40, 0.39, 0.37))
+        rust_mat = BpyEnv.make_pbr_mat("DebrisMetal", (0.14, 0.10, 0.085), 0.70, 0.64, p_rust_a, p_rust_n, p_rust_r, tint=(0.34, 0.24, 0.20))
+        trash_mat = BpyEnv.make_pbr_mat("TrashCanSteel", (0.12, 0.15, 0.13), 0.64, 0.56, p_met_a, p_met_n, p_met_r, tint=(0.24, 0.29, 0.25))
+        haz_mat = BpyEnv.make_pbr_mat("ShatteredBarrier", (0.36, 0.34, 0.32), 0.88, 0.02, p_haz_a, p_conc_n, p_conc_r, uv_scale=0.7, tint=(0.76, 0.74, 0.70))
+        bag_mat = BpyEnv.make_pbr_mat("SootTrashBag", (0.045, 0.048, 0.052), 0.52, 0.04)
 
         rng = random.Random(2121)
         parts = []
@@ -2767,8 +2781,10 @@ def build_all_props(only_props: set[str] | None = None) -> None:
                 rust_mat,
                 rot_deg=(rng.uniform(45, 85), rng.uniform(-35, 35), rng.uniform(0, 180)),
             ))
-        # Overturned dented NYC metal trash can + scattered dark debris slat
+        # Overturned dented NYC metal trash can + spilled black trash bags + scattered debris slat
         parts.append(BpyEnv.add_cyl("TrashCan", 0.25, 0.29, 0.78, 14, (-0.92, 0.38, 0.26), trash_mat, rot_deg=(82.0, 14.0, 38.0)))
+        parts.append(BpyEnv.add_cyl("TrashBagA", 0.22, 0.14, 0.34, 10, (-0.54, 0.56, 0.16), bag_mat, rot_deg=(12.0, -8.0, 15.0)))
+        parts.append(BpyEnv.add_cyl("TrashBagB", 0.19, 0.11, 0.28, 10, (-0.30, 0.44, 0.14), bag_mat, rot_deg=(-8.0, 14.0, 42.0)))
         parts.append(BpyEnv.add_cyl("FallenPole", 0.032, 0.032, 2.25, 8, (0.35, -0.22, 0.20), rust_mat, rot_deg=(78.0, -8.0, -24.0)))
         parts.append(BpyEnv.add_box("BrokenBoard", (1.05, 0.24, 0.05), (0.65, 0.42, 0.12), rust_mat, rot_deg=(10.0, -14.0, 28.0)))
 

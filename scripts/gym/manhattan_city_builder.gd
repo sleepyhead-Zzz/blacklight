@@ -32,6 +32,7 @@ var _rooftop_look_target: Vector3 = Vector3(-8.0, 22.0, -96.0)
 var _wall_sprint_face_pos: Vector3 = Vector3(17.5, 0.0, -2.0)
 var _wall_sprint_normal: Vector3 = Vector3(-1.0, 0.0, 0.0)
 var _packed_cache: Dictionary = {}
+var _static_vehicle_shadows: Array[Dictionary] = []
 
 
 func build_all(floor_mesh: MeshInstance3D, buildings_root: Node3D, _player_node: Node3D = null) -> void:
@@ -43,6 +44,7 @@ func build_all(floor_mesh: MeshInstance3D, buildings_root: Node3D, _player_node:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = config.seed
+	_static_vehicle_shadows.clear()
 
 	_apply_asphalt_material(floor_mesh)
 	var bldg_specs: Array[Dictionary] = _build_manhattan_buildings(buildings_root, rng)
@@ -50,6 +52,7 @@ func build_all(floor_mesh: MeshInstance3D, buildings_root: Node3D, _player_node:
 	_build_street_dressing(rng)
 	_build_zone_dressing(bldg_specs)
 	_build_curbside_vehicles()
+	_build_static_vehicle_contact_shadows()
 	_build_horizon_closure(rng)
 	_build_distant_skyline()
 
@@ -555,8 +558,8 @@ func _build_architectural_dressing(bldg_specs: Array[Dictionary]) -> void:
 	add_child(arch_root)
 
 	var stone_mat := StandardMaterial3D.new()
-	stone_mat.albedo_color = Color(0.36, 0.37, 0.39, 1.0)
-	stone_mat.roughness = 0.88
+	stone_mat.albedo_color = Color(0.24, 0.245, 0.255, 1.0)
+	stone_mat.roughness = 0.90
 	var c_alb: Texture2D = _load_tex("res://assets/textures/pbr/facade_limestone_nyc_albedo.png")
 	if c_alb == null:
 		c_alb = _load_tex("res://assets/textures/pbr/concrete/albedo.jpg")
@@ -566,10 +569,21 @@ func _build_architectural_dressing(bldg_specs: Array[Dictionary]) -> void:
 	stone_mat.uv1_world_triplanar = true
 	stone_mat.uv1_scale = Vector3(0.24, 0.24, 0.24)
 
+	var roof_tar_mat := StandardMaterial3D.new()
+	roof_tar_mat.albedo_color = Color(0.46, 0.47, 0.49, 1.0)
+	roof_tar_mat.roughness = 0.90
+	roof_tar_mat.metallic = 0.02
+	var r_alb: Texture2D = _load_tex("res://assets/textures/pbr/rooftop_tar_albedo.png")
+	if r_alb != null:
+		roof_tar_mat.albedo_texture = r_alb
+	roof_tar_mat.uv1_triplanar = true
+	roof_tar_mat.uv1_world_triplanar = true
+	roof_tar_mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
+
 	var dark_trim_mat := StandardMaterial3D.new()
-	dark_trim_mat.albedo_color = Color(0.18, 0.20, 0.22, 1.0)
-	dark_trim_mat.roughness = 0.58
-	dark_trim_mat.metallic = 0.42
+	dark_trim_mat.albedo_color = Color(0.15, 0.165, 0.18, 1.0)
+	dark_trim_mat.roughness = 0.68
+	dark_trim_mat.metallic = 0.28
 
 	var awning_mat := StandardMaterial3D.new()
 	awning_mat.albedo_color = Color(0.14, 0.17, 0.16, 1.0)
@@ -577,11 +591,18 @@ func _build_architectural_dressing(bldg_specs: Array[Dictionary]) -> void:
 	awning_mat.metallic = 0.02
 
 	var shop_glass_mat := StandardMaterial3D.new()
-	shop_glass_mat.albedo_color = Color(0.05, 0.068, 0.085, 1.0)
-	shop_glass_mat.roughness = 0.06
-	shop_glass_mat.metallic = 0.58
+	shop_glass_mat.albedo_color = Color(0.84, 0.88, 0.92, 1.0)
+	var interior_atlas: Texture2D = _load_tex("res://assets/textures/custom/office_interior_atlas.png")
+	if interior_atlas != null:
+		shop_glass_mat.albedo_texture = interior_atlas
+	shop_glass_mat.uv1_scale = Vector3(0.5, 0.5, 1.0)
+	shop_glass_mat.uv1_offset = Vector3(0.5, 0.0, 0.0)
+	shop_glass_mat.roughness = 0.14
+	shop_glass_mat.metallic = 0.06
+	shop_glass_mat.emission_enabled = false
 
 	var stone_xforms: Array[Transform3D] = []
+	var roof_tar_xforms: Array[Transform3D] = []
 	var dark_xforms: Array[Transform3D] = []
 	var awning_xforms: Array[Transform3D] = []
 	var glass_xforms: Array[Transform3D] = []
@@ -669,16 +690,33 @@ func _build_architectural_dressing(bldg_specs: Array[Dictionary]) -> void:
 								Vector3(0.86, 1.55, 0.86),
 								Vector3(t_pos.x + cx_s * (t_size.x * 0.5 - 0.36), top_y + 0.78, t_pos.z + cz_s * (t_size.z * 0.5 - 0.36))
 							)
+					# Matte tar parapet flashing trim along inner parapet base
+					_append_box_xform(roof_tar_xforms, Vector3(t_size.x - 1.0, 0.14, 0.36), Vector3(t_pos.x, top_y + 0.07, t_pos.z - t_size.z * 0.5 + 0.62))
+					_append_box_xform(roof_tar_xforms, Vector3(0.36, 0.14, t_size.z - 1.0), Vector3(t_pos.x - t_size.x * 0.5 + 0.62, top_y + 0.07, t_pos.z))
 					# Galvanized steel HVAC duct trunk + exhaust vent along north-east roof strip
 					_append_box_xform(dark_xforms, Vector3(7.6, 0.68, 0.92), Vector3(t_pos.x + 1.8, top_y + 0.46, t_pos.z - t_size.z * 0.5 + 1.55))
 					_append_box_xform(dark_xforms, Vector3(1.15, 1.05, 1.15), Vector3(t_pos.x - 2.4, top_y + 0.54, t_pos.z - t_size.z * 0.5 + 1.55))
+					# Pipe conduits connecting HVAC trunk toward bulkhead
+					_append_box_xform(dark_xforms, Vector3(0.12, 0.12, 6.2), Vector3(t_pos.x + 4.8, top_y + 0.14, t_pos.z - 1.2))
+					_append_box_xform(dark_xforms, Vector3(0.12, 0.12, 6.2), Vector3(t_pos.x + 5.15, top_y + 0.14, t_pos.z - 1.2))
 					# Rooftop framed industrial skylight (central-east, clear of hero spot)
 					_append_box_xform(dark_xforms, Vector3(3.4, 0.42, 4.2), Vector3(t_pos.x + 1.2, top_y + 0.21, t_pos.z + 0.4))
 					_append_box_xform(glass_xforms, Vector3(3.0, 0.10, 3.8), Vector3(t_pos.x + 1.2, top_y + 0.44, t_pos.z + 0.4))
-					# Rooftop stairwell access bulkhead penthouse on far east-south quadrant
+					# Rooftop stairwell access bulkhead penthouse on far east-south quadrant w/ dark tar apron & roof cap
+					_append_box_xform(roof_tar_xforms, Vector3(5.1, 0.16, 4.7), Vector3(t_pos.x + 5.8, top_y + 0.08, t_pos.z + 4.4))
 					_append_box_xform(stone_xforms, Vector3(4.6, 3.1, 4.2), Vector3(t_pos.x + 5.8, top_y + 1.55, t_pos.z + 4.4))
-					_append_box_xform(dark_xforms, Vector3(4.9, 0.24, 4.5), Vector3(t_pos.x + 5.8, top_y + 3.22, t_pos.z + 4.4))
+					_append_box_xform(roof_tar_xforms, Vector3(4.9, 0.26, 4.5), Vector3(t_pos.x + 5.8, top_y + 3.22, t_pos.z + 4.4))
 					_append_box_xform(dark_xforms, Vector3(0.14, 2.2, 1.15), Vector3(t_pos.x + 3.48, top_y + 1.1, t_pos.z + 4.4))
+					# Rooftop radio/TV whip antennas on east edge (clear of foreground hero spot)
+					_append_box_xform(dark_xforms, Vector3(0.08, 3.8, 0.08), Vector3(t_pos.x + 7.4, top_y + 4.9, t_pos.z + 5.8))
+					_append_box_xform(dark_xforms, Vector3(0.07, 3.1, 0.07), Vector3(t_pos.x + 8.6, top_y + 1.6, t_pos.z - 5.6))
+				elif ti == tiers.size() - 1:
+					# Adjacent visible non-kit roof decks: dark tar parapet flashing, pipe conduits & vent stacks
+					_append_box_xform(roof_tar_xforms, Vector3(t_size.x - 1.2, 0.14, 0.42), Vector3(t_pos.x, top_y + 0.07, t_pos.z - t_size.z * 0.5 + 0.65))
+					_append_box_xform(roof_tar_xforms, Vector3(t_size.x - 1.2, 0.14, 0.42), Vector3(t_pos.x, top_y + 0.07, t_pos.z + t_size.z * 0.5 - 0.65))
+					_append_box_xform(dark_xforms, Vector3(t_size.x * 0.45, 0.16, 0.16), Vector3(t_pos.x - side * t_size.x * 0.12, top_y + 0.16, t_pos.z + 0.4))
+					_append_box_xform(dark_xforms, Vector3(0.85, 0.92, 0.85), Vector3(t_pos.x - side * t_size.x * 0.24, top_y + 0.46, t_pos.z - t_size.z * 0.20))
+					_append_box_xform(dark_xforms, Vector3(0.08, 3.4, 0.08), Vector3(t_pos.x + side * (t_size.x * 0.36), top_y + 1.7, t_pos.z - t_size.z * 0.32))
 
 			# Remodeled wrought-iron fire escape mounted cleanly onto non-kit brick street facades
 			if ti == 0 and style_idx == 0 and not uses_kit and not is_hero_rooftop:
@@ -735,6 +773,7 @@ func _build_architectural_dressing(bldg_specs: Array[Dictionary]) -> void:
 			_append_box_xform(stone_xforms, Vector3(0.32, 0.14, len_z), Vector3(sx * (config.avenue_half_width + 0.06), 0.07, mid_z))
 
 	_make_box_multimesh(arch_root, "ArchStoneTrimMM", stone_xforms, stone_mat, false, 0.0)
+	_make_box_multimesh(arch_root, "ArchRoofTarTrimMM", roof_tar_xforms, roof_tar_mat, false, 0.0)
 	_make_box_multimesh(arch_root, "ArchDarkSteelMM", dark_xforms, dark_trim_mat, false, 0.0)
 	_make_box_multimesh(arch_root, "ArchAwningFabricMM", awning_xforms, awning_mat, false, 0.0)
 	_make_box_multimesh(arch_root, "ArchDarkGlassMM", glass_xforms, shop_glass_mat, false, 0.0)
@@ -858,6 +897,196 @@ func _build_street_dressing(rng: RandomNumberGenerator) -> void:
 			p_idx += 1
 		z_prop += 38.0
 
+	# 6. Foreground & Mid-Avenue Street Micro-Detail Dressing (z = -90..+90m, cast_shadow = OFF, 0 colliders).
+	#    Keeps driving/sprint lane x = -8..+8m completely clear of 3D obstructions.
+	_build_avenue_surface_details(street_root, rng)
+
+
+func _make_storm_grate_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y: int in range(64):
+		for x: int in range(64):
+			var border: bool = x < 5 or x >= 59 or y < 5 or y >= 59
+			var mid_bar: bool = y >= 30 and y <= 33
+			var slot: bool = (not border) and (not mid_bar) and ((x % 8) >= 3 and (x % 8) <= 6)
+			if slot:
+				img.set_pixel(x, y, Color(0.025, 0.026, 0.028, 1.0))
+			else:
+				var shade: float = 0.14 if border else 0.17
+				img.set_pixel(x, y, Color(shade, shade * 0.98, shade * 0.95, 1.0))
+	return ImageTexture.create_from_image(img)
+
+
+func _make_manhole_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y: int in range(64):
+		for x: int in range(64):
+			var dx: float = (float(x) + 0.5) / 32.0 - 1.0
+			var dy: float = (float(y) + 0.5) / 32.0 - 1.0
+			var r: float = sqrt(dx * dx + dy * dy)
+			var ring: float = absf(sin(r * 16.0))
+			var col: float = 0.12 + 0.04 * ring
+			if r > 0.90:
+				col = 0.08
+			img.set_pixel(x, y, Color(col, col * 0.98, col * 0.96, 1.0))
+	return ImageTexture.create_from_image(img)
+
+
+func _make_tar_patch_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y: int in range(64):
+		for x: int in range(64):
+			var dx: float = (float(x) + 0.5) / 32.0 - 1.0
+			var dy: float = (float(y) + 0.5) / 32.0 - 1.0
+			var ang: float = atan2(dy, dx)
+			var wobble: float = 0.86 + 0.10 * sin(ang * 3.0) + 0.06 * cos(ang * 5.0)
+			var r: float = sqrt(dx * dx + dy * dy) / wobble
+			var a: float = clampf((1.0 - smoothstep(0.62, 0.98, r)) * 0.68, 0.0, 1.0)
+			img.set_pixel(x, y, Color(0.055, 0.057, 0.060, a))
+	return ImageTexture.create_from_image(img)
+
+
+func _make_contact_shadow_texture() -> ImageTexture:
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y: int in range(128):
+		for x: int in range(128):
+			var dx: float = (float(x) + 0.5) / 64.0 - 1.0
+			var dy: float = (float(y) + 0.5) / 64.0 - 1.0
+			var r: float = sqrt(dx * dx + dy * dy)
+			var falloff: float = pow(clampf(1.0 - r, 0.0, 1.0), 1.85)
+			img.set_pixel(x, y, Color(0.012, 0.013, 0.015, falloff * 0.80))
+	return ImageTexture.create_from_image(img)
+
+
+func _build_plane_multimesh(
+	parent: Node3D,
+	node_name: String,
+	xforms: Array[Transform3D],
+	mat: Material,
+	mesh_size: Vector2 = Vector2.ONE
+) -> MultiMeshInstance3D:
+	if xforms.is_empty():
+		return null
+	var mm_node := MultiMeshInstance3D.new()
+	mm_node.name = node_name
+	mm_node.material_override = mat
+	mm_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var plane := PlaneMesh.new()
+	plane.size = mesh_size
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = plane
+	mm.instance_count = xforms.size()
+	for i: int in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+	mm_node.multimesh = mm
+	parent.add_child(mm_node)
+	return mm_node
+
+
+func _build_avenue_surface_details(street_root: Node3D, rng: RandomNumberGenerator) -> void:
+	# A. Curb Storm-Drain Grates along both curbs (x = +/-10.6m, z = -88..+88m, y = 0.013)
+	var drain_mat := StandardMaterial3D.new()
+	drain_mat.albedo_texture = _make_storm_grate_texture()
+	drain_mat.roughness = 0.72
+	drain_mat.metallic = 0.45
+	var drain_xforms: Array[Transform3D] = []
+	var z_drain: float = -86.0
+	while z_drain <= 86.0:
+		if not _is_in_cross_street(z_drain, 3.0):
+			for sx: float in [-1.0, 1.0]:
+				drain_xforms.append(Transform3D(Basis.IDENTITY, Vector3(sx * 10.6, 0.013, z_drain)))
+		z_drain += 18.0
+	_build_plane_multimesh(street_root, "StreetStormDrainsMM", drain_xforms, drain_mat, Vector2(0.76, 1.42))
+
+	# B. Cast-Iron Utility Manhole Covers in driving lanes (z = -84..+84m, flush y = 0.008)
+	var manhole_mat := StandardMaterial3D.new()
+	manhole_mat.albedo_texture = _make_manhole_texture()
+	manhole_mat.roughness = 0.68
+	manhole_mat.metallic = 0.52
+	var manhole_xforms: Array[Transform3D] = []
+	var lane_xs: Array[float] = [-4.2, 3.8, -2.6, 4.4]
+	var mh_idx: int = 0
+	var z_mh: float = -82.0
+	while z_mh <= 82.0:
+		if not _is_in_cross_street(z_mh, 2.5):
+			var mx: float = lane_xs[mh_idx % lane_xs.size()]
+			manhole_xforms.append(Transform3D(Basis.IDENTITY, Vector3(mx, 0.008, z_mh)))
+			mh_idx += 1
+		z_mh += 16.0
+	if not manhole_xforms.is_empty():
+		var mh_node := MultiMeshInstance3D.new()
+		mh_node.name = "StreetManholesMM"
+		mh_node.material_override = manhole_mat
+		mh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.44
+		cyl.bottom_radius = 0.46
+		cyl.height = 0.012
+		cyl.radial_segments = 16
+		var mh_mm := MultiMesh.new()
+		mh_mm.transform_format = MultiMesh.TRANSFORM_3D
+		mh_mm.mesh = cyl
+		mh_mm.instance_count = manhole_xforms.size()
+		for i: int in range(manhole_xforms.size()):
+			mh_mm.set_instance_transform(i, manhole_xforms[i])
+		mh_node.multimesh = mh_mm
+		street_root.add_child(mh_node)
+
+	# C. Weathered Crosswalks & Stop Bars (z = +/-54m intersection approaches + mid-block weathered markings)
+	var paint_mat := StandardMaterial3D.new()
+	paint_mat.albedo_color = Color(0.56, 0.55, 0.51, 0.72)
+	paint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	paint_mat.roughness = 0.92
+	paint_mat.metallic = 0.0
+	var mark_xforms: Array[Transform3D] = []
+	for cw_z: float in [-64.2, -43.8, -19.5, 22.0, 43.8, 64.2]:
+		var is_midblock: bool = absf(cw_z) < 30.0
+		var stripe_step: float = 1.65 if not is_midblock else 2.2
+		var x_stripe: float = -8.8
+		while x_stripe <= 8.81:
+			_append_box_xform(mark_xforms, Vector3(0.58, 0.008, 2.35), Vector3(x_stripe, 0.009, cw_z))
+			x_stripe += stripe_step
+		# Stop bar slightly back from crosswalk
+		var bar_offset: float = 2.4 if cw_z > 0.0 else -2.4
+		if absf(absf(cw_z) - 43.8) < 1.0:
+			bar_offset = 2.4 if cw_z < 0.0 else -2.4
+		_append_box_xform(mark_xforms, Vector3(9.8, 0.008, 0.42), Vector3(-5.2 if cw_z > 0.0 else 5.2, 0.009, cw_z + bar_offset))
+	_make_box_multimesh(street_root, "StreetRoadMarkingsMM", mark_xforms, paint_mat, false, 0.0)
+
+	# D. Weathered Asphalt Repair Tar Patches across foreground/mid-avenue (z = -88..+88m)
+	var tar_mat := StandardMaterial3D.new()
+	tar_mat.albedo_texture = _make_tar_patch_texture()
+	tar_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tar_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	tar_mat.roughness = 0.78
+	var tar_xforms: Array[Transform3D] = []
+	for _pi: int in range(26):
+		var pz: float = rng.randf_range(-88.0, 88.0)
+		var px: float = rng.randf_range(-8.4, 8.4)
+		var pw: float = rng.randf_range(1.4, 3.2)
+		var pd: float = rng.randf_range(1.8, 4.0)
+		var pyaw: float = rng.randf_range(-0.35, 0.35)
+		var b: Basis = Basis(Vector3.UP, pyaw).scaled_local(Vector3(pw, 1.0, pd))
+		tar_xforms.append(Transform3D(b, Vector3(px, 0.011, pz)))
+	_build_plane_multimesh(street_root, "StreetTarPatchesMM", tar_xforms, tar_mat, Vector2.ONE)
+
+	# E. Sidewalk/Curb Newspaper Boxes & Utility Clutter (strictly |x| >= 13.0m, driving lane x = -8..+8m clear,
+	#    and skipping east wall-sprint approach z in [-8, +4])
+	var news_mat := StandardMaterial3D.new()
+	news_mat.albedo_color = Color(0.16, 0.22, 0.28, 1.0)
+	news_mat.roughness = 0.62
+	news_mat.metallic = 0.30
+	var box_xforms: Array[Transform3D] = []
+	for nz: float in [-74.0, -34.0, -14.0, 8.0, 34.0, 70.0]:
+		for sx: float in [-1.0, 1.0]:
+			if sx > 0.0 and nz > -9.0 and nz < 5.0:
+				continue
+			_append_box_xform(box_xforms, Vector3(0.46, 0.96, 0.44), Vector3(sx * 13.25, 0.48, nz))
+			_append_box_xform(box_xforms, Vector3(0.46, 0.96, 0.44), Vector3(sx * 13.25, 0.48, nz + 0.56))
+	_make_box_multimesh(street_root, "StreetCurbNewsboxesMM", box_xforms, news_mat, false, 95.0)
+
 
 func _build_zone_dressing(bldg_specs: Array[Dictionary]) -> void:
 	var zone_root := Node3D.new()
@@ -919,17 +1148,20 @@ func _build_zone_dressing(bldg_specs: Array[Dictionary]) -> void:
 		{"pos": Vector3(8.8, 0.0, -118.0), "yaw": -118.0},
 	]
 	for wi: int in range(wreck_specs.size()):
+		var w_pos: Vector3 = wreck_specs[wi]["pos"] as Vector3
+		var w_yaw: float = float(wreck_specs[wi]["yaw"])
 		_spawn_remodeled_glb(
 			zone_root,
 			p_wrecked_car,
 			"WreckedCar_%d" % wi,
-			wreck_specs[wi]["pos"] as Vector3,
-			float(wreck_specs[wi]["yaw"]),
+			w_pos,
+			w_yaw,
 			1.0,
 			1.44,
 			true,
 			185.0
 		)
+		_static_vehicle_shadows.append({"pos": w_pos, "yaw": w_yaw, "size": Vector2(2.45, 4.75)})
 
 	# 3. Gritty Street-Level Concrete Rubble, Rebar & Overturned Trash Chaos along gutters/sidewalks
 	var debris_specs: Array[Dictionary] = [
@@ -1012,12 +1244,15 @@ func _build_curbside_vehicles() -> void:
 	var count: int = mini(config.taxi_count, slots.size())
 	for i: int in range(count):
 		var slot: Dictionary = slots[i]
+		var s_pos: Vector3 = slot["pos"] as Vector3
+		var s_yaw: float = float(slot["yaw"])
+		var s_glb: String = str(slot["glb"])
 		var inst: Node3D = _spawn_remodeled_glb(
 			cabs_root,
-			str(slot["glb"]),
+			s_glb,
 			"YellowCab_%d" % i,
-			slot["pos"] as Vector3,
-			float(slot["yaw"]),
+			s_pos,
+			s_yaw,
 			1.0,
 			float(slot["h"])
 		)
@@ -1025,9 +1260,32 @@ func _build_curbside_vehicles() -> void:
 			var fallback: Node3D = DropinAssetLoader.load_taxi_instance(1.65)
 			if fallback != null:
 				fallback.name = "YellowCab_%d" % i
-				fallback.position = slot["pos"] as Vector3
-				fallback.rotation.y = deg_to_rad(float(slot["yaw"]))
+				fallback.position = s_pos
+				fallback.rotation.y = deg_to_rad(s_yaw)
 				cabs_root.add_child(fallback)
+		var footprint: Vector2 = Vector2(2.55, 5.45) if (s_glb.contains("_van") or s_glb.contains("_suv")) else Vector2(2.30, 4.90)
+		_static_vehicle_shadows.append({"pos": s_pos, "yaw": s_yaw, "size": footprint})
+
+
+func _build_static_vehicle_contact_shadows() -> void:
+	if _static_vehicle_shadows.is_empty():
+		return
+	var shadow_mat := StandardMaterial3D.new()
+	shadow_mat.albedo_texture = _make_contact_shadow_texture()
+	shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	shadow_mat.cull_mode = BaseMaterial3D.CULL_BACK
+
+	var xforms: Array[Transform3D] = []
+	for item: Dictionary in _static_vehicle_shadows:
+		var pos: Vector3 = item["pos"] as Vector3
+		var yaw: float = float(item["yaw"])
+		var sz: Vector2 = item["size"] as Vector2
+		var b: Basis = Basis(Vector3.UP, deg_to_rad(yaw)).scaled_local(Vector3(sz.x, 1.0, sz.y))
+		xforms.append(Transform3D(b, Vector3(pos.x, 0.015, pos.z)))
+
+	_build_plane_multimesh(self, "VehicleContactShadows", xforms, shadow_mat, Vector2.ONE)
 
 
 func _build_horizon_closure(rng: RandomNumberGenerator) -> void:

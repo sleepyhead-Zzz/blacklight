@@ -12,18 +12,18 @@ uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_m
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D roughness_tex : hint_roughness_r, filter_linear_mipmap_anisotropic, repeat_enable;
 
-uniform vec3 carapace_color : source_color = vec3(0.022, 0.020, 0.024);
-uniform vec3 ridge_highlight_color : source_color = vec3(0.085, 0.082, 0.092);
-uniform vec3 sinew_color : source_color = vec3(0.16, 0.024, 0.026);
+uniform vec3 carapace_color : source_color = vec3(0.012, 0.013, 0.016);
+uniform vec3 ridge_highlight_color : source_color = vec3(0.14, 0.16, 0.20);
+uniform vec3 sinew_color : source_color = vec3(0.14, 0.020, 0.022);
 uniform vec3 surge_vein_color : source_color = vec3(0.55, 0.04, 0.035);
 
 uniform float use_textures : hint_range(0.0, 1.0) = 1.0;
 uniform float uv_scale : hint_range(0.5, 12.0) = 2.5;
-uniform float carapace_roughness : hint_range(0.08, 0.55) = 0.19;
-uniform float sinew_roughness : hint_range(0.12, 0.65) = 0.30;
-uniform float carapace_metallic : hint_range(0.0, 0.85) = 0.34;
-uniform float wetness : hint_range(0.0, 1.0) = 0.85;
-uniform float normal_depth : hint_range(0.0, 2.0) = 1.15;
+uniform float carapace_roughness : hint_range(0.08, 0.55) = 0.26;
+uniform float sinew_roughness : hint_range(0.12, 0.65) = 0.32;
+uniform float carapace_metallic : hint_range(0.0, 0.85) = 0.18;
+uniform float wetness : hint_range(0.0, 1.0) = 0.72;
+uniform float normal_depth : hint_range(0.0, 2.0) = 1.25;
 
 // Gameplay-driven uniforms (0.0 at rest -> strictly zero emission).
 uniform float surge_intensity : hint_range(0.0, 1.0) = 0.0;
@@ -95,31 +95,31 @@ void fragment() {
 	float f1 = fbm3(fiber_p);
 	float f2 = noise3(fiber_p * 2.4 + vec3(3.1, -1.7, 5.4));
 	float ridge_raw = 1.0 - abs(f1 * 2.0 - 1.0);
-	float ridge = pow(clamp(ridge_raw, 0.0, 1.0), 2.4);
+	float ridge = pow(clamp(ridge_raw, 0.0, 1.0), 3.6);
 
 	// Recessed sinew crevices (dark dried-blood/tendon striations between chitin plates).
 	float crevice_noise = 1.0 - abs(f2 * 2.0 - 1.0);
-	float sinew_mask = smoothstep(0.56, 0.88, (1.0 - ridge) * 0.68 + crevice_noise * 0.42);
+	float sinew_mask = smoothstep(0.60, 0.90, (1.0 - ridge) * 0.65 + crevice_noise * 0.40);
 	// Vertex color red channel (if painted in Blender) boosts sinew recesses cleanly.
-	float vcol_sinew = clamp(1.0 - COLOR.r, 0.0, 1.0) * 0.55;
-	sinew_mask = clamp(max(sinew_mask * 0.72, vcol_sinew), 0.0, 1.0);
+	float vcol_sinew = clamp(1.0 - COLOR.r, 0.0, 1.0) * 0.52;
+	sinew_mask = clamp(max(sinew_mask * 0.64, vcol_sinew), 0.0, 1.0);
 
-	// Blend packed texture albedo with dark wet obsidian carapace + recessed crimson sinew.
-	vec3 base_carapace = mix(carapace_color, ridge_highlight_color, ridge * 0.65);
+	// Blend packed texture albedo with deep ink-charcoal obsidian carapace + recessed crimson sinew.
+	vec3 base_carapace = mix(carapace_color, ridge_highlight_color, ridge * 0.36);
 	vec3 organic_col = mix(base_carapace, sinew_color, sinew_mask);
-	vec3 final_albedo = mix(organic_col, organic_col * mix(vec3(0.75), vec3(1.25), tex_alb), use_textures * 0.65);
+	vec3 final_albedo = mix(organic_col, organic_col * mix(vec3(0.68), vec3(1.18), tex_alb), use_textures * 0.45);
 
-	// Subtle cool-obsidian daylight Fresnel sheen so dark blades read sharply against overcast sky.
+	// Subtle cool steel-slate grazing Fresnel sheen so dark obsidian bevels read crisply without grey washout.
 	vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
 	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float fresnel = pow(1.0 - ndv, 3.6);
-	final_albedo = mix(final_albedo, ridge_highlight_color * 1.35, fresnel * 0.28 * wetness);
+	float fresnel = pow(1.0 - ndv, 4.2);
+	final_albedo = mix(final_albedo, ridge_highlight_color, fresnel * 0.16 * wetness);
 
-	// Wet chitin vs slightly rougher sinew crevices.
+	// Wet ink-black chitin vs slightly rougher sinew crevices.
 	float base_rgh = mix(carapace_roughness, sinew_roughness, sinew_mask);
-	float tex_rgh_mod = mix(1.0, clamp(tex_rgh * 0.45 + 0.75, 0.72, 1.25), use_textures);
-	float final_rgh = clamp(base_rgh * tex_rgh_mod * mix(1.18, 0.86, wetness), 0.11, 0.45);
-	float final_met = mix(carapace_metallic, 0.06, sinew_mask);
+	float tex_rgh_mod = mix(1.0, clamp(tex_rgh * 0.40 + 0.78, 0.76, 1.22), use_textures);
+	float final_rgh = clamp(base_rgh * tex_rgh_mod * mix(1.12, 0.92, wetness), 0.12, 0.48);
+	float final_met = mix(carapace_metallic, 0.04, sinew_mask);
 
 	// Strictly ZERO emission at rest; understated dark-crimson crevice pulse ONLY on active surge.
 	vec3 emission_out = vec3(0.0);
@@ -136,11 +136,11 @@ void fragment() {
 
 	ALBEDO = final_albedo + vec3(_w_guard);
 	NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), tex_nrm, use_textures);
-	NORMAL_MAP_DEPTH = normal_depth * mix(0.7, 1.15, ridge);
+	NORMAL_MAP_DEPTH = normal_depth * mix(0.75, 1.20, ridge);
 	ROUGHNESS = final_rgh;
 	METALLIC = final_met;
-	SPECULAR = mix(0.62, 0.92, wetness * (1.0 - sinew_mask * 0.4));
-	CLEARCOAT = wetness * 0.45 * (1.0 - sinew_mask * 0.5);
-	CLEARCOAT_ROUGHNESS = 0.16;
+	SPECULAR = mix(0.48, 0.68, wetness * (1.0 - sinew_mask * 0.4));
+	CLEARCOAT = wetness * 0.28 * (1.0 - sinew_mask * 0.5);
+	CLEARCOAT_ROUGHNESS = 0.22;
 	EMISSION = emission_out;
 }

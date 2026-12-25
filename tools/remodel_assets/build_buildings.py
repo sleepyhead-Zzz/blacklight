@@ -416,6 +416,194 @@ def _add_facade_wall_grid(
     return parts
 
 
+def _set_roof_top_uv(obj, half_x: float, half_y: float) -> None:
+    """Maps RoofDeck vertices onto [0, 1] x [0, 1] planar XY so parapet/corner grime aligns 1:1."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    uv_layer = bm.loops.layers.uv.verify()
+    span_x = max(half_x * 2.0, 0.01)
+    span_y = max(half_y * 2.0, 0.01)
+    for f in bm.faces:
+        for loop in f.loops:
+            co = loop.vert.co
+            u = max(0.0, min(1.0, (co.x + half_x) / span_x))
+            v = max(0.0, min(1.0, (co.y + half_y) / span_y))
+            loop[uv_layer].uv = (u, v)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def _ensure_r2_building_textures(
+    p_curt_a: Path,
+    p_curt_n: Path,
+    p_curt_r: Path,
+    p_roof_a: Path,
+    p_roof_n: Path,
+    p_roof_r: Path,
+) -> dict[str, Path]:
+    """Synthesizes Round-2 derived storefront/curtain glazing (using office_interior_atlas.png)
+    and deeply weathered rooftop tar-gravel textures into TEX_CACHE_DIR (never modifying frozen PBRs)."""
+    TEX_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    S = 1024
+
+    def _load_rgb_resized(path: Path, size: int = S) -> np.ndarray:
+        im = Image.open(path).convert("RGB").resize((size, size), Image.Resampling.BILINEAR)
+        return np.asarray(im, dtype=np.float32) / 255.0
+
+    def _load_l_resized(path: Path, size: int = S) -> np.ndarray:
+        im = Image.open(path).convert("L").resize((size, size), Image.Resampling.BILINEAR)
+        return np.asarray(im, dtype=np.float32) / 255.0
+
+    def _save_rgb_png(arr: np.ndarray, path: Path) -> Path:
+        Image.fromarray(np.clip(arr * 255.0, 0.0, 255.0).astype(np.uint8), mode="RGB").save(path, optimize=True)
+        return path
+
+    def _save_l_png(arr: np.ndarray, path: Path) -> Path:
+        Image.fromarray(np.clip(arr * 255.0, 0.0, 255.0).astype(np.uint8), mode="L").save(path, optimize=True)
+        return path
+
+    def _height_nrm(h: np.ndarray, strength: float = 2.0) -> np.ndarray:
+        dy = np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)
+        dx = np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)
+        nx, ny, nz = -dx * strength, dy * strength, np.ones_like(h)
+        inv = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-8)
+        return np.clip(np.stack([nx * inv * 0.5 + 0.5, ny * inv * 0.5 + 0.5, nz * inv * 0.5 + 0.5], axis=-1), 0.0, 1.0)
+
+    atlas_path = ROOT / "assets" / "textures" / "custom" / "office_interior_atlas.png"
+    atlas_rgb = _load_rgb_resized(atlas_path, 1024) if atlas_path.exists() else np.full((S, S, 3), 0.18, dtype=np.float32)
+    curt_a = _load_rgb_resized(p_curt_a, S)
+    curt_n = _load_rgb_resized(p_curt_n, S)
+    curt_r = _load_l_resized(p_curt_r, S)
+
+    # Extract the 4 quadrants from the 2x2 office_interior_atlas.png
+    q_tl = atlas_rgb[0:512, 0:512]     # warm dim executive office
+    q_tr = atlas_rgb[0:512, 512:1024]  # cool overcast office floor
+    q_bl = atlas_rgb[512:1024, 0:512]  # stone/marble lobby corridor
+    q_br = atlas_rgb[512:1024, 512:1024]  # dark unlit office
+    quads = [q_bl, q_tr, q_tl, q_br]
+
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32) / float(S)
+
+    # 1) Ground-floor 4-bay storefront glazing w/ dim interior rooms + anodized mullions & transom bar
+    sf_alb = np.zeros((S, S, 3), dtype=np.float32)
+    sf_h = np.ones((S, S), dtype=np.float32)
+    sf_rgh = np.full((S, S), 0.08, dtype=np.float32)
+
+    bay_order = [0, 1, 3, 2]  # lobby, cool office, dark office, warm executive
+    for bi in range(4):
+        x0 = bi * 256
+        x1 = (bi + 1) * 256
+        q = quads[bay_order[bi]]
+        q_bay = np.asarray(
+            Image.fromarray(np.clip(q * 255.0, 0, 255).astype(np.uint8)).resize((256, S), Image.Resampling.BILINEAR),
+            dtype=np.float32,
+        ) / 255.0
+        # Slight cool overcast storefront tint & realistic exterior-to-interior dimming (never self-lit!)
+        q_dim = q_bay * np.array([0.40, 0.44, 0.48], dtype=np.float32) + np.array([0.025, 0.032, 0.042], dtype=np.float32)
+        sf_alb[:, x0:x1] = q_dim
+
+    # Subtle vertical-blind / curtain ripple & sky reflection breakup per glass pane
+    curtain_wave = 0.88 + 0.12 * np.sin(xx * math.pi * 64.0)
+    curtain_zone = ((xx * 4.0) % 1.0 > 0.72) & (yy > 0.18) & (yy < 0.82)
+    sf_alb[curtain_zone] *= curtain_wave[curtain_zone, None] * 0.65
+
+    # Subtle overcast reflection breakup across panes (subtle cool-slate sheen)
+    refl_grad = np.clip(1.0 - yy * 0.85, 0.0, 1.0)[..., None] * (0.045 + 0.035 * np.sin(xx * math.pi * 8.0)[..., None])
+    sf_alb = np.clip(sf_alb + refl_grad * np.array([0.55, 0.62, 0.70], dtype=np.float32), 0.0, 1.0)
+    sf_rgh = np.clip(0.065 + 0.055 * (1.0 - yy) + 0.03 * np.sin(xx * math.pi * 12.0), 0.05, 0.16)
+
+    # Dark anodized storefront mullions: bay outer frames, center door/pane split, transom bar & bottom kickplate
+    mullion_mask = np.zeros((S, S), dtype=bool)
+    u_in_bay = (xx * 4.0) % 1.0
+    mullion_mask |= (u_in_bay < 0.045) | (u_in_bay > 0.955)
+    mullion_mask |= np.abs(u_in_bay - 0.50) < 0.018
+    mullion_mask |= (yy < 0.06) | (yy > 0.84) | (np.abs(yy - 0.25) < 0.018)  # top header, kickplate, transom
+    sf_alb[mullion_mask] = np.array([0.055, 0.058, 0.064], dtype=np.float32)
+    sf_rgh[mullion_mask] = 0.48
+    sf_h[mullion_mask] = 0.92
+    sf_h[~mullion_mask] = 0.35
+    sf_nrm = _height_nrm(sf_h, strength=2.6)
+
+    # 2) Upper-floor OfficeCurtainGlass weaving office_interior_atlas.png behind facade_curtainwall_nyc mullions/blinds
+    oc_alb = curt_a.copy()
+    oc_rgh = np.clip(curt_r * 0.75 + 0.04, 0.05, 0.52)
+    # 4 cols x 3 rows in facade_curtainwall_nyc
+    rows_n, cols_n = 3, 4
+    cw, ch = S // cols_n, S // rows_n
+    for ri in range(rows_n):
+        for ci in range(cols_n):
+            y0, y1 = ri * ch, (ri + 1) * ch
+            x0, x1 = ci * cw, (ci + 1) * cw
+            q = quads[(ri * 3 + ci) % 4]
+            q_cell = np.asarray(
+                Image.fromarray(np.clip(q * 255.0, 0, 255).astype(np.uint8)).resize((cw, ch), Image.Resampling.BILINEAR),
+                dtype=np.float32,
+            ) / 255.0
+            cell_orig = curt_a[y0:y1, x0:x1]
+            cell_lum = np.mean(cell_orig, axis=-1)
+            # Inside glass panes (skip dark mullions/frames where cell_lum < 0.075)
+            pane_mask = np.clip((cell_lum - 0.07) / 0.08, 0.0, 1.0)[..., None]
+            # Dim interior room depth visible through overcast-tinted curtainwall glass + existing blinds
+            interior_dim = q_cell * np.array([0.28, 0.32, 0.36], dtype=np.float32)
+            blended_pane = cell_orig * 0.55 + interior_dim * 0.75
+            oc_alb[y0:y1, x0:x1] = cell_orig * (1.0 - pane_mask) + blended_pane * pane_mask
+            # Reflection roughness breakup per window cell
+            pane_rgh = 0.05 + 0.05 * ((ri + ci) % 2) + 0.03 * (1.0 - cell_lum)
+            oc_rgh[y0:y1, x0:x1] = np.where(pane_mask[..., 0] > 0.35, np.clip(pane_rgh, 0.045, 0.14), np.maximum(oc_rgh[y0:y1, x0:x1], 0.42))
+
+    # 3) Deeply weathered Manhattan TarGravelRoof w/ parapet-corner soot, bulkhead/HVAC grime & damp patches
+    roof_a_raw = _load_rgb_resized(p_roof_a, 512)
+    roof_n_raw = _load_rgb_resized(p_roof_n, 512)
+    roof_r_raw = _load_l_resized(p_roof_r, 512)
+    # Tile 2x2 into 1024x1024 so fine tar-gravel detail stays crisp across a 20x20m roof
+    roof_a = np.tile(roof_a_raw, (2, 2, 1))
+    roof_n = np.tile(roof_n_raw, (2, 2, 1))
+    roof_r = np.tile(roof_r_raw, (2, 2))
+
+    # Darken base gravel from pale tan toward gritty NYC coal-tar bitumen (dark charcoal w/ visible gravel grain)
+    roof_a = roof_a * np.array([0.42, 0.41, 0.40], dtype=np.float32)
+
+    # Edge & corner grime along all 4 parapet walls
+    edge_dist = np.minimum(np.minimum(xx, 1.0 - xx), np.minimum(yy, 1.0 - yy))
+    edge_grime = np.clip(1.0 - edge_dist / 0.14, 0.0, 1.0) ** 1.5
+    corner_dist = np.minimum(
+        np.minimum(np.hypot(xx, yy), np.hypot(1.0 - xx, yy)),
+        np.minimum(np.hypot(xx, 1.0 - yy), np.hypot(1.0 - xx, 1.0 - yy)),
+    )
+    corner_grime = np.clip(1.0 - corner_dist / 0.25, 0.0, 1.0) ** 1.4
+
+    # Localized bitumen/soot grime pads around Bulkhead (0.66, 0.66) & Chiller/Cooling pads (0.28, 0.35) & (0.28, 0.68)
+    pad_bh = np.exp(-(((xx - 0.66) / 0.16) ** 2 + ((yy - 0.66) / 0.14) ** 2))
+    pad_ch = np.exp(-(((xx - 0.28) / 0.14) ** 2 + ((yy - 0.35) / 0.12) ** 2))
+    pad_ct = np.exp(-(((xx - 0.28) / 0.16) ** 2 + ((yy - 0.68) / 0.13) ** 2))
+    equip_grime = np.clip(pad_bh * 0.85 + pad_ch * 0.80 + pad_ct * 0.72, 0.0, 1.0)
+
+    # Organic low-frequency damp tar/water-stain patches
+    patch_noise = np.clip(0.5 + 0.5 * np.sin(xx * 13.0 + np.cos(yy * 9.0) * 1.4) * np.cos(yy * 11.0 - np.sin(xx * 7.0)), 0.0, 1.0)
+    damp_patches = np.clip((patch_noise - 0.58) * 2.4, 0.0, 1.0) * (0.45 + 0.55 * edge_grime)
+
+    # Rolled membrane seam lines + dark tar repair seams
+    seam_lines = np.clip(1.0 - np.minimum((yy * 6.0) % 1.0, 1.0 - ((yy * 6.0) % 1.0)) / 0.014, 0.0, 1.0)
+
+    total_soot = np.clip(edge_grime * 0.62 + corner_grime * 0.52 + equip_grime * 0.58 + seam_lines * 0.45 + damp_patches * 0.36, 0.0, 0.88)
+    tar_dark = np.array([0.036, 0.037, 0.039], dtype=np.float32)
+    roof_alb = roof_a * (1.0 - total_soot[..., None]) + tar_dark * total_soot[..., None]
+    roof_rgh = np.clip(roof_r * 0.22 + 0.76 - damp_patches * 0.42 - seam_lines * 0.25 - equip_grime * 0.18, 0.26, 0.94)
+
+    return {
+        "sf_a": _save_rgb_png(sf_alb, TEX_CACHE_DIR / "r2_storefront_glass_albedo.png"),
+        "sf_n": _save_rgb_png(sf_nrm, TEX_CACHE_DIR / "r2_storefront_glass_normal.png"),
+        "sf_r": _save_l_png(sf_rgh, TEX_CACHE_DIR / "r2_storefront_glass_roughness.png"),
+        "oc_a": _save_rgb_png(oc_alb, TEX_CACHE_DIR / "r2_office_curtain_albedo.png"),
+        "oc_n": p_curt_n,
+        "oc_r": _save_l_png(oc_rgh, TEX_CACHE_DIR / "r2_office_curtain_roughness.png"),
+        "roof_a": _save_rgb_png(roof_alb, TEX_CACHE_DIR / "r2_rooftop_tar_weathered_albedo.png"),
+        "roof_n": _save_rgb_png(roof_n, TEX_CACHE_DIR / "r2_rooftop_tar_weathered_normal.png"),
+        "roof_r": _save_l_png(roof_rgh, TEX_CACHE_DIR / "r2_rooftop_tar_weathered_roughness.png"),
+    }
+
+
 def _add_roof_and_parapet(
     BpyEnv,
     half_x: float,
@@ -436,7 +624,7 @@ def _add_roof_and_parapet(
     span_x = half_x * 2.0
     span_y = half_y * 2.0
     roof = BpyEnv.add_box("RoofDeck", (span_x - 0.25, span_y - 0.25, 0.26), (0.0, 0.0, roof_z - 0.13), roof_mat)
-    BpyEnv.box_uv(roof, 0.16)
+    _set_roof_top_uv(roof, half_x, half_y)
     parts.append(roof)
 
     if cornice_overhang > 0.01:
@@ -475,6 +663,16 @@ def _add_roof_and_parapet(
     parts.append(BpyEnv.add_box("CopingW", (pt + 0.14, span_y - pt * 1.8, 0.18), (-half_x + pt * 0.5, 0.0, cz), trim_mat))
 
     m_acc = metal_mat or trim_mat
+    # Dark tar cant-strip flashing perimeter along inside base of parapets for crisp roof grounding
+    pt_in = 0.46
+    flash_h = 0.22
+    flash_w = 0.16
+    fz = roof_z + flash_h * 0.5
+    parts.append(BpyEnv.add_box("FlashN", (span_x - pt_in * 2.0, flash_w, flash_h), (0.0, half_y - pt_in - flash_w * 0.5, fz), m_acc))
+    parts.append(BpyEnv.add_box("FlashS", (span_x - pt_in * 2.0, flash_w, flash_h), (0.0, -half_y + pt_in + flash_w * 0.5, fz), m_acc))
+    parts.append(BpyEnv.add_box("FlashE", (flash_w, span_y - pt_in * 2.0, flash_h), (half_x - pt_in - flash_w * 0.5, 0.0, fz), m_acc))
+    parts.append(BpyEnv.add_box("FlashW", (flash_w, span_y - pt_in * 2.0, flash_h), (-half_x + pt_in + flash_w * 0.5, 0.0, fz), m_acc))
+
     if add_bulkhead:
         bmat = bulkhead_mat or wall_mat
         bw = min(span_x * 0.28, 4.8)
@@ -482,10 +680,14 @@ def _add_roof_and_parapet(
         bh = 3.1
         bx, by = span_x * 0.16, span_y * 0.16
         parts.append(BpyEnv.add_box("RoofBulkhead", (bw, bd, bh), (bx, by, roof_z + bh * 0.5), bmat))
+        parts.append(BpyEnv.add_box("BulkheadFlash", (bw + 0.22, bd + 0.22, 0.24), (bx, by, roof_z + 0.12), m_acc))
         parts.append(BpyEnv.add_box("BulkheadCoping", (bw + 0.24, bd + 0.24, 0.18), (bx, by, roof_z + bh + 0.09), trim_mat))
         parts.append(BpyEnv.add_box("BulkheadDoor", (1.05, 0.10, 2.15), (bx, by - bd * 0.5 - 0.04, roof_z + 1.08), m_acc))
-        # Rooftop condenser fan unit & exhaust vent pipe beside bulkhead
-        parts.append(BpyEnv.add_box("RoofChiller", (2.1, 1.4, 1.15), (-span_x * 0.22, -span_y * 0.15, roof_z + 0.58), m_acc, bevel=0.03))
+        # Rooftop condenser fan unit, base curb & exhaust vent pipe beside bulkhead
+        cx, cy = -span_x * 0.22, -span_y * 0.15
+        parts.append(BpyEnv.add_box("ChillerCurb", (2.3, 1.6, 0.18), (cx, cy, roof_z + 0.09), m_acc))
+        parts.append(BpyEnv.add_box("RoofChiller", (2.1, 1.4, 1.15), (cx, cy, roof_z + 0.66), m_acc, bevel=0.03))
+        parts.append(BpyEnv.add_box("RoofConduit", (abs(bx - cx), 0.14, 0.14), ((bx + cx) * 0.5, cy + 0.55, roof_z + 0.07), m_acc))
         parts.append(BpyEnv.add_cyl("VentStack", 0.24, 0.24, 1.8, 10, (-span_x * 0.26, span_y * 0.22, roof_z + 0.90), m_acc))
 
     if add_chimneys:
@@ -522,12 +724,21 @@ def _add_storefront_ground(
     recess = 0.52
 
     core_mat = shutter_mat if (is_industrial_shutters and shutter_mat) else glass_mat
-    parts.append(BpyEnv.add_box(
-        "GroundCore",
-        (span_x - recess * 2.0, span_y - recess * 2.0, ground_h - 0.10),
-        (0.0, 0.0, ground_h * 0.5),
-        core_mat,
-    ))
+    if is_industrial_shutters:
+        parts.append(BpyEnv.add_box(
+            "GroundCore",
+            (span_x - recess * 2.0, span_y - recess * 2.0, ground_h - 0.10),
+            (0.0, 0.0, ground_h * 0.5),
+            core_mat,
+        ))
+    else:
+        # Align 4 storefront bays 1:1 with the 4 ground pilasters so interior depth & mullions fit cleanly
+        parts.append(_add_uv_mapped_facade_box(
+            bmesh, bpy, Vector,
+            half_x - recess, half_y - recess, 0.05, ground_h - 0.15,
+            u_tiles_x=1.0, u_tiles_y=1.0, v_tiles=1.0,
+            mat=core_mat, name="GroundCore",
+        ))
     plinth_h = 0.68
     parts.append(BpyEnv.add_box("BasePlinth", (span_x + 0.10, span_y + 0.10, plinth_h), (0.0, 0.0, plinth_h * 0.5), trim_mat))
     ent_h = 0.66
@@ -670,16 +881,18 @@ def build_all_buildings(only_bldgs: set[str] | None = None) -> None:
             export_yup=True,
         )
 
+    r2_tex = _ensure_r2_building_textures(p_curt_a, p_curt_n, p_curt_r, p_roof_a, p_roof_n, p_roof_r)
+
     def _shared_mats():
-        # Ultra-glossy dark reflective Manhattan window glass (roughness 0.06, strong sky reflection!)
+        # Storefront/overcast glazing weaving office_interior_atlas.png dim interior depth & mullions (0.0 emission)
         glass_day = BpyEnv.make_pbr_mat(
-            "OvercastSkyGlass", (0.10, 0.14, 0.18), 0.06, 0.36,
-            p_curt_a, p_curt_n, p_curt_r, uv_scale=1.0, normal_strength=0.45,
-            coat_weight=0.88, coat_roughness=0.04,
+            "OvercastSkyGlass", (0.20, 0.24, 0.28), 0.08, 0.28,
+            r2_tex["sf_a"], r2_tex["sf_n"], r2_tex["sf_r"], uv_scale=1.0, normal_strength=0.65,
+            coat_weight=0.90, coat_roughness=0.04,
         )
         roof_mat = BpyEnv.make_pbr_mat(
-            "TarGravelRoof", (0.20, 0.20, 0.21), 0.86, 0.02,
-            p_roof_a, p_roof_n, p_roof_r, uv_scale=1.0,
+            "TarGravelRoof", (0.14, 0.14, 0.145), 0.88, 0.02,
+            r2_tex["roof_a"], r2_tex["roof_n"], r2_tex["roof_r"], uv_scale=1.0, normal_strength=1.1,
         )
         iron_mat = BpyEnv.make_pbr_mat(
             "DarkNYCStencilIron", (0.10, 0.105, 0.115), 0.48, 0.76,
@@ -757,8 +970,8 @@ def build_all_buildings(only_bldgs: set[str] | None = None) -> None:
         conc_mat = BpyEnv.make_pbr_mat("MidtownConcrete", (0.42, 0.44, 0.46), 0.84, 0.04, p_conc_a, p_conc_n, p_conc_r, tint=(0.60, 0.62, 0.64))
         granite_mat = BpyEnv.make_pbr_mat("LobbyGranite", (0.20, 0.21, 0.23), 0.42, 0.14, p_conc_a, p_conc_n, p_conc_r, tint=(0.34, 0.36, 0.38))
         curt_glass = BpyEnv.make_pbr_mat(
-            "OfficeCurtainGlass", (0.14, 0.18, 0.22), 0.055, 0.42,
-            p_curt_a, p_curt_n, p_curt_r, uv_scale=1.0, normal_strength=0.50,
+            "OfficeCurtainGlass", (0.22, 0.26, 0.30), 0.06, 0.36,
+            r2_tex["oc_a"], r2_tex["oc_n"], r2_tex["oc_r"], uv_scale=1.0, normal_strength=0.55,
             coat_weight=0.92, coat_roughness=0.035,
         )
         louver_mat = BpyEnv.make_pbr_mat("MechLouvers", (0.18, 0.20, 0.22), 0.56, 0.66, p_corr_a, p_corr_n, p_corr_r, tint=(0.32, 0.34, 0.36))
@@ -766,7 +979,7 @@ def build_all_buildings(only_bldgs: set[str] | None = None) -> None:
         parts = []
         parts += _add_storefront_ground(
             bmesh, bpy, Vector, BpyEnv,
-            10.0, 10.0, 5.4, 4, granite_mat, curt_glass, conc_mat, iron_mat,
+            10.0, 10.0, 5.4, 4, granite_mat, glass_mat, conc_mat, iron_mat,
             awning_mats=[aw_mats[2]], sign_mat=sign_mat,
         )
         # Deep 3D recessed window alcoves (0.34m recess!) framing glossy dark varied-blind curtainwall glass!
@@ -778,19 +991,20 @@ def build_all_buildings(only_bldgs: set[str] | None = None) -> None:
             add_sills=True, add_lintels=False, add_center_mullion=True, add_transom_bar=True,
             add_stringcourse_every=3,
         )
-        # Mechanical recessed louver floor (29.2m .. 32.8m) + concrete structural fins
-        parts.append(BpyEnv.add_box("MechCore", (18.2, 18.2, 3.6), (0.0, 0.0, 31.0), louver_mat))
+        # Mechanical recessed louver floor (29.2m .. 32.52m, strictly below RoofDeck bottom 32.54m to prevent Z-fighting!)
+        parts.append(BpyEnv.add_box("MechCore", (18.2, 18.2, 3.32), (0.0, 0.0, 30.86), louver_mat))
         for sx in (-9.65, 0.0, 9.65):
             for sy in (-9.65, 9.65):
-                parts.append(BpyEnv.add_box("MechFin", (0.76, 0.76, 3.6), (sx, sy, 31.0), conc_mat))
+                parts.append(BpyEnv.add_box("MechFin", (0.76, 0.76, 3.45), (sx, sy, 30.92), conc_mat))
         parts += _add_roof_and_parapet(
             BpyEnv, 10.0, 10.0, 32.8, 1.35, 0.32, roof_mat, conc_mat, granite_mat,
             metal_mat=iron_mat, add_bulkhead=True, bulkhead_mat=conc_mat,
         )
-        # Twin industrial rooftop HVAC cooling tower drums
+        # Twin industrial rooftop HVAC cooling tower drums w/ dark tar base curbs
         for cx in (-4.4, -1.6):
-            parts.append(BpyEnv.add_box("CoolingUnit", (2.2, 2.2, 2.4), (cx, 3.6, 34.0), louver_mat, bevel=0.04))
-            parts.append(BpyEnv.add_cyl("CoolingFan", 0.85, 0.85, 0.45, 14, (cx, 3.6, 35.35), iron_mat))
+            parts.append(BpyEnv.add_box("CoolingCurb", (2.4, 2.4, 0.16), (cx, 3.6, 32.88), iron_mat))
+            parts.append(BpyEnv.add_box("CoolingUnit", (2.2, 2.2, 2.4), (cx, 3.6, 34.08), louver_mat, bevel=0.04))
+            parts.append(BpyEnv.add_cyl("CoolingFan", 0.85, 0.85, 0.45, 14, (cx, 3.6, 35.43), iron_mat))
 
         joined = BpyEnv.join_objects(parts, "NYCBldgMidtownOffice")
         BpyEnv.normalize_and_ground([joined], target_height=None, center_xy=True)

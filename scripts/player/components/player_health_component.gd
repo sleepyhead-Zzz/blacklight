@@ -45,7 +45,7 @@ func _physics_process(delta: float) -> void:
 		_sync_state()
 
 
-func apply_damage(info: DamageInfo, damage_reduction: float = 0.0) -> float:
+func apply_damage(info: DamageInfo, damage_reduction: float = 0.0, is_blocked: bool = false) -> float:
 	if info == null or is_dead_flag or invulnerable_timer > 0.0:
 		return 0.0
 	var clamped_red: float = clampf(damage_reduction * (1.0 - info.armor_pierce * 0.35), 0.0, 0.85)
@@ -64,6 +64,7 @@ func apply_damage(info: DamageInfo, damage_reduction: float = 0.0) -> float:
 	if GameEventBus.instance != null:
 		var payload: Dictionary = info.to_dict()
 		payload["final_amount"] = final_damage
+		payload["blocked"] = is_blocked
 		GameEventBus.instance.damage_dealt.emit(get_parent(), payload)
 		if final_damage >= 10.0:
 			GameEventBus.instance.camera_shake_requested.emit(clampf(final_damage / 45.0, 0.15, 0.55))

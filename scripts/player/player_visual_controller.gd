@@ -9,6 +9,7 @@ extends Node3D
 
 const SUIT_SHADER: Shader = preload("res://shaders/blacklight_suit.gdshader")
 const WEAPON_SHADER: Shader = preload("res://shaders/biomass_weapon.gdshader")
+const WHIPFIST_SEGMENT_GLB_PATH: String = "res://assets/remodeled/weapons/whipfist_segment.glb"
 
 @export var sprint_lean_deg: float = 12.0
 @export var air_dash_lean_deg: float = 18.0
@@ -16,9 +17,12 @@ const WEAPON_SHADER: Shader = preload("res://shaders/biomass_weapon.gdshader")
 @export var land_squash_amount: float = 0.22
 @export var pose_lerp_speed: float = 12.0
 @export var weapon_morph_duration: float = 0.22
+@export var whipfist_segment_count: int = 16
+@export var whipfist_segment_step: float = 0.30
 
 @onready var model_slot: Node3D = $ModelSlot
 
+var _owner_player: Node = null
 var _current_state: StringName = &"IdleState"
 var _horizontal_speed: float = 0.0
 var _jump_charge_ratio: float = 0.0
@@ -61,8 +65,19 @@ var _weapon_morph_progress: float = 1.0
 var _weapon_surge: float = 0.0
 var _current_disguise_path: String = ""
 
+# Dedicated articulated Whipfist lash container (kept separate from _weapon_instances)
+var _whip_container: Node3D = null
+var _whip_segments: Array[Node3D] = []
+var _whip_materials: Array[ShaderMaterial] = []
+var _whip_active: bool = false
+var _whip_showcase_pinned: bool = false
+var _whip_elapsed: float = 0.0
+var _whip_duration: float = 0.46
+var _whip_attack_type: StringName = &"light"
+
 
 func _ready() -> void:
+	_resolve_owner_player()
 	_setup_rigged_character()
 
 	if GameEventBus.instance != null:
@@ -74,6 +89,8 @@ func _ready() -> void:
 			GameEventBus.instance.player_heavy_landed.connect(_on_player_heavy_landed)
 		if not GameEventBus.instance.power_changed.is_connected(_on_power_changed):
 			GameEventBus.instance.power_changed.connect(_on_power_changed)
+		if not GameEventBus.instance.attack_performed.is_connected(_on_attack_performed):
+			GameEventBus.instance.attack_performed.connect(_on_attack_performed)
 
 
 func _exit_tree() -> void:
@@ -86,6 +103,21 @@ func _exit_tree() -> void:
 			GameEventBus.instance.player_heavy_landed.disconnect(_on_player_heavy_landed)
 		if GameEventBus.instance.power_changed.is_connected(_on_power_changed):
 			GameEventBus.instance.power_changed.disconnect(_on_power_changed)
+		if GameEventBus.instance.attack_performed.is_connected(_on_attack_performed):
+			GameEventBus.instance.attack_performed.disconnect(_on_attack_performed)
+	for wmat: ShaderMaterial in _weapon_materials:
+		if wmat != null:
+			wmat.shader = null
+	_weapon_materials.clear()
+	for smat: ShaderMaterial in _whip_materials:
+		if smat != null:
+			smat.shader = null
+	_whip_materials.clear()
+	if _suit_mat != null:
+		_suit_mat.shader = null
+		_suit_mat = null
+	_whip_segments.clear()
+	_whip_container = null
 
 
 func _setup_rigged_character() -> void:
@@ -195,6 +227,13 @@ func play_action_animation(anim_name: String, speed_scale: float = 1.0) -> void:
 func clear_action_animation() -> void:
 	_action_anim_override = ""
 	_action_anim_speed = 1.0
+	_retract_whipfist_lash()
+
+
+func trigger_whipfist_showcase() -> void:
+	play_action_animation("Whip_Lash", 0.15)
+	trigger_weapon_surge(0.42)
+	_trigger_whipfist_lash(&"heavy", true)
 
 
 func trigger_weapon_surge(intensity: float = 0.6) -> void:
@@ -207,6 +246,8 @@ func sync_power_visuals(offensive_id: StringName, defensive_id: StringName) -> v
 	var changed: bool = (_active_offensive_id != offensive_id) or (_active_defensive_id != defensive_id)
 	_active_offensive_id = offensive_id
 	_active_defensive_id = defensive_id
+	if changed or offensive_id != &"whipfist":
+		_retract_whipfist_lash()
 	if changed:
 		_weapon_morph_progress = 0.0
 		_refresh_weapon_meshes()
@@ -221,11 +262,144 @@ func get_active_weapon_nodes() -> Array[Node3D]:
 	return active
 
 
+func _resolve_owner_player() -> void:
+	var cur: Node = get_parent()
+	while cur != null:
+		if cur is Player or cur.is_in_group(&"player"):
+			_owner_player = cur
+			return
+		cur = cur.get_parent()
+
+
 func _on_power_changed(slot: StringName, power_id: StringName) -> void:
 	if slot == &"offensive":
 		sync_power_visuals(power_id, _active_defensive_id)
 	elif slot == &"defensive":
 		sync_power_visuals(_active_offensive_id, power_id)
+
+
+func _on_attack_performed(attacker: Node, attack_type: StringName, power_id: StringName) -> void:
+	if _owner_player == null:
+		_resolve_owner_player()
+	if _owner_player == null or attacker != _owner_player:
+		return
+	if power_id == &"whipfist":
+		_trigger_whipfist_lash(attack_type, false)
+
+
+func _ensure_whipfist_chain() -> void:
+	if _whip_container == null or not is_instance_valid(_whip_container):
+		_whip_container = Node3D.new()
+		_whip_container.name = "WhipfistLashContainer"
+		_whip_container.visible = false
+		add_child(_whip_container)
+	if not _whip_segments.is_empty():
+		return
+	if not ResourceLoader.exists(WHIPFIST_SEGMENT_GLB_PATH):
+		return
+	var packed: PackedScene = ResourceLoader.load(WHIPFIST_SEGMENT_GLB_PATH) as PackedScene
+	if packed == null:
+		return
+	var seg_total: int = maxi(whipfist_segment_count, 6)
+	for i: int in range(seg_total):
+		var raw_seg: Node = packed.instantiate()
+		if raw_seg == null:
+			continue
+		var cleaned: Node = DropinAssetLoader.strip_colliders_safe(raw_seg)
+		var seg_node: Node3D = cleaned as Node3D
+		if seg_node == null:
+			if cleaned != null:
+				cleaned.free()
+			continue
+		seg_node.name = "WhipfistSegment_%02d" % i
+		seg_node.visible = false
+		_apply_weapon_shader(seg_node, false, true)
+		_whip_container.add_child(seg_node)
+		_whip_segments.append(seg_node)
+
+
+func _trigger_whipfist_lash(attack_type: StringName, showcase_pinned: bool) -> void:
+	_ensure_whipfist_chain()
+	_whip_active = true
+	_whip_showcase_pinned = showcase_pinned
+	_whip_attack_type = attack_type
+	_whip_duration = 0.52 if attack_type == &"heavy" else 0.42
+	_whip_elapsed = _whip_duration * 0.42 if showcase_pinned else 0.0
+	_pose_whipfist_chain(0.88 if showcase_pinned else 0.35)
+
+
+func _retract_whipfist_lash() -> void:
+	_whip_active = false
+	_whip_showcase_pinned = false
+	_whip_elapsed = 0.0
+	if _whip_container != null and is_instance_valid(_whip_container):
+		_whip_container.visible = false
+	for seg: Node3D in _whip_segments:
+		if seg != null and is_instance_valid(seg):
+			seg.visible = false
+
+
+func _pose_whipfist_chain(extension_ratio: float) -> void:
+	if _whip_container == null or not is_instance_valid(_whip_container) or _whip_segments.is_empty():
+		return
+	var active_ext: float = clampf(extension_ratio, 0.0, 1.0)
+	if active_ext <= 0.01:
+		_retract_whipfist_lash()
+		return
+	_whip_container.visible = true
+
+	var origin_local: Vector3 = Vector3(0.32, 0.32, -0.35)
+	if _right_hand_mount != null and is_instance_valid(_right_hand_mount):
+		origin_local = to_local(_right_hand_mount.global_position)
+	_whip_container.position = origin_local
+
+	var seg_count: int = _whip_segments.size()
+	var wave_phase: float = 0.65 if _whip_showcase_pinned else (_pose_time * 9.5)
+	var wt: float = clampf(_whip_elapsed / maxf(_whip_duration, 0.05), 0.0, 1.0)
+	var sweep_arc: float = 0.24 if _whip_showcase_pinned else (0.30 * sin(wt * PI))
+	var curve_pts: Array[Vector3] = []
+	curve_pts.resize(seg_count + 1)
+	curve_pts[0] = Vector3.ZERO
+	var cursor: Vector3 = Vector3.ZERO
+	for idx: int in range(seg_count):
+		var u_mid: float = (float(idx) + 0.5) / float(seg_count)
+		var seg_scale_m: float = lerpf(1.12, 0.55, pow(u_mid, 0.85))
+		var step_len: float = whipfist_segment_step * seg_scale_m * 0.95 * active_ext
+		var s_env: float = sin(u_mid * PI * 0.92)
+		var lat_x: float = (
+			sin(u_mid * PI * 1.90 - wave_phase) * 0.42 * s_env
+			- sweep_arc * pow(u_mid, 1.20) * 0.85
+		)
+		var arc_y: float = (
+			sin(u_mid * PI * 2.15 + 0.15 - wave_phase * 0.35) * 0.56 * s_env
+			+ 0.14 * sin(u_mid * PI)
+		)
+		var dir: Vector3 = Vector3(lat_x, arc_y, -1.0).normalized()
+		cursor += dir * step_len
+		curve_pts[idx + 1] = cursor
+
+	for idx: int in range(seg_count):
+		var seg: Node3D = _whip_segments[idx]
+		if seg == null or not is_instance_valid(seg):
+			continue
+		var u: float = float(idx) / float(maxi(seg_count - 1, 1))
+		var p0: Vector3 = curve_pts[idx]
+		var p1: Vector3 = curve_pts[idx + 1]
+		var dir: Vector3 = p1 - p0
+		if dir.length_squared() < 0.00001:
+			dir = Vector3.FORWARD
+		else:
+			dir = dir.normalized()
+		var up_y: Vector3 = dir
+		var ref_axis: Vector3 = Vector3.UP if absf(up_y.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
+		var right_x: Vector3 = up_y.cross(ref_axis).normalized()
+		var fwd_z: Vector3 = right_x.cross(up_y).normalized()
+		var seg_scale: float = lerpf(1.12, 0.55, pow(u, 0.85)) * lerpf(0.68, 1.0, active_ext)
+		var twist_angle: float = u * PI * 2.4 + wave_phase * 0.5
+		var seg_basis: Basis = Basis(right_x, up_y, fwd_z).rotated(up_y, twist_angle).scaled(Vector3.ONE * seg_scale)
+		seg.visible = true
+		seg.position = p0
+		seg.basis = seg_basis
 
 
 func _strip_colliders(root: Node) -> void:
@@ -341,6 +515,7 @@ func _bone_scale_comp(skel: Skeleton3D) -> Vector3:
 
 
 func _clear_weapon_mounts() -> void:
+	_retract_whipfist_lash()
 	for k_v: Variant in _weapon_instances.keys():
 		var inst: Node3D = _weapon_instances[k_v] as Node3D
 		if inst != null and is_instance_valid(inst):
@@ -447,7 +622,7 @@ func _set_armor_undersuit_active(active: bool) -> void:
 				for si: int in range(sc):
 					var base_m: Material = mi.mesh.surface_get_material(si)
 					var mname: String = base_m.resource_name.to_lower() if base_m != null else ""
-					if mname.contains("shirt") or mname.contains("hoodie") or mname.contains("skin") or mname.contains("eye") or mname.contains("jacket"):
+					if mname.contains("shirt") or mname.contains("hoodie") or mname.contains("skin") or mname.contains("eye") or mname.contains("jacket") or mname.contains("stripe") or mname.contains("cuff"):
 						mi.set_surface_override_material(si, _armor_undersuit_mat if active else null)
 		for child: Node in n.get_children():
 			stack.append(child)
@@ -506,7 +681,7 @@ func _find_node_by_name_ci(root: Node, target_lower: String) -> Node3D:
 	return null
 
 
-func _apply_weapon_shader(root: Node, is_armor: bool = false) -> void:
+func _apply_weapon_shader(root: Node, is_armor: bool = false, is_whip_segment: bool = false) -> void:
 	if WEAPON_SHADER == null:
 		return
 	var stack: Array[Node] = [root]
@@ -523,46 +698,51 @@ func _apply_weapon_shader(root: Node, is_armor: bool = false) -> void:
 				var src_std: StandardMaterial3D = mi.mesh.surface_get_material(si) as StandardMaterial3D
 				var mname: String = src_std.resource_name.to_lower() if src_std != null else ""
 				if is_armor:
-					# Matte-satin dark gunmetal exo-armor (roughness 0.36..0.46, CLEARCOAT <= 0.10 — zero bowling-ball glare!)
+					# Wet-obsidian chitin exo-armor with cool steel-slate specular highlights (zero bronze glare, 0.0 idle emission)
 					if mname.contains("edge"):
-						mat.set_shader_parameter("carapace_color", Color(0.095, 0.105, 0.122))
-						mat.set_shader_parameter("ridge_highlight_color", Color(0.24, 0.26, 0.30))
-						mat.set_shader_parameter("carapace_metallic", 0.62)
-						mat.set_shader_parameter("carapace_roughness", 0.34)
-						mat.set_shader_parameter("wetness", 0.22)
+						mat.set_shader_parameter("carapace_color", Color(0.11, 0.12, 0.145))
+						mat.set_shader_parameter("ridge_highlight_color", Color(0.28, 0.30, 0.35))
+						mat.set_shader_parameter("carapace_metallic", 0.76)
+						mat.set_shader_parameter("carapace_roughness", 0.22)
+						mat.set_shader_parameter("wetness", 0.55)
+						mat.set_shader_parameter("use_textures", 0.74)
 					elif mname.contains("sinew"):
-						mat.set_shader_parameter("carapace_color", Color(0.08, 0.022, 0.024))
-						mat.set_shader_parameter("ridge_highlight_color", Color(0.14, 0.032, 0.030))
-						mat.set_shader_parameter("sinew_color", Color(0.13, 0.024, 0.026))
+						mat.set_shader_parameter("carapace_color", Color(0.085, 0.016, 0.018))
+						mat.set_shader_parameter("ridge_highlight_color", Color(0.14, 0.028, 0.028))
+						mat.set_shader_parameter("sinew_color", Color(0.12, 0.018, 0.020))
 						mat.set_shader_parameter("carapace_metallic", 0.06)
-						mat.set_shader_parameter("carapace_roughness", 0.44)
-						mat.set_shader_parameter("wetness", 0.20)
+						mat.set_shader_parameter("carapace_roughness", 0.36)
+						mat.set_shader_parameter("wetness", 0.42)
 					else:
-						mat.set_shader_parameter("carapace_color", Color(0.056, 0.062, 0.074))
-						mat.set_shader_parameter("ridge_highlight_color", Color(0.165, 0.180, 0.205))
-						mat.set_shader_parameter("carapace_metallic", 0.50)
-						mat.set_shader_parameter("carapace_roughness", 0.42)
-						mat.set_shader_parameter("wetness", 0.22)
+						mat.set_shader_parameter("carapace_color", Color(0.012, 0.013, 0.016))
+						mat.set_shader_parameter("ridge_highlight_color", Color(0.14, 0.16, 0.20))
+						mat.set_shader_parameter("carapace_metallic", 0.18)
+						mat.set_shader_parameter("carapace_roughness", 0.26)
+						mat.set_shader_parameter("wetness", 0.62)
+						mat.set_shader_parameter("use_textures", 0.64)
 				elif mname.contains("edge"):
-					# Continuous forged silver-steel cutting bevel on Blade & Claws!
-					mat.set_shader_parameter("carapace_color", Color(0.18, 0.195, 0.22))
-					mat.set_shader_parameter("ridge_highlight_color", Color(0.42, 0.45, 0.50))
-					mat.set_shader_parameter("carapace_metallic", 0.78)
-					mat.set_shader_parameter("carapace_roughness", 0.18)
-					mat.set_shader_parameter("wetness", 0.72)
+					# Tempered forged-steel cutting bevel contrasting sharply against wet-obsidian blade spine!
+					mat.set_shader_parameter("carapace_color", Color(0.12, 0.135, 0.16))
+					mat.set_shader_parameter("ridge_highlight_color", Color(0.32, 0.35, 0.40))
+					mat.set_shader_parameter("carapace_metallic", 0.80)
+					mat.set_shader_parameter("carapace_roughness", 0.15)
+					mat.set_shader_parameter("wetness", 0.75)
+					mat.set_shader_parameter("use_textures", 0.72)
 				elif mname.contains("sinew"):
-					mat.set_shader_parameter("carapace_color", Color(0.11, 0.020, 0.022))
-					mat.set_shader_parameter("ridge_highlight_color", Color(0.18, 0.032, 0.030))
-					mat.set_shader_parameter("sinew_color", Color(0.17, 0.024, 0.026))
+					mat.set_shader_parameter("carapace_color", Color(0.095, 0.016, 0.018))
+					mat.set_shader_parameter("ridge_highlight_color", Color(0.16, 0.026, 0.026))
+					mat.set_shader_parameter("sinew_color", Color(0.15, 0.020, 0.022))
 					mat.set_shader_parameter("carapace_metallic", 0.06)
-					mat.set_shader_parameter("carapace_roughness", 0.36)
-					mat.set_shader_parameter("wetness", 0.48)
+					mat.set_shader_parameter("carapace_roughness", 0.34)
+					mat.set_shader_parameter("wetness", 0.52)
 				else:
-					mat.set_shader_parameter("carapace_color", Color(0.034, 0.037, 0.045))
-					mat.set_shader_parameter("ridge_highlight_color", Color(0.135, 0.145, 0.165))
-					mat.set_shader_parameter("carapace_metallic", 0.46)
-					mat.set_shader_parameter("carapace_roughness", 0.26)
-					mat.set_shader_parameter("wetness", 0.62)
+					mat.set_shader_parameter("carapace_color", Color(0.012, 0.013, 0.016))
+					mat.set_shader_parameter("ridge_highlight_color", Color(0.14, 0.16, 0.20))
+					mat.set_shader_parameter("carapace_metallic", 0.18)
+					mat.set_shader_parameter("carapace_roughness", 0.24)
+					mat.set_shader_parameter("wetness", 0.76)
+					mat.set_shader_parameter("normal_depth", 1.30)
+					mat.set_shader_parameter("use_textures", 0.62)
 				if src_std != null:
 					if src_std.albedo_texture != null:
 						mat.set_shader_parameter("albedo_tex", src_std.albedo_texture)
@@ -571,7 +751,10 @@ func _apply_weapon_shader(root: Node, is_armor: bool = false) -> void:
 					if src_std.roughness_texture != null:
 						mat.set_shader_parameter("roughness_tex", src_std.roughness_texture)
 				mi.set_surface_override_material(si, mat)
-				_weapon_materials.append(mat)
+				if is_whip_segment:
+					_whip_materials.append(mat)
+				else:
+					_weapon_materials.append(mat)
 		for child: Node in n.get_children():
 			stack.append(child)
 
@@ -824,6 +1007,26 @@ func _process(delta: float) -> void:
 		if wmat != null:
 			wmat.set_shader_parameter("morph_progress", _weapon_morph_progress)
 			wmat.set_shader_parameter("surge_intensity", _weapon_surge)
+	for smat: ShaderMaterial in _whip_materials:
+		if smat != null:
+			smat.set_shader_parameter("morph_progress", 1.0)
+			smat.set_shader_parameter("surge_intensity", _weapon_surge)
+
+	if _whip_active:
+		if _whip_showcase_pinned:
+			_pose_whipfist_chain(0.88)
+		else:
+			_whip_elapsed += delta
+			var wt: float = clampf(_whip_elapsed / maxf(_whip_duration, 0.05), 0.0, 1.0)
+			if wt >= 1.0:
+				_retract_whipfist_lash()
+			else:
+				var ext: float = 1.0
+				if wt < 0.24:
+					ext = lerpf(0.35, 1.0, ease(wt / 0.24, 0.35))
+				elif wt > 0.72:
+					ext = lerpf(1.0, 0.0, (wt - 0.72) / 0.28)
+				_pose_whipfist_chain(ext)
 
 	if _coat_tail_left != null and _coat_tail_right != null:
 		var flutter := sin(_pose_time * 11.0) * 0.05 * clampf(_horizontal_speed / 12.0, 0.1, 1.0)

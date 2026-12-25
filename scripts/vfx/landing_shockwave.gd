@@ -111,6 +111,7 @@ func _setup_layers() -> void:
 	# 1. Ground-only shattered asphalt CraterDecal (cull_mask=2 -> never stains boots/vehicles).
 	if crater_decal != null:
 		crater_decal.cull_mask = 2
+		crater_decal.position = Vector3(0.0, 0.0, -1.2)
 		if ResourceLoader.exists("res://assets/textures/custom/crater_decal_albedo.png"):
 			crater_decal.texture_albedo = load("res://assets/textures/custom/crater_decal_albedo.png")
 		if ResourceLoader.exists("res://assets/textures/custom/crater_decal_normal.png"):
@@ -152,7 +153,8 @@ func _setup_layers() -> void:
 			var chunk: MeshInstance3D = MeshInstance3D.new()
 			chunk.name = "ConcreteChunk_%d" % i
 			chunk.mesh = _build_concrete_chunk_mesh(slab_w, slab_h, slab_d, float(i) * 1.7 + 0.5)
-			chunk.position = Vector3(cos(angle) * r_dist, target_y, sin(angle) * r_dist)
+			var chunk_z: float = minf(-1.95 + sin(angle) * r_dist * 0.78, -0.35)
+			chunk.position = Vector3(cos(angle) * r_dist, target_y, chunk_z)
 			var outward_tilt: float = deg_to_rad(lerpf(18.0, 46.0, absf(cos(float(i) * 2.1))))
 			var roll_tilt: float = deg_to_rad(sin(float(i) * 4.3) * 16.0)
 			chunk.rotation = Vector3(0.0, -angle + PI * 0.5, roll_tilt)
@@ -221,7 +223,7 @@ func _mount_obsidian_spike_cluster() -> void:
 
 	var holder: Node3D = Node3D.new()
 	holder.name = "ObsidianSpikeCluster"
-	holder.position = Vector3(0.0, -0.08, 0.0)
+	holder.position = Vector3(0.0, -0.08, -2.4)
 	holder.add_child(cluster_3d)
 	biomass_spikes.add_child(holder)
 	_obsidian_cluster = holder
@@ -369,6 +371,7 @@ func _setup_particle_bursts() -> void:
 		proc.scale_min = 0.65
 		proc.scale_max = 1.25
 
+		debris_particles.position = Vector3(0.0, 0.0, -2.0)
 		debris_particles.amount = 36
 		debris_particles.lifetime = 1.15
 		debris_particles.one_shot = true
@@ -380,7 +383,7 @@ func _setup_particle_bursts() -> void:
 	if dust_particles != null and dust_particles.draw_pass_1 == null:
 		var dtex: Texture2D = _load_or_radial_fallback(DUST_CLOUD_TEX_PATH)
 		var quad: QuadMesh = QuadMesh.new()
-		quad.size = Vector2(2.6, 2.6)
+		quad.size = Vector2(2.2, 2.2)
 		var dmat: StandardMaterial3D = StandardMaterial3D.new()
 		dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		dmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
@@ -420,7 +423,7 @@ func _setup_particle_bursts() -> void:
 		gtex.gradient = grad
 		dproc.color_ramp = gtex
 
-		dust_particles.position = Vector3(0.0, 0.36, 0.0)
+		dust_particles.position = Vector3(0.0, 0.32, -2.15)
 		dust_particles.amount = 42
 		dust_particles.lifetime = 1.75
 		dust_particles.one_shot = true
@@ -478,6 +481,8 @@ func _setup_particle_bursts() -> void:
 		fireburst_particles.lifetime = 0.90
 		fireburst_particles.one_shot = true
 		fireburst_particles.explosiveness = 0.90
+		fireburst_particles.visible = false
+		fireburst_particles.emitting = false
 		fireburst_particles.process_material = fproc
 		fireburst_particles.draw_pass_1 = fquad
 
@@ -525,7 +530,7 @@ func _setup_particle_bursts() -> void:
 		sgtex.gradient = sgrad
 		sproc.color_ramp = sgtex
 
-		smoke_plume_particles.position = Vector3(-0.45, 2.75, -0.75)
+		smoke_plume_particles.position = Vector3(-0.35, 2.55, -2.35)
 		smoke_plume_particles.amount = 26
 		smoke_plume_particles.lifetime = 2.45
 		smoke_plume_particles.one_shot = true
@@ -546,12 +551,14 @@ func _trigger_burst() -> void:
 		smoke_plume_particles.restart()
 		smoke_plume_particles.emitting = true
 	if fireburst_particles != null:
-		var show_fire: bool = _is_devastator_mode or _impact_ratio >= 0.42
+		var show_fire: bool = _is_devastator_mode
 		fireburst_particles.visible = show_fire
 		if show_fire:
 			fireburst_particles.amount_ratio = clampf(_impact_ratio * lerpf(0.45, 1.0, _comfort_scale), 0.25, 1.0)
 			fireburst_particles.restart()
 			fireburst_particles.emitting = true
+		else:
+			fireburst_particles.emitting = false
 
 
 func _process(delta: float) -> void:
