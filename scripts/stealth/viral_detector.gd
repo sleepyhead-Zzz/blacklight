@@ -1,7 +1,7 @@
 class_name ViralDetector
 extends StaticBody3D
 
-## Blackwatch quarantine Viral Detector bio-scanner arch.
+## Aegis Division quarantine Viral Detector bio-scanner arch.
 ## Scans the Player inside its detection radius (piercing human disguises by detecting the
 ## Blacklight virus!), ramping suspicion until cover blows and Alert spikes.
 ## Destructible via the canonical "damageable" interface so Alex can smash it before infiltrating.
@@ -18,6 +18,9 @@ signal detector_destroyed(world_pos: Vector3)
 @export var trigger_cooldown: float = 4.0
 
 @onready var visual_root: Node3D = get_node_or_null("VisualRoot") as Node3D
+@onready var scan_laser_plane: MeshInstance3D = get_node_or_null("VisualRoot/ScanLaserPlane") as MeshInstance3D
+@onready var alarm_beacon: MeshInstance3D = get_node_or_null("VisualRoot/AlarmBeacon") as MeshInstance3D
+@onready var alarm_beacon_light: OmniLight3D = get_node_or_null("VisualRoot/AlarmBeacon/AlarmBeaconLight") as OmniLight3D
 @onready var scan_area: Area3D = get_node_or_null("ScanArea") as Area3D
 
 var current_hp: float = 120.0
@@ -26,6 +29,9 @@ var scan_progress: float = 0.0
 
 var _scanned_player: Node3D = null
 var _trigger_cooldown_timer: float = 0.0
+var _pulse_time: float = 0.0
+var _scan_plane_mat: StandardMaterial3D = null
+var _beacon_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
@@ -35,6 +41,15 @@ func _ready() -> void:
 
 	if visual_root != null:
 		_strip_visual_colliders(visual_root)
+
+	if scan_laser_plane != null:
+		var mat_v: Material = scan_laser_plane.get_surface_override_material(0)
+		if mat_v is StandardMaterial3D:
+			_scan_plane_mat = mat_v as StandardMaterial3D
+	if alarm_beacon != null:
+		var bmat_v: Material = alarm_beacon.get_surface_override_material(0)
+		if bmat_v is StandardMaterial3D:
+			_beacon_mat = bmat_v as StandardMaterial3D
 
 	if scan_area != null:
 		if not scan_area.body_entered.is_connected(_on_scan_body_entered):
@@ -72,6 +87,8 @@ func _physics_process(delta: float) -> void:
 		scan_progress = maxf(scan_progress - scan_decay_rate * delta, 0.0)
 		scan_progress_changed.emit(scan_progress)
 
+	_update_scanner_visuals(delta)
+
 
 func set_scanned_player_manual(p: Node3D) -> void:
 	## Deterministic helper for tests or external triggers without relying solely on broadphase tick.
@@ -105,7 +122,7 @@ func is_dead() -> bool:
 
 
 func get_faction() -> StringName:
-	return &"blackwatch"
+	return &"aegis"
 
 
 func _fire_alarm(target_player: Node3D) -> void:
@@ -138,6 +155,13 @@ func _destroy_detector(killer: Node) -> void:
 
 	# Disable solid pillar collision cleanly once smashed.
 	collision_layer = 0
+	if scan_laser_plane != null:
+		scan_laser_plane.visible = false
+	if alarm_beacon != null:
+		alarm_beacon.visible = false
+	if alarm_beacon_light != null:
+		alarm_beacon_light.visible = false
+		alarm_beacon_light.light_energy = 0.0
 	if visual_root != null:
 		visual_root.visible = false
 
@@ -178,6 +202,20 @@ func _find_player_stealth(p: Node) -> DisguiseStealthComponent:
 			if n is DisguiseStealthComponent:
 				return n as DisguiseStealthComponent
 	return null
+
+
+func _update_scanner_visuals(delta: float) -> void:
+	var pulse_speed: float = lerpf(2.4, 12.0, scan_progress)
+	_pulse_time += delta * pulse_speed
+	var wave: float = 0.5 + 0.5 * sin(_pulse_time)
+	if _scan_plane_mat != null:
+		var base_alpha: float = lerpf(0.12, 0.28, scan_progress)
+		_scan_plane_mat.albedo_color.a = base_alpha + wave * lerpf(0.05, 0.10, scan_progress)
+		_scan_plane_mat.emission_energy_multiplier = lerpf(0.35, 0.95, scan_progress) + wave * 0.20
+	if _beacon_mat != null:
+		_beacon_mat.emission_energy_multiplier = lerpf(0.22, 1.35, scan_progress) + wave * lerpf(0.22, 0.85, scan_progress)
+	if alarm_beacon_light != null:
+		alarm_beacon_light.light_energy = lerpf(0.12, 0.85, scan_progress) + wave * lerpf(0.14, 0.50, scan_progress)
 
 
 func _strip_visual_colliders(node: Node) -> void:

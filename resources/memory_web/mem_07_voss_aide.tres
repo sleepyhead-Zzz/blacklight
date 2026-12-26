@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_07_voss_aide"
+target_name = "Director Samuel Ross"
+target_role = "Helix BioCorp Executive Chief of Staff"
+memory_title = "Voss's Containment Purge"
+memory_transcript = "Dr. Aris Voss knew Subject Alpha was waking up weeks before the Midtown Terminal breach. Instead of notifying federal health authorities, he signed the internal blackout order and handed Aegis Division kill-lists for every Helix BioCorp researcher who knew what lay inside Sub-Vault Three."
+connected_ids = Array[StringName]([&"mem_03_helix_virologist", &"mem_09_alpha_handler", &"mem_10_hunter_researcher"])
+zone_id = &"yellow_quarantine"
+graph_position = Vector2(0.46, 0.62)
+ep_bonus = 1600
+lore_flag = &"lore_voss_purge"

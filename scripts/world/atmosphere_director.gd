@@ -15,6 +15,14 @@ extends Node
 const CINEMATIC_GRADE_SHADER_PATH: String = "res://shaders/cinematic_grade.gdshader"
 const VISION_HIGHLIGHT_SHADER_PATH: String = "res://shaders/vision_highlight.gdshader"
 const VISION_REFRESH_INTERVAL: float = 0.25
+const VISION_OVERLAY_RENDER_PRIORITY: int = 8
+const THERMAL_COLD_STRUCTURE_GROUPS: Array[StringName] = [
+	&"military_base",
+	&"viral_detector",
+	&"military_structure",
+	&"cold_structure",
+	&"static_structure",
+]
 
 @export_group("Scene Bindings")
 @export var world_environment_path: NodePath = NodePath("../WorldEnvironment")
@@ -393,7 +401,8 @@ func _get_or_create_vision_material(
 	preset_key: StringName,
 	highlight_color: Color,
 	intensity: float,
-	pulse_speed: float
+	pulse_speed: float,
+	smoke_pierce_rim: float = 0.72
 ) -> ShaderMaterial:
 	if _vision_materials.has(preset_key):
 		var cached: ShaderMaterial = _vision_materials[preset_key] as ShaderMaterial
@@ -410,10 +419,13 @@ func _get_or_create_vision_material(
 
 	var mat := ShaderMaterial.new()
 	mat.shader = _vision_highlight_shader
+	mat.render_priority = VISION_OVERLAY_RENDER_PRIORITY
 	mat.set_shader_parameter("highlight_color", highlight_color)
 	mat.set_shader_parameter("intensity", intensity)
 	mat.set_shader_parameter("pulse_speed", pulse_speed)
 	mat.set_shader_parameter("comfort_scale", _comfort_scale)
+	mat.set_shader_parameter("smoke_pierce_rim", smoke_pierce_rim)
+	mat.set_shader_parameter("silhouette_clarity", 0.45)
 	_vision_materials[preset_key] = mat
 	return mat
 
@@ -422,35 +434,48 @@ func _get_vision_tiers_for_mode(vision_mode: StringName) -> Array[Dictionary]:
 	var tiers: Array[Dictionary] = []
 	if vision_mode == &"infected":
 		var player_mat: ShaderMaterial = _get_or_create_vision_material(
-			&"inf_player", Color(0.85, 0.45, 0.14), 0.85, 0.8
+			&"inf_player", Color(0.85, 0.45, 0.14), 0.85, 0.8, 0.60
 		)
 		var infected_mat: ShaderMaterial = _get_or_create_vision_material(
-			&"inf_infected", Color(1.28, 0.24, 0.08), 1.22, 3.2
+			&"inf_infected", Color(1.28, 0.24, 0.08), 1.22, 3.2, 0.78
 		)
 		tiers.append({"groups": [&"player", &"faction_player"], "mat": player_mat})
-		tiers.append({"groups": [&"faction_infected", &"hive"], "mat": infected_mat})
+		tiers.append({"groups": [&"faction_infected", &"hive", &"viral_carrier"], "mat": infected_mat})
 	elif vision_mode == &"thermal":
+		# Strict ART_BIBLE thermal whitelist: ONLY living entities & hot vehicle bodies/engines.
+		# Cold static structures (watchtowers, concrete barriers, viral detector gates, buildings) are strictly excluded!
 		var player_mat: ShaderMaterial = _get_or_create_vision_material(
-			&"thm_player", Color(1.05, 0.62, 0.22), 1.00, 1.0
+			&"thm_player", Color(1.05, 0.62, 0.22), 1.00, 1.0, 0.85
 		)
 		var infected_mat: ShaderMaterial = _get_or_create_vision_material(
-			&"thm_infected", Color(1.20, 0.28, 0.10), 1.15, 2.0
+			&"thm_infected", Color(1.20, 0.28, 0.10), 1.15, 2.0, 0.85
 		)
-		var blackwatch_mat: ShaderMaterial = _get_or_create_vision_material(
-			&"thm_blackwatch", Color(1.35, 0.68, 0.14), 1.22, 1.6
+		var aegis_mat: ShaderMaterial = _get_or_create_vision_material(
+			&"thm_aegis", Color(1.35, 0.68, 0.14), 1.22, 1.6, 0.92
 		)
 		var vehicle_mat: ShaderMaterial = _get_or_create_vision_material(
-			&"thm_vehicle", Color(1.28, 0.58, 0.14), 1.15, 1.4
+			&"thm_vehicle", Color(1.28, 0.58, 0.14), 1.15, 1.4, 0.88
 		)
 		var civilian_mat: ShaderMaterial = _get_or_create_vision_material(
-			&"thm_civilian", Color(0.90, 0.48, 0.18), 0.90, 1.0
+			&"thm_civilian", Color(0.90, 0.48, 0.18), 0.90, 1.0, 0.80
 		)
 		tiers.append({"groups": [&"player", &"faction_player"], "mat": player_mat})
 		tiers.append({"groups": [&"faction_infected", &"hive"], "mat": infected_mat})
-		tiers.append({"groups": [&"faction_blackwatch", &"military_base", &"viral_detector"], "mat": blackwatch_mat})
-		tiers.append({"groups": [&"vehicle"], "mat": vehicle_mat})
+		tiers.append({"groups": [&"faction_aegis"], "mat": aegis_mat})
+		tiers.append({"groups": [&"vehicle", &"thermal_hot_body"], "mat": vehicle_mat})
 		tiers.append({"groups": [&"faction_civilian"], "mat": civilian_mat})
 	return tiers
+
+
+func _is_cold_static_structure(node: Node) -> bool:
+	if node == null or not is_instance_valid(node):
+		return false
+	if node is MilitaryBase or node is ViralDetector:
+		return true
+	for grp: StringName in THERMAL_COLD_STRUCTURE_GROUPS:
+		if node.is_in_group(grp):
+			return true
+	return false
 
 
 func _refresh_vision_overlays() -> void:
@@ -461,6 +486,7 @@ func _refresh_vision_overlays() -> void:
 	if tree == null:
 		return
 
+	var exclude_cold_structures: bool = _active_vision_mode == &"thermal"
 	var desired_meshes: Dictionary = {}
 	var desired_mats: Dictionary = {}
 	var tiers: Array[Dictionary] = _get_vision_tiers_for_mode(_active_vision_mode)
@@ -477,8 +503,10 @@ func _refresh_vision_overlays() -> void:
 			var grp_name: StringName = grp_v as StringName
 			var nodes: Array[Node] = tree.get_nodes_in_group(grp_name)
 			for entity_node: Node in nodes:
+				if exclude_cold_structures and _is_cold_static_structure(entity_node):
+					continue
 				var meshes: Array[MeshInstance3D] = []
-				_collect_eligible_meshes(entity_node, meshes)
+				_collect_eligible_meshes(entity_node, meshes, exclude_cold_structures)
 				for mesh_node: MeshInstance3D in meshes:
 					var mesh_id: int = mesh_node.get_instance_id()
 					if not desired_meshes.has(mesh_id):
@@ -503,7 +531,7 @@ func _refresh_vision_overlays() -> void:
 			_tracked_overlay_meshes[id_v] = mesh_node
 
 
-func _collect_eligible_meshes(root: Node, out_meshes: Array[MeshInstance3D]) -> void:
+func _collect_eligible_meshes(root: Node, out_meshes: Array[MeshInstance3D], exclude_cold_structures: bool = false) -> void:
 	if root == null or not is_instance_valid(root):
 		return
 	var stack: Array[Node] = [root]
@@ -512,6 +540,8 @@ func _collect_eligible_meshes(root: Node, out_meshes: Array[MeshInstance3D]) -> 
 		if current == null or not is_instance_valid(current):
 			continue
 		if current is BiomassTrail or current is GPUParticles3D or current is Decal or current is ContactShadow3D:
+			continue
+		if exclude_cold_structures and _is_cold_static_structure(current):
 			continue
 		if current is MeshInstance3D:
 			out_meshes.append(current as MeshInstance3D)

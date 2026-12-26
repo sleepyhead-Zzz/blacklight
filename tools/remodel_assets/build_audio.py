@@ -681,7 +681,7 @@ def build_combat_sfx(stems: dict[str, np.ndarray]) -> list[dict]:
     mix_at(out, stereo(pop, 0.0), 0.0, 0.85)
     results.append(master_and_save(urban_reverb(out, 0.24), cdir / "heli_rocket.wav", drive=1.35))
 
-    # 4. heli_rotor_loop.wav (3.00s seamless loop): CC0 oga_helicopter + rhythmic Apache 4-blade chop
+    # 4. heli_rotor_loop.wav (3.00s seamless loop): CC0 oga_helicopter + rhythmic gunship 4-blade chop
     heli_stem = extract_steady_slice(stems["oga_helicopter"], 8.0, 3.8)
     n_raw = len(heli_stem)
     t_raw = np.linspace(0.0, n_raw / SR, n_raw)
@@ -694,7 +694,7 @@ def build_combat_sfx(stems: dict[str, np.ndarray]) -> list[dict]:
     looped = make_seamless_loop(raw_heli, target_sec=3.00, xfade_sec=0.50)
     results.append(master_and_save(looped, cdir / "heli_rotor_loop.wav", drive=1.20, is_loop=True))
 
-    # 5. tank_engine_loop.wav (3.20s seamless loop): Abrams turbine whine + heavy diesel/track rumble
+    # 5. tank_engine_loop.wav (3.20s seamless loop): heavy MBT turbine whine + diesel/track rumble
     n_raw = int(4.0 * SR)
     t_raw = np.linspace(0.0, 4.0, n_raw)
     # Exact harmonic ratios for clean seamless wrap
@@ -775,7 +775,7 @@ def build_combat_sfx(stems: dict[str, np.ndarray]) -> list[dict]:
     out += stereo(horn * env * 0.65, 0.0)
     results.append(master_and_save(urban_reverb(out, 0.36, 0.70), cdir / "alert_siren.wav", drive=1.25, fade_out_sec=0.15))
 
-    # 11. strike_team_klaxon.wav (1.85s): Urgent dual-pulse Blackwatch military klaxon + radio static
+    # 11. strike_team_klaxon.wav (1.85s): Urgent dual-pulse Aegis military klaxon + radio static
     n = int(1.85 * SR)
     t = np.linspace(0.0, 1.85, n)
     out = np.zeros((n, 2), dtype=np.float64)

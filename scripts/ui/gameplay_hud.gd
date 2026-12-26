@@ -25,6 +25,9 @@ const PROXIMITY_POLL_INTERVAL: float = 0.12
 const EP_POPUP_DURATION: float = 3.2
 const POWER_FLASH_DURATION: float = 2.2
 const DISTRICT_BANNER_DURATION: float = 2.8
+const MEMORY_FLASH_DURATION: float = 0.8
+const DEVASTATOR_CYCLE_FLASH_DURATION: float = 3.2
+const SIDE_EVENT_BEACON_DEFAULT_RADIUS: float = 5.5
 const UNARMED_POWER_EMBLEM_ALPHA: float = 0.22
 const ACTIVE_POWER_EMBLEM_ALPHA: float = 0.96
 
@@ -37,8 +40,9 @@ var max_critical_mass: float = 1.0
 var active_ep: int = 0
 var active_offensive_power: StringName = &"fists"
 var active_defensive_power: StringName = &"none"
+var active_devastator_id: StringName = &"groundspike_graveyard"
 var active_vision_mode: StringName = &"normal"
-var active_disguise_id: StringName = &"alex"
+var active_disguise_id: StringName = &"zero"
 var is_disguised: bool = false
 var stealth_state: StringName = &"clear"
 var suspicion_ratio: float = 0.0
@@ -60,6 +64,9 @@ var last_toast_text: String = ""
 
 var _root: Control
 var _vitals_gauge: _VitalsGaugeCanvas
+var _devastator_panel: PanelContainer
+var _devastator_ribbon: _SmokedRibbonBg
+var _devastator_label: Label
 var _ep_popup_label: Label
 var _vehicle_panel: PanelContainer
 var _vehicle_title_label: Label
@@ -85,12 +92,14 @@ var _district_banner_label: Label
 var _disguise_tag_label: Label
 var _power_emblem_canvas: _ActivePowerEmblemCanvas
 var _power_flash_label: Label
+var _shield_block_cue_label: Label
 
 var _prompt_panel: PanelContainer
 var _prompt_ribbon: _SmokedRibbonBg
 var _prompt_label: Label
 var _vignette_overlay: ColorRect
 var _consume_flash_overlay: ColorRect
+var _memory_flash_overlay: _MemoryFlashOverlay
 var _lock_reticle: Control
 
 var minimap_radar: MinimapRadar
@@ -99,10 +108,14 @@ var alert_indicator: AlertIndicatorUI
 var _toast_timer: float = 0.0
 var _ep_popup_timer: float = 0.0
 var _power_flash_timer: float = 0.0
+var _devastator_cycle_flash_timer: float = 0.0
 var _district_banner_timer: float = 0.0
+var _memory_flash_timer: float = 0.0
+var _memory_flash_title: String = ""
 var _has_seen_initial_zone: bool = false
 var _power_emblem_alpha: float = UNARMED_POWER_EMBLEM_ALPHA
 var _consume_flash_alpha: float = 0.0
+var _is_shield_blocking: bool = false
 var _player_world_pos: Vector3 = Vector3.ZERO
 var _custom_prompt_override: String = ""
 var _power_wheel_open: bool = false
@@ -115,6 +128,8 @@ var _held_grab_target: Node3D = null
 var _near_hijackable: Node3D = null
 var _near_consumable: Node3D = null
 var _near_grabbable: Node3D = null
+var _near_patsy_target: Node3D = null
+var _near_event_beacon: Node3D = null
 var _proximity_poll_timer: float = 0.0
 
 
@@ -138,6 +153,8 @@ func _exit_tree() -> void:
 	_near_hijackable = null
 	_near_consumable = null
 	_near_grabbable = null
+	_near_patsy_target = null
+	_near_event_beacon = null
 	active_vehicle = null
 	locked_target = null
 
@@ -207,12 +224,17 @@ func _connect_events() -> void:
 	_safe_connect(bus.side_event_started, _on_side_event_started)
 	_safe_connect(bus.side_event_completed, _on_side_event_completed)
 	_safe_connect(bus.web_node_unlocked, _on_web_node_unlocked)
+	_safe_connect(bus.patsy_triggered, _on_patsy_triggered)
+	_safe_connect(bus.devastator_triggered, _on_devastator_triggered)
 	_safe_connect(bus.entity_consumed, _on_entity_consumed)
 	_safe_connect(bus.upgrade_purchased, _on_upgrade_purchased)
 	_safe_connect(bus.comfort_mode_toggled, _on_comfort_mode_toggled)
 	if bus.has_signal(&"district_changed"):
 		if not bus.is_connected(&"district_changed", _on_district_changed_dynamic):
 			bus.connect(&"district_changed", _on_district_changed_dynamic)
+	if bus.has_signal(&"devastator_changed"):
+		if not bus.is_connected(&"devastator_changed", _on_devastator_changed_dynamic):
+			bus.connect(&"devastator_changed", _on_devastator_changed_dynamic)
 
 
 func _disconnect_events() -> void:
@@ -243,11 +265,15 @@ func _disconnect_events() -> void:
 	_safe_disconnect(bus.side_event_started, _on_side_event_started)
 	_safe_disconnect(bus.side_event_completed, _on_side_event_completed)
 	_safe_disconnect(bus.web_node_unlocked, _on_web_node_unlocked)
+	_safe_disconnect(bus.patsy_triggered, _on_patsy_triggered)
+	_safe_disconnect(bus.devastator_triggered, _on_devastator_triggered)
 	_safe_disconnect(bus.entity_consumed, _on_entity_consumed)
 	_safe_disconnect(bus.upgrade_purchased, _on_upgrade_purchased)
 	_safe_disconnect(bus.comfort_mode_toggled, _on_comfort_mode_toggled)
 	if bus.has_signal(&"district_changed") and bus.is_connected(&"district_changed", _on_district_changed_dynamic):
 		bus.disconnect(&"district_changed", _on_district_changed_dynamic)
+	if bus.has_signal(&"devastator_changed") and bus.is_connected(&"devastator_changed", _on_devastator_changed_dynamic):
+		bus.disconnect(&"devastator_changed", _on_devastator_changed_dynamic)
 
 
 func _safe_connect(sig: Signal, cb: Callable) -> void:
@@ -334,6 +360,11 @@ func _build_ui() -> void:
 	_consume_flash_overlay.color = Color(0.62, 0.06, 0.07, 0.0)
 	_root.add_child(_consume_flash_overlay)
 
+	_memory_flash_overlay = _MemoryFlashOverlay.new()
+	_memory_flash_overlay.name = "MemoryFlashOverlay"
+	_memory_flash_overlay.visible = false
+	_root.add_child(_memory_flash_overlay)
+
 	# --- TOP-LEFT: Authentic Prototype 1 Numberless Unified Health + Blue Critical Mass Bar ---
 	var top_left_box := VBoxContainer.new()
 	top_left_box.name = "TopLeftCluster"
@@ -350,6 +381,33 @@ func _build_ui() -> void:
 	_vitals_gauge.custom_minimum_size = Vector2(336.0, 32.0)
 	top_left_box.add_child(_vitals_gauge)
 
+	# Active Devastator Indicator directly below Critical Mass gauge (visible when ready or cycled).
+	_devastator_panel = PanelContainer.new()
+	_devastator_panel.name = "DevastatorIndicatorPanel"
+	_devastator_panel.visible = false
+	_devastator_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_devastator_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
+	top_left_box.add_child(_devastator_panel)
+
+	_devastator_ribbon = _SmokedRibbonBg.new()
+	_devastator_ribbon.accent_color = COLOR_CRIT_BLUE
+	_devastator_ribbon.fade_mode = 1
+	_devastator_panel.add_child(_devastator_ribbon)
+
+	var dev_m := MarginContainer.new()
+	dev_m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dev_m.add_theme_constant_override(&"margin_left", 10)
+	dev_m.add_theme_constant_override(&"margin_top", 3)
+	dev_m.add_theme_constant_override(&"margin_right", 14)
+	dev_m.add_theme_constant_override(&"margin_bottom", 4)
+	_devastator_panel.add_child(dev_m)
+
+	_devastator_label = Label.new()
+	_devastator_label.name = "DevastatorIndicatorLabel"
+	_devastator_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_style_label(_devastator_label, 10, COLOR_CRIT_BLUE_HOT, true)
+	dev_m.add_child(_devastator_label)
+
 	# Transient +EP gain popup directly below health bar (hidden at rest!).
 	_ep_popup_label = Label.new()
 	_ep_popup_label.name = "EpPopupLabel"
@@ -358,7 +416,7 @@ func _build_ui() -> void:
 	_style_label(_ep_popup_label, 11, COLOR_AMBER, true)
 	top_left_box.add_child(_ep_popup_label)
 
-	# Vehicle Telemetry Panel (visible ONLY while piloting Tank/APC/Apache — sleek smoked ribbon).
+	# Vehicle Telemetry Panel (visible ONLY while piloting MBT/IFV/Gunship — sleek smoked ribbon).
 	_vehicle_panel = PanelContainer.new()
 	_vehicle_panel.name = "VehiclePanel"
 	_vehicle_panel.visible = false
@@ -404,8 +462,8 @@ func _build_ui() -> void:
 	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_center.anchor_left = 0.5
 	top_center.anchor_right = 0.5
-	top_center.offset_left = -210.0
-	top_center.offset_right = 210.0
+	top_center.offset_left = -220.0
+	top_center.offset_right = 220.0
 	top_center.offset_top = 14.0
 	top_center.add_theme_constant_override(&"separation", 6)
 	_root.add_child(top_center)
@@ -413,6 +471,8 @@ func _build_ui() -> void:
 	_mission_panel = PanelContainer.new()
 	_mission_panel.name = "MissionPanel"
 	_mission_panel.visible = false
+	_mission_panel.clip_contents = true
+	_mission_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mission_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
 	top_center.add_child(_mission_panel)
@@ -437,10 +497,14 @@ func _build_ui() -> void:
 
 	var m_hdr := HBoxContainer.new()
 	m_hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m_hdr.add_theme_constant_override(&"separation", 8)
 	mv.add_child(m_hdr)
 
 	_mission_title_label = Label.new()
 	_mission_title_label.name = "MissionTitleLabel"
+	_mission_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mission_title_label.clip_text = true
+	_mission_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_style_label(_mission_title_label, 10, Color(0.96, 0.72, 0.24, 1.0), true)
 	_mission_title_label.add_theme_constant_override(&"outline_size", 2)
 	_mission_title_label.add_theme_color_override(&"font_outline_color", Color(0.01, 0.014, 0.020, 0.90))
@@ -449,7 +513,7 @@ func _build_ui() -> void:
 
 	_mission_dist_label = Label.new()
 	_mission_dist_label.name = "MissionDistLabel"
-	_mission_dist_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mission_dist_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_mission_dist_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_style_label(_mission_dist_label, 10, Color(0.92, 0.95, 0.98, 0.96), true)
 	_mission_dist_label.add_theme_constant_override(&"outline_size", 2)
@@ -458,6 +522,8 @@ func _build_ui() -> void:
 
 	_mission_obj_label = Label.new()
 	_mission_obj_label.name = "MissionObjectiveLabel"
+	_mission_obj_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mission_obj_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_style_label(_mission_obj_label, 12, Color(0.97, 0.98, 1.0, 0.99), false)
 	_mission_obj_label.add_theme_constant_override(&"outline_size", 2)
 	_mission_obj_label.add_theme_color_override(&"font_outline_color", Color(0.01, 0.014, 0.020, 0.92))
@@ -472,6 +538,8 @@ func _build_ui() -> void:
 	_side_event_panel = PanelContainer.new()
 	_side_event_panel.name = "SideEventPanel"
 	_side_event_panel.visible = false
+	_side_event_panel.clip_contents = true
+	_side_event_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_side_event_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_side_event_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
 	top_center.add_child(_side_event_panel)
@@ -491,6 +559,8 @@ func _build_ui() -> void:
 
 	_side_event_label = Label.new()
 	_side_event_label.name = "SideEventLabel"
+	_side_event_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_side_event_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_side_event_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_style_label(_side_event_label, 10, COLOR_AMBER, true)
 	sm.add_child(_side_event_label)
@@ -499,6 +569,8 @@ func _build_ui() -> void:
 	_district_banner_panel = PanelContainer.new()
 	_district_banner_panel.name = "DistrictBannerPanel"
 	_district_banner_panel.visible = false
+	_district_banner_panel.clip_contents = true
+	_district_banner_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_district_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_district_banner_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
 	top_center.add_child(_district_banner_panel)
@@ -518,14 +590,18 @@ func _build_ui() -> void:
 
 	_district_banner_label = Label.new()
 	_district_banner_label.name = "DistrictBannerLabel"
+	_district_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_district_banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_district_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_style_label(_district_banner_label, 11, COLOR_TEXT, true)
 	dm.add_child(_district_banner_label)
 
-	# Web of Intrigue / Mission Completion / Upgrade Toast Banner.
+	# Memory Web / Mission Completion / Upgrade Toast Banner.
 	_toast_panel = PanelContainer.new()
 	_toast_panel.name = "ToastBanner"
 	_toast_panel.visible = false
+	_toast_panel.clip_contents = true
+	_toast_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
 	top_center.add_child(_toast_panel)
@@ -550,12 +626,16 @@ func _build_ui() -> void:
 
 	_toast_title_label = Label.new()
 	_toast_title_label.name = "ToastTitleLabel"
+	_toast_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toast_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_style_label(_toast_title_label, 10, COLOR_CRIMSON_BRIGHT, true)
 	tv.add_child(_toast_title_label)
 
 	_toast_body_label = Label.new()
 	_toast_body_label.name = "ToastBodyLabel"
+	_toast_body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toast_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast_body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_style_label(_toast_body_label, 12, COLOR_TEXT, false)
 	tv.add_child(_toast_body_label)
@@ -622,6 +702,17 @@ func _build_ui() -> void:
 	_style_label(_power_flash_label, 10, COLOR_TEXT, true)
 	bottom_right.add_child(_power_flash_label)
 
+	_shield_block_cue_label = Label.new()
+	_shield_block_cue_label.name = "ShieldBlockCueLabel"
+	_shield_block_cue_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_block_cue_label.visible = false
+	_shield_block_cue_label.position = Vector2(0.0, 16.0)
+	_shield_block_cue_label.size = Vector2(164.0, 18.0)
+	_shield_block_cue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_shield_block_cue_label.text = "[ALT] BLOCK"
+	_style_label(_shield_block_cue_label, 10, Color(0.56, 0.86, 1.0, 0.90), true)
+	bottom_right.add_child(_shield_block_cue_label)
+
 	_power_emblem_canvas = _ActivePowerEmblemCanvas.new()
 	_power_emblem_canvas.name = "ActivePowerEmblem"
 	_power_emblem_canvas.owner_hud = self
@@ -639,8 +730,8 @@ func _build_ui() -> void:
 	_prompt_panel.anchor_right = 0.5
 	_prompt_panel.anchor_top = 1.0
 	_prompt_panel.anchor_bottom = 1.0
-	_prompt_panel.offset_left = -190.0
-	_prompt_panel.offset_right = 190.0
+	_prompt_panel.offset_left = -240.0
+	_prompt_panel.offset_right = 240.0
 	_prompt_panel.offset_top = -46.0
 	_prompt_panel.offset_bottom = -18.0
 	_prompt_panel.add_theme_stylebox_override(&"panel", _make_empty_style())
@@ -736,6 +827,17 @@ func _process(delta: float) -> void:
 		_consume_flash_alpha = maxf(_consume_flash_alpha - dt * 1.8, 0.0)
 		_consume_flash_overlay.color = Color(0.62, 0.06, 0.07, _consume_flash_alpha)
 
+	# 0.8s stylized monochrome + crimson neural memory flashback pulse.
+	if _memory_flash_timer > 0.0:
+		_memory_flash_timer = maxf(_memory_flash_timer - dt, 0.0)
+		_update_memory_flash_overlay()
+
+	# Active Devastator cycle preview fade & live sync with player power component.
+	_sync_live_player_cues()
+	if _devastator_cycle_flash_timer > 0.0:
+		_devastator_cycle_flash_timer = maxf(_devastator_cycle_flash_timer - dt, 0.0)
+		_refresh_devastator_indicator()
+
 	if side_event_active and side_event_remaining > 0.0:
 		side_event_remaining = maxf(side_event_remaining - dt, 0.0)
 		_side_event_label.text = "EVENT ACTIVE  //  %.1fs" % side_event_remaining
@@ -781,6 +883,46 @@ func is_ep_popup_visible() -> bool:
 	return _ep_popup_label != null and _ep_popup_label.visible
 
 
+func is_memory_flash_active() -> bool:
+	return _memory_flash_timer > 0.0 and _memory_flash_overlay != null and _memory_flash_overlay.visible
+
+
+func get_memory_flash_alpha() -> float:
+	return _memory_flash_overlay.intensity if (_memory_flash_overlay != null and _memory_flash_overlay.visible) else 0.0
+
+
+func is_devastator_indicator_visible() -> bool:
+	return _devastator_panel != null and _devastator_panel.visible
+
+
+func get_active_devastator_text() -> String:
+	return _devastator_label.text if _devastator_label != null else ""
+
+
+func is_shield_block_cue_visible() -> bool:
+	return _shield_block_cue_label != null and _shield_block_cue_label.visible
+
+
+static func format_devastator_name(dev_id: StringName) -> String:
+	match dev_id:
+		&"tendril_barrage":
+			return "TENDRIL BARRAGE"
+		&"critical_pain":
+			return "CRITICAL PAIN"
+		_:
+			return "GROUNDSPIKE"
+
+
+func set_active_devastator(dev_id: StringName, flash_cue: bool = true) -> void:
+	if dev_id == &"":
+		return
+	active_devastator_id = dev_id
+	if flash_cue:
+		_devastator_cycle_flash_timer = DEVASTATOR_CYCLE_FLASH_DURATION
+	_refresh_devastator_indicator()
+	_refresh_prompt()
+
+
 func _get_target_power_emblem_alpha() -> float:
 	var any_active: bool = (
 		active_offensive_power != &"fists"
@@ -811,9 +953,99 @@ func show_toast(title: String, body: String, duration: float = 4.2, accent: Colo
 
 func _refresh_all() -> void:
 	_refresh_vitals()
+	_refresh_devastator_indicator()
 	_refresh_disguise()
 	_refresh_power_emblem(false)
+	_refresh_shield_block_cue()
 	_refresh_prompt()
+
+
+func _is_devastator_ready() -> bool:
+	var hp_ratio: float = clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
+	return critical_mass >= 0.99 or (hp_ratio <= 0.25 and current_hp > 0.0)
+
+
+func _refresh_devastator_indicator() -> void:
+	if _devastator_panel == null or _devastator_label == null:
+		return
+	var ready: bool = _is_devastator_ready()
+	var show_ind: bool = ready or _devastator_cycle_flash_timer > 0.0
+	if not show_ind:
+		_devastator_panel.visible = false
+		return
+	var dev_name: String = format_devastator_name(active_devastator_id)
+	_devastator_panel.visible = true
+	if ready:
+		_devastator_label.text = "[F] %s   ·   [X] CYCLE" % dev_name
+		_devastator_label.add_theme_color_override(&"font_color", COLOR_CRIT_BLUE_HOT)
+		if _devastator_ribbon != null:
+			_devastator_ribbon.accent_color = COLOR_CRIT_BLUE
+			_devastator_ribbon.queue_redraw()
+		_devastator_panel.modulate.a = 1.0
+	else:
+		_devastator_label.text = "DEVASTATOR: %s   [F] / [X]" % dev_name
+		_devastator_label.add_theme_color_override(&"font_color", COLOR_STEEL_BLUE)
+		if _devastator_ribbon != null:
+			_devastator_ribbon.accent_color = COLOR_STEEL_BLUE
+			_devastator_ribbon.queue_redraw()
+		_devastator_panel.modulate.a = clampf(_devastator_cycle_flash_timer / 0.55, 0.0, 1.0)
+
+
+func _refresh_shield_block_cue() -> void:
+	if _shield_block_cue_label == null:
+		return
+	var should_show: bool = (
+		active_defensive_power == &"shield"
+		and not _power_wheel_open
+		and active_vehicle == null
+	)
+	_shield_block_cue_label.visible = should_show
+	if not should_show:
+		return
+	_shield_block_cue_label.text = "[ALT] BLOCKING" if _is_shield_blocking else "[ALT] BLOCK"
+	_shield_block_cue_label.add_theme_color_override(
+		&"font_color",
+		COLOR_CRIT_BLUE_HOT if _is_shield_blocking else Color(0.56, 0.86, 1.0, 0.90)
+	)
+
+
+func _update_memory_flash_overlay() -> void:
+	if _memory_flash_overlay == null:
+		return
+	if _memory_flash_timer <= 0.0:
+		_memory_flash_overlay.intensity = 0.0
+		_memory_flash_overlay.visible = false
+		return
+	var norm_t: float = clampf(_memory_flash_timer / MEMORY_FLASH_DURATION, 0.0, 1.0)
+	# Sharp punch-in neural spike followed by smooth decay across 0.8s.
+	var env: float = pow(norm_t, 0.65)
+	var peak_alpha: float = 0.24 if comfort_mode else 0.78
+	_memory_flash_overlay.comfort_mode = comfort_mode
+	_memory_flash_overlay.flash_title = _memory_flash_title
+	_memory_flash_overlay.pulse_phase = 1.0 - norm_t
+	_memory_flash_overlay.intensity = env * peak_alpha
+	_memory_flash_overlay.visible = true
+	_memory_flash_overlay.queue_redraw()
+
+
+func _sync_live_player_cues() -> void:
+	var player_node: Node = _find_active_player_node()
+	if player_node == null:
+		return
+	var pc_v: Variant = player_node.get(&"power_component")
+	if pc_v is Node:
+		var pc: Node = pc_v as Node
+		if pc.has_method(&"get_active_devastator_id"):
+			var dev_v: Variant = pc.call(&"get_active_devastator_id")
+			if dev_v is StringName:
+				var dev_sn: StringName = dev_v as StringName
+				if dev_sn != &"" and dev_sn != active_devastator_id:
+					set_active_devastator(dev_sn, true)
+		if pc.has_method(&"is_shield_blocking"):
+			var blk: bool = bool(pc.call(&"is_shield_blocking"))
+			if blk != _is_shield_blocking:
+				_is_shield_blocking = blk
+				_refresh_shield_block_cue()
 
 
 func _refresh_vitals() -> void:
@@ -833,7 +1065,7 @@ func _refresh_vitals() -> void:
 func _refresh_disguise() -> void:
 	var nice_id: String = String(active_disguise_id).replace("_", " ").to_upper()
 	if _disguise_tag_label != null:
-		if not is_disguised or active_disguise_id == &"alex":
+		if not is_disguised or active_disguise_id == &"zero":
 			_disguise_tag_label.text = ""
 			_disguise_tag_label.visible = false
 		else:
@@ -917,16 +1149,30 @@ func _refresh_prompt() -> void:
 		_prompt_panel.visible = true
 		return
 	if critical_mass >= 0.99:
-		_prompt_label.text = "[F] DEVASTATOR READY"
+		_prompt_label.text = "[F] DEVASTATOR READY · %s · [X]" % format_devastator_name(active_devastator_id)
 		_prompt_label.add_theme_color_override(&"font_color", COLOR_CRIT_BLUE_HOT)
 		_prompt_ribbon.accent_color = COLOR_CRIT_BLUE
 		_prompt_ribbon.queue_redraw()
 		_prompt_panel.visible = true
 		return
 	if locked_target != null and is_instance_valid(locked_target):
-		_prompt_label.text = "[R] CONSUME   ·   [E] GRAB"
+		var lock_prompt: String = "[R] CONSUME   ·   [E] GRAB"
+		if _can_surface_patsy_prompt(locked_target):
+			lock_prompt += "   ·   [T] PATSY"
+		_prompt_label.text = lock_prompt
 		_prompt_label.add_theme_color_override(&"font_color", COLOR_TEXT)
-		_prompt_ribbon.accent_color = Color(0.82, 0.18, 0.18, 0.65)
+		_prompt_ribbon.accent_color = COLOR_AMBER if _can_surface_patsy_prompt(locked_target) else Color(0.82, 0.18, 0.18, 0.65)
+		_prompt_ribbon.queue_redraw()
+		_prompt_panel.visible = true
+		return
+	if _near_event_beacon != null and is_instance_valid(_near_event_beacon) and _near_event_beacon.is_inside_tree() and not side_event_active:
+		var ev_prompt: String = "[E] START EVENT"
+		var title_v: Variant = _near_event_beacon.get(&"event_title")
+		if title_v is String and not (title_v as String).strip_edges().is_empty():
+			ev_prompt = "[E] START EVENT · %s" % (title_v as String).strip_edges().to_upper()
+		_prompt_label.text = ev_prompt
+		_prompt_label.add_theme_color_override(&"font_color", COLOR_AMBER)
+		_prompt_ribbon.accent_color = COLOR_AMBER
 		_prompt_ribbon.queue_redraw()
 		_prompt_panel.visible = true
 		return
@@ -947,6 +1193,13 @@ func _refresh_prompt() -> void:
 	if _near_grabbable != null and is_instance_valid(_near_grabbable) and _near_grabbable.is_inside_tree():
 		_prompt_label.text = "[E] GRAB"
 		_prompt_label.add_theme_color_override(&"font_color", COLOR_TEXT)
+		_prompt_ribbon.accent_color = COLOR_AMBER
+		_prompt_ribbon.queue_redraw()
+		_prompt_panel.visible = true
+		return
+	if _near_patsy_target != null and is_instance_valid(_near_patsy_target) and _can_surface_patsy_prompt(_near_patsy_target):
+		_prompt_label.text = "[T] PATSY"
+		_prompt_label.add_theme_color_override(&"font_color", COLOR_AMBER)
 		_prompt_ribbon.accent_color = COLOR_AMBER
 		_prompt_ribbon.queue_redraw()
 		_prompt_panel.visible = true
@@ -972,9 +1225,9 @@ func _update_vehicle_live() -> void:
 		_vehicle_hp_bar.value = clampf(float(active_vehicle.call("get_health_ratio")), 0.0, 1.0)
 	var v_type_str: String = String(active_vehicle_type).replace("_", " ").to_upper()
 	_vehicle_title_label.text = v_type_str
-	if active_vehicle_type == &"blackwatch_heli" or v_type_str.contains("HELI"):
+	if active_vehicle_type == &"aegis_heli" or v_type_str.contains("HELI"):
 		_vehicle_ammo_label.text = "M230 CHAINGUN · HYDRA · HELLFIRE"
-	elif active_vehicle_type == &"blackwatch_tank" or v_type_str.contains("TANK"):
+	elif active_vehicle_type == &"aegis_tank" or v_type_str.contains("TANK"):
 		_vehicle_ammo_label.text = "120MM CANNON · COAXIAL MG"
 	else:
 		_vehicle_ammo_label.text = "30MM AUTOCANNON · ARMORED HULL"
@@ -1031,19 +1284,101 @@ func _is_held_target_consumable() -> bool:
 	return false
 
 
+static func _is_military_disguise(disguise_id: StringName) -> bool:
+	var s: String = String(disguise_id).to_lower()
+	return (
+		s.begins_with("aegis")
+		or s.contains("trooper")
+		or s.contains("commander")
+		or s.contains("heavy")
+		or s.contains("marine")
+	)
+
+
+static func _is_military_trooper_target(target: Node3D) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	if target.is_in_group("viral_detector") or target.is_in_group("military_base") or target.is_in_group("vehicle"):
+		return false
+	if target.has_method("is_dead") and bool(target.call("is_dead")):
+		return false
+	if target.has_method("is_patsy_framed") and bool(target.call("is_patsy_framed")):
+		return false
+	if target.has_method("is_patsy") and bool(target.call("is_patsy")):
+		return false
+	if target.is_in_group("aegis") or target.is_in_group("faction_aegis"):
+		return true
+	if target.has_method("get_faction"):
+		var fac: StringName = StringName(str(target.call("get_faction")))
+		return fac == &"aegis"
+	return false
+
+
+func _can_surface_patsy_prompt(target: Node3D) -> bool:
+	if not is_disguised or not _is_military_disguise(active_disguise_id):
+		return false
+	if alert_level > 2:
+		return false
+	return _is_military_trooper_target(target)
+
+
+func _find_nearest_side_event_beacon(player_node: Node) -> Node3D:
+	if side_event_active or player_node == null or not (player_node is Node3D):
+		return null
+	if player_node.has_method(&"find_nearest_side_event_beacon"):
+		var found_v: Variant = player_node.call(&"find_nearest_side_event_beacon")
+		if found_v is Node3D and is_instance_valid(found_v as Node3D):
+			return found_v as Node3D
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return null
+	var p_pos: Vector3 = (player_node as Node3D).global_position
+	var best: Node3D = null
+	var best_dist: float = INF
+	for node: Node in tree.get_nodes_in_group(&"side_event_beacon"):
+		if not (node is Node3D) or not is_instance_valid(node) or not node.is_inside_tree():
+			continue
+		var beacon: Node3D = node as Node3D
+		if not beacon.visible:
+			continue
+		if beacon.has_method(&"can_interact") and not bool(beacon.call(&"can_interact")):
+			continue
+		if beacon.has_method(&"is_available") and not bool(beacon.call(&"is_available")):
+			continue
+		var radius: float = SIDE_EVENT_BEACON_DEFAULT_RADIUS
+		var r_v: Variant = beacon.get(&"interact_radius")
+		if r_v is float or r_v is int:
+			radius = maxf(float(r_v), 1.0)
+		else:
+			var tr_v: Variant = beacon.get(&"trigger_radius")
+			if tr_v is float or tr_v is int:
+				radius = maxf(float(tr_v), 1.0)
+		var dist: float = p_pos.distance_to(beacon.global_position)
+		if dist <= radius and dist < best_dist:
+			best_dist = dist
+			best = beacon
+	return best
+
+
 func _poll_proximity_targets() -> void:
 	var prev_hijack: Node3D = _near_hijackable if (_near_hijackable != null and is_instance_valid(_near_hijackable)) else null
 	var prev_consume: Node3D = _near_consumable if (_near_consumable != null and is_instance_valid(_near_consumable)) else null
 	var prev_grab: Node3D = _near_grabbable if (_near_grabbable != null and is_instance_valid(_near_grabbable)) else null
+	var prev_patsy: Node3D = _near_patsy_target if (_near_patsy_target != null and is_instance_valid(_near_patsy_target)) else null
+	var prev_beacon: Node3D = _near_event_beacon if (_near_event_beacon != null and is_instance_valid(_near_event_beacon)) else null
 	var had_stale: bool = (
 		(_near_hijackable != null and prev_hijack == null)
 		or (_near_consumable != null and prev_consume == null)
 		or (_near_grabbable != null and prev_grab == null)
+		or (_near_patsy_target != null and prev_patsy == null)
+		or (_near_event_beacon != null and prev_beacon == null)
 	)
 
 	var next_hijack: Node3D = null
 	var next_consume: Node3D = null
 	var next_grab: Node3D = null
+	var next_patsy: Node3D = null
+	var next_beacon: Node3D = null
 	var player_node: Node = _find_active_player_node()
 	if player_node != null:
 		if player_node.has_method(&"find_nearest_hijackable"):
@@ -1058,16 +1393,31 @@ func _poll_proximity_targets() -> void:
 			var g_v: Variant = player_node.call(&"find_nearest_grabbable")
 			if g_v is Node3D and is_instance_valid(g_v as Node3D):
 				next_grab = g_v as Node3D
+		if is_disguised and _is_military_disguise(active_disguise_id) and alert_level <= 2:
+			var dc_v: Variant = player_node.get(&"disguise_component")
+			var dc: Node = dc_v as Node if dc_v is Node else player_node.get_node_or_null("DisguiseStealthComponent")
+			if dc != null and dc.has_method(&"find_patsy_target"):
+				var cd_v: Variant = dc.get(&"patsy_cooldown_remaining")
+				var cd: float = float(cd_v) if (cd_v is float or cd_v is int) else 0.0
+				if cd <= 0.0:
+					var p_v: Variant = dc.call(&"find_patsy_target")
+					if p_v is Node3D and is_instance_valid(p_v as Node3D):
+						next_patsy = p_v as Node3D
+		next_beacon = _find_nearest_side_event_beacon(player_node)
 
 	var changed: bool = (
 		had_stale
 		or next_hijack != prev_hijack
 		or next_consume != prev_consume
 		or next_grab != prev_grab
+		or next_patsy != prev_patsy
+		or next_beacon != prev_beacon
 	)
 	_near_hijackable = next_hijack
 	_near_consumable = next_consume
 	_near_grabbable = next_grab
+	_near_patsy_target = next_patsy
+	_near_event_beacon = next_beacon
 	if changed:
 		_refresh_prompt()
 
@@ -1079,6 +1429,7 @@ func _on_player_health_changed(hp: float, p_max_hp: float, crit_mass: float) -> 
 	if BlacklightGameState.instance != null:
 		max_critical_mass = maxf(BlacklightGameState.instance.max_critical_mass, 1.0)
 	_refresh_vitals()
+	_refresh_devastator_indicator()
 	_refresh_prompt()
 
 
@@ -1123,12 +1474,16 @@ func _on_power_changed(slot: StringName, power_id: StringName) -> void:
 	elif slot == &"defensive":
 		changed = (power_id != active_defensive_power)
 		active_defensive_power = power_id
+		if active_defensive_power != &"shield":
+			_is_shield_blocking = false
 	var should_flash: bool = changed and not (slot == &"offensive" and power_id == &"fists" and active_defensive_power == &"none" and active_vision_mode == &"normal")
 	_refresh_power_emblem(should_flash)
+	_refresh_shield_block_cue()
 
 
 func _on_power_wheel_toggled(is_open: bool) -> void:
 	_power_wheel_open = is_open
+	_refresh_shield_block_cue()
 	_refresh_prompt()
 
 
@@ -1141,7 +1496,10 @@ func _on_vision_mode_changed(vision_id: StringName) -> void:
 func _on_disguise_changed(disguise_id: StringName, disguised: bool) -> void:
 	active_disguise_id = disguise_id
 	is_disguised = disguised
+	if not is_disguised or not _is_military_disguise(active_disguise_id):
+		_near_patsy_target = null
 	_refresh_disguise()
+	_refresh_prompt()
 
 
 func _on_stealth_state_changed(state: StringName, ratio: float) -> void:
@@ -1157,9 +1515,12 @@ func _on_stealth_state_changed(state: StringName, ratio: float) -> void:
 
 func _on_alert_level_changed(level: int, _eta: float, _last_pos: Vector3) -> void:
 	alert_level = clampi(level, 0, 5)
+	if alert_level > 2:
+		_near_patsy_target = null
 	if minimap_radar != null:
 		minimap_radar.set_alert_level(alert_level)
 		minimap_radar.set_disguise_state(is_disguised, stealth_state, suspicion_ratio, evasion_progress)
+	_refresh_prompt()
 
 
 func _on_ep_changed(current_ep: int, delta_ep: int) -> void:
@@ -1177,6 +1538,7 @@ func _on_vehicle_hijacked(_driver: Node, vehicle: Node3D, vehicle_type: StringNa
 	_vehicle_panel.visible = true
 	_vehicle_hp_bar.value = 1.0
 	_update_vehicle_live()
+	_refresh_shield_block_cue()
 	_refresh_prompt()
 
 
@@ -1184,6 +1546,7 @@ func _on_vehicle_exited(_driver: Node, _vehicle: Node3D) -> void:
 	active_vehicle = null
 	active_vehicle_type = &""
 	_vehicle_panel.visible = false
+	_refresh_shield_block_cue()
 	_refresh_prompt()
 
 
@@ -1192,6 +1555,7 @@ func _on_vehicle_destroyed(vehicle: Node3D, _world_pos: Vector3) -> void:
 		active_vehicle = null
 		active_vehicle_type = &""
 		_vehicle_panel.visible = false
+		_refresh_shield_block_cue()
 		_refresh_prompt()
 
 
@@ -1215,8 +1579,8 @@ func _on_zone_entered(_zone_id: StringName, zone_type: StringName, display_name:
 		&"red_infected":
 			fallback_name = "RED INFECTED ZONE"
 			accent_col = COLOR_CRIMSON_BRIGHT
-		&"blackwatch_base":
-			fallback_name = "BLACKWATCH BASE"
+		&"aegis_base":
+			fallback_name = "AEGIS BASE"
 			accent_col = COLOR_STEEL_BLUE
 		_:
 			fallback_name = String(zone_type).replace("_", " ").to_upper()
@@ -1294,8 +1658,32 @@ func _on_side_event_completed(event_id: StringName, medal: StringName, ep_reward
 	show_toast("EVENT COMPLETE // %s" % String(medal).to_upper(), "%s  (+%d EP)" % [String(event_id).to_upper(), ep_reward], 4.0, COLOR_AMBER)
 
 
-func _on_web_node_unlocked(_node_id: StringName, memory_title: String) -> void:
-	show_toast("WEB OF INTRIGUE // MEMORY ABSORBED", memory_title, 4.8, COLOR_CRIMSON_BRIGHT)
+func _on_web_node_unlocked(node_id: StringName, memory_title: String) -> void:
+	_memory_flash_timer = MEMORY_FLASH_DURATION
+	_memory_flash_title = memory_title.strip_edges().to_upper()
+	_update_memory_flash_overlay()
+	var banner_body: String = memory_title
+	if MemoryWebManager.instance != null and is_instance_valid(MemoryWebManager.instance):
+		var def: WebNodeDefinition = MemoryWebManager.instance.get_node_def(node_id)
+		if def != null and not def.target_name.is_empty():
+			banner_body = "%s  //  %s" % [memory_title, def.target_name.to_upper()]
+	show_toast("MEMORY WEB // NEURAL FLASHBACK", banner_body, 4.8, COLOR_CRIMSON_BRIGHT)
+
+
+func _on_patsy_triggered(_framer: Node, _target: Node3D, duration: float) -> void:
+	_near_patsy_target = null
+	show_toast("TACTICAL RADIO // PATSY", "PATSY FRAMED — FRIENDLY FIRE ACTIVE", clampf(duration, 3.2, 4.5), COLOR_AMBER)
+	_refresh_prompt()
+
+
+func _on_devastator_triggered(devastator_id: StringName, _world_pos: Vector3, _radius: float) -> void:
+	if devastator_id != &"":
+		set_active_devastator(devastator_id, true)
+
+
+func _on_devastator_changed_dynamic(devastator_id: StringName) -> void:
+	if devastator_id != &"":
+		set_active_devastator(devastator_id, true)
 
 
 func _on_entity_consumed(
@@ -1321,6 +1709,8 @@ func _on_comfort_mode_toggled(enabled: bool) -> void:
 	if minimap_radar != null:
 		minimap_radar.set_comfort_mode(enabled)
 	_refresh_vitals()
+	if _memory_flash_timer > 0.0:
+		_update_memory_flash_overlay()
 
 
 ## Borderless silky vertex-interpolated smoked ribbon backdrop (zero banding!).
@@ -1708,3 +2098,74 @@ class _TargetLockBracket extends Control:
 		draw_line(Vector2(0.0, s), Vector2(0.0, s - corner), col, w, true)
 		draw_line(Vector2(s, s), Vector2(s - corner, s), col, w, true)
 		draw_line(Vector2(s, s), Vector2(s, s - corner), col, w, true)
+
+
+## 0.8s stylized monochrome + crimson neural memory flashback pulse (attenuated in Comfort Mode).
+class _MemoryFlashOverlay extends Control:
+	var intensity: float = 0.0
+	var pulse_phase: float = 0.0
+	var comfort_mode: bool = false
+	var flash_title: String = ""
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		if intensity <= 0.002 or size.x < 10.0 or size.y < 10.0:
+			return
+		var w: float = size.x
+		var h: float = size.y
+		var a: float = clampf(intensity, 0.0, 0.85)
+
+		# 1. High-contrast monochrome flash veil (bright cold silver-white punch decaying to charcoal).
+		var mono_bright: float = clampf(1.0 - pulse_phase * 2.2, 0.0, 1.0)
+		var mono_col := Color(
+			lerpf(0.05, 0.88, mono_bright),
+			lerpf(0.055, 0.90, mono_bright),
+			lerpf(0.065, 0.92, mono_bright),
+			a * (0.42 if comfort_mode else 0.56)
+		)
+		draw_rect(Rect2(Vector2.ZERO, size), mono_col, true)
+
+		# 2. Crimson neural perimeter vignette strips.
+		var edge_w: float = w * 0.16
+		var edge_h: float = h * 0.14
+		var crim_edge := Color(0.76, 0.06, 0.08, a * (0.46 if comfort_mode else 0.72))
+		var crim_zero := Color(0.76, 0.06, 0.08, 0.0)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, 0.0), Vector2(edge_w, 0.0), Vector2(edge_w, h), Vector2(0.0, h)]),
+			PackedColorArray([crim_edge, crim_zero, crim_zero, crim_edge])
+		)
+		draw_polygon(
+			PackedVector2Array([Vector2(w - edge_w, 0.0), Vector2(w, 0.0), Vector2(w, h), Vector2(w - edge_w, h)]),
+			PackedColorArray([crim_zero, crim_edge, crim_edge, crim_zero])
+		)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, edge_h), Vector2(0.0, edge_h)]),
+			PackedColorArray([crim_edge, crim_edge, crim_zero, crim_zero])
+		)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, h - edge_h), Vector2(w, h - edge_h), Vector2(w, h), Vector2(0.0, h)]),
+			PackedColorArray([crim_zero, crim_zero, crim_edge, crim_edge])
+		)
+
+		# 3. Stylized crimson neural synapse tendrils + scan flicker bars.
+		var strand_alpha: float = a * (0.35 if comfort_mode else 0.82)
+		var strand_col := Color(0.92, 0.12, 0.14, strand_alpha)
+		var center := Vector2(w * 0.5, h * 0.5)
+		var ray_count: int = 6 if comfort_mode else 12
+		for i: int in range(ray_count):
+			var ang: float = (float(i) / float(ray_count)) * TAU + pulse_phase * 0.45
+			var dir := Vector2(cos(ang), sin(ang))
+			var perp := Vector2(-dir.y, dir.x)
+			var p0: Vector2 = center + dir * (minf(w, h) * 0.24)
+			var p1: Vector2 = center + dir * (minf(w, h) * 0.42) + perp * (sin(float(i) * 2.7 + pulse_phase * 9.0) * 26.0)
+			var p2: Vector2 = center + dir * (maxf(w, h) * 0.62) + perp * (cos(float(i) * 1.9) * 44.0)
+			draw_polyline(PackedVector2Array([p0, p1, p2]), strand_col, 1.6, true)
+
+		if not comfort_mode:
+			var scan_col := Color(0.96, 0.96, 0.98, a * 0.28)
+			for s_i: int in range(4):
+				var sy: float = fmod((float(s_i) * 0.23 + pulse_phase * 0.65), 1.0) * h
+				draw_rect(Rect2(0.0, sy, w, 2.0), scan_col, true)

@@ -1,8 +1,8 @@
 class_name AiProjectile
 extends Area3D
 
-## Layer 5 (EnemyHitbox, bit 16) ballistic projectile fired by Blackwatch & hostile AI units.
-## Masks World | Player | Enemy (1 | 2 | 4 = 7) so Blackwatch & Infected engage in real crossfire!
+## Layer 5 (EnemyHitbox, bit 16) ballistic projectile fired by Aegis Division & hostile AI units.
+## Masks World | Player | Enemy (1 | 2 | 4 = 7) so Aegis & Infected engage in real crossfire!
 ## Uses swept raycast per physics frame + Area3D overlap to prevent high-speed tunneling.
 
 const LAYER_ENEMY_HITBOX: int = 16
@@ -17,7 +17,7 @@ const MASK_WORLD_PLAYER_ENEMY: int = 1 | 2 | 4
 
 var direction: Vector3 = Vector3.FORWARD
 var source_actor: Node = null
-var source_faction: StringName = FactionComponent.FACTION_BLACKWATCH
+var source_faction: StringName = FactionComponent.FACTION_AEGIS
 
 var _elapsed: float = 0.0
 var _consumed: bool = false

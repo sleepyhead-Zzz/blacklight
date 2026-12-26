@@ -5,11 +5,16 @@ extends PlayerState
 
 var _topout_timer: float = 0.0
 var _topout_dir: Vector3 = Vector3.ZERO
+var _released_precharge_ratio: float = 0.0
+var _released_precharge_grace: float = 0.0
 
 
 func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 	var cfg := get_config()
 	player.air_horizontal_speed_cap = maxf(cfg.move_speed, player.get_horizontal_speed())
+	player.clear_air_precharge()
+	_released_precharge_ratio = 0.0
+	_released_precharge_grace = 0.0
 	if data.has("topout_dir"):
 		var dir: Vector3 = data["topout_dir"]
 		dir.y = 0.0
@@ -23,6 +28,10 @@ func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 func exit() -> void:
 	_topout_timer = 0.0
 	_topout_dir = Vector3.ZERO
+	_released_precharge_ratio = 0.0
+	_released_precharge_grace = 0.0
+	player.clear_air_precharge()
+	player.jump_charge_ratio = 0.0
 
 
 func physics_update(delta: float) -> void:
@@ -60,6 +69,23 @@ func physics_update(delta: float) -> void:
 	else:
 		player.apply_horizontal_velocity(Vector3.ZERO, cfg.air_deceleration, delta)
 
+	# Mid-air pre-charge buffer: holding jump while descending accumulates pre-charge (up to air_precharge_max_time)
+	# so landing transitions directly into ChargeJumpState with pre-filled charge ratio (or fires on release).
+	if player.velocity.y <= 0.0 and not player.has_coyote_time():
+		if player.is_jump_held():
+			player.air_precharge_time = minf(player.air_precharge_time + delta, cfg.air_precharge_max_time)
+			player.air_precharge_ratio = clampf(player.air_precharge_time / maxf(cfg.max_charge_time, 0.001), 0.0, 1.0)
+			player.jump_charge_ratio = player.air_precharge_ratio
+			_released_precharge_ratio = 0.0
+			_released_precharge_grace = 0.0
+		else:
+			if player.air_precharge_ratio > 0.0:
+				_released_precharge_ratio = player.air_precharge_ratio
+				_released_precharge_grace = cfg.jump_buffer_time
+				player.clear_air_precharge()
+				player.jump_charge_ratio = 0.0
+			_released_precharge_grace = maxf(_released_precharge_grace - delta, 0.0)
+
 	var pre_slide_speed := player.get_horizontal_speed()
 	var gravity_mult := cfg.fall_gravity_multiplier if player.velocity.y <= 0.0 else 1.0
 	player.apply_gravity(delta, gravity_mult)
@@ -72,10 +98,32 @@ func physics_update(delta: float) -> void:
 
 	if player.is_on_floor():
 		player.notify_landing(pre_slide_vy)
+		if player.is_jump_held() and player.air_precharge_ratio > 0.0:
+			var pre_ratio := player.air_precharge_ratio
+			player.consume_jump_buffer()
+			state_machine.transition_to(&"ChargeJumpState", {
+				"precharge_ratio": pre_ratio,
+				"entry_speed": pre_slide_speed,
+			})
+			return
+		if _released_precharge_grace > 0.0 and _released_precharge_ratio > 0.0:
+			var rel_ratio := _released_precharge_ratio
+			var sprint_ratio := clampf(
+				(pre_slide_speed - cfg.move_speed * 0.5) / maxf(cfg.sprint_speed * 0.85 - cfg.move_speed * 0.5, 0.1),
+				0.0,
+				1.0
+			)
+			var height_bonus := cfg.sprint_charge_height_bonus * sprint_ratio * rel_ratio
+			player.consume_jump_buffer()
+			state_machine.transition_to(&"JumpState", {
+				"charge_ratio": rel_ratio,
+				"sprint_height_bonus": height_bonus,
+			})
+			return
 		if player.is_jump_requested():
 			player.consume_jump_buffer()
 			if player.is_jump_held():
-				state_machine.transition_to(&"ChargeJumpState")
+				state_machine.transition_to(&"ChargeJumpState", {"entry_speed": pre_slide_speed})
 			else:
 				state_machine.transition_to(&"JumpState", {"charge_ratio": 0.0})
 			return

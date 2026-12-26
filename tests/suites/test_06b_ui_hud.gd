@@ -1,7 +1,7 @@
 extends TestSuiteBase
 
 ## Wave 6B Prototype UI/HUD & Menus Headless Contract Suite:
-## Verifies all 6 UI scenes (GameplayHUD, PowerWheelUI, UpgradeMenuUI, WebOfIntrigueUI,
+## Verifies all 6 UI scenes (GameplayHUD, PowerWheelUI, UpgradeMenuUI, MemoryWebUI,
 ## MainMenuUI, PauseMenuUI), MinimapRadar, AlertIndicatorUI, EventBus reactivity,
 ## time_scale / pause safety, EP purchase validation, Save/Load roundtrip, and zero leaks.
 
@@ -9,9 +9,9 @@ const TEMP_SAVE_PATH: String = "user://test_06b_ui_hud_temp_save.json"
 
 
 class MockRadarVehicle extends Node3D:
-	var vehicle_type: StringName = &"blackwatch_tank"
+	var vehicle_type: StringName = &"aegis_tank"
 	var is_player_piloted: bool = false
-	var faction_id: StringName = &"blackwatch"
+	var faction_id: StringName = &"aegis"
 
 	func get_faction() -> StringName:
 		return faction_id
@@ -32,8 +32,10 @@ func run_suite() -> void:
 	await _test_gameplay_hud_radar_and_alert_updates()
 	await _test_power_wheel_selection_and_time_scale_safety()
 	await _test_upgrade_menu_tabs_and_purchase_flow()
-	await _test_web_of_intrigue_graph_and_dossier()
+	await _test_memory_web_graph_and_dossier()
 	await _test_main_and_pause_menus_save_load_and_teardown()
+	await _test_four_menus_unified_tactical_stylebox_theme()
+	await _test_menu_hotkeys_pause_toggle_and_mouse_capture_restore()
 
 	# Final hygiene cleanup so subsequent suites see clean global state.
 	Engine.time_scale = 1.0
@@ -50,7 +52,7 @@ func _test_all_scenes_instantiate_cleanly() -> void:
 		"res://scenes/ui/gameplay_hud.tscn",
 		"res://scenes/ui/power_wheel_ui.tscn",
 		"res://scenes/ui/upgrade_menu_ui.tscn",
-		"res://scenes/ui/web_of_intrigue_ui.tscn",
+		"res://scenes/ui/memory_web_ui.tscn",
 		"res://scenes/ui/main_menu_ui.tscn",
 		"res://scenes/ui/pause_menu_ui.tscn",
 	]
@@ -114,7 +116,7 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 	)
 
 	# 2. Disguise + Shutter Eye + Bottom-Right Power Emblem + Transient EP popup.
-	bus.disguise_changed.emit(&"blackwatch_trooper", true)
+	bus.disguise_changed.emit(&"aegis_trooper", true)
 	var shutter_disg: StringName = hud.minimap_radar.get_shutter_state()
 	bus.stealth_state_changed.emit(&"suspicious", 0.65)
 	var shutter_susp: StringName = hud.minimap_radar.get_shutter_state()
@@ -127,7 +129,7 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 	var armed_alpha: float = hud.get_power_hud_alpha()
 	assert_true(
 		shutter_disg == &"disguised" and shutter_susp == &"suspicious"
-		and disg_lbl != null and disg_lbl.visible and disg_lbl.text.contains("BLACKWATCH TROOPER")
+		and disg_lbl != null and disg_lbl.visible and disg_lbl.text.contains("AEGIS TROOPER")
 		and pwr_lbl != null and pwr_lbl.text.contains("CLAWS") and pwr_lbl.text.contains("ARMOR")
 		and armed_alpha >= 0.90
 		and ep_lbl != null and hud.is_ep_popup_visible() and ep_lbl.text.contains("+500 EP") and ep_lbl.text.contains("2450"),
@@ -172,7 +174,7 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 	)
 
 	# 4. Mission objective + District whisper + Real Manhattan buildings & vehicle blips on MinimapRadar.
-	bus.zone_entered.emit(&"harlem_red", &"red_infected", "Harlem Red Zone")
+	bus.zone_entered.emit(&"red_infected_core", &"red_infected", "Red Infected Core")
 	bus.mission_started.emit(&"m03_hive_assault", "M03: Hive Assault")
 	bus.mission_objective_updated.emit(&"m03_hive_assault", "Destroy the Infected Hive core", 0.45, Vector3(0.0, 0.0, -80.0))
 	hud.minimap_radar.set_map_geometry_override([
@@ -181,7 +183,7 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 	])
 	hud.minimap_radar.set_player_pose(Vector3(0.0, 0.0, 0.0), 0.35)
 	hud.minimap_radar.set_custom_blips([
-		{"pos": Vector3(12.0, 0.0, -20.0), "kind": &"blackwatch"},
+		{"pos": Vector3(12.0, 0.0, -20.0), "kind": &"aegis"},
 		{"pos": Vector3(-14.0, 0.0, -18.0), "kind": &"infected"},
 		{"pos": Vector3(5.0, 0.0, -35.0), "kind": &"hive", "clamp": true},
 	])
@@ -190,7 +192,7 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 	var mission_ok: bool = (
 		m_panel != null and m_panel.visible
 		and dist_banner != null and dist_banner.visible
-		and hud.get_current_district_name().contains("HARLEM RED ZONE")
+		and hud.get_current_district_name().contains("RED INFECTED CORE")
 		and hud.minimap_radar.zone_type == &"red_infected"
 		and hud.minimap_radar.get_building_count() == 2
 		and hud.minimap_radar.has_mission_marker
@@ -203,7 +205,7 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 
 	var dummy_veh := Node3D.new()
 	add_child(dummy_veh)
-	bus.vehicle_hijacked.emit(self, dummy_veh, &"blackwatch_tank")
+	bus.vehicle_hijacked.emit(self, dummy_veh, &"aegis_tank")
 	var veh_panel: Control = hud.find_child("VehiclePanel", true, false) as Control
 	var veh_shown: bool = veh_panel != null and veh_panel.visible
 	bus.vehicle_exited.emit(self, dummy_veh)
@@ -214,8 +216,8 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 	bus.side_event_started.emit(&"ev_glide_target", &"glide", 45.0)
 	var se_shown: bool = hud.side_event_active
 	bus.side_event_completed.emit(&"ev_glide_target", &"gold", 1500)
-	bus.web_node_unlocked.emit(&"web_01_penn_station", "PENN STATION RELEASE")
-	bus.entity_consumed.emit(self, &"blackwatch_commander", &"blackwatch_commander", 40.0, true, &"web_01_penn_station")
+	bus.web_node_unlocked.emit(&"mem_02_terminal_intercept", "MIDTOWN TERMINAL BREACH")
+	bus.entity_consumed.emit(self, &"aegis_commander", &"aegis_commander", 40.0, true, &"mem_02_terminal_intercept")
 	assert_true(
 		veh_shown and veh_hidden and se_shown and not hud.side_event_active and hud.last_toast_text.contains("STEALTH CONSUME"),
 		"Wave 6B: GameplayHUD toggles Vehicle overlay, Side Event timer, and Web/Consume toast banners"
@@ -228,8 +230,8 @@ func _test_gameplay_hud_radar_and_alert_updates() -> void:
 	# 5. Real vehicle scan filtering (military Tank tracked, civilian_car excluded), heading-up math,
 	#    and initial alert/evading sync when GameplayHUD mounts against pre-existing GameState alert.
 	var mock_tank := MockRadarVehicle.new()
-	mock_tank.vehicle_type = &"blackwatch_tank"
-	mock_tank.faction_id = &"blackwatch"
+	mock_tank.vehicle_type = &"aegis_tank"
+	mock_tank.faction_id = &"aegis"
 	mock_tank.position = Vector3(0.0, 0.0, -25.0)
 	mock_tank.add_to_group(&"vehicle")
 	add_child(mock_tank)
@@ -348,15 +350,33 @@ func _test_upgrade_menu_tabs_and_purchase_flow() -> void:
 
 	menu.open_menu(false)
 	var total_upgrades: int = menu.get_upgrade_count()
+	var menu_ids: Array[StringName] = menu.get_all_upgrade_ids()
+	var tab_sum: int = 0
 	var target_free: UpgradeDefinition = null
 	var target_prereq: UpgradeDefinition = null
 	for tab_name: String in UpgradeMenuUI.TAB_CATEGORIES:
 		menu.select_tab(tab_name)
-		for u: UpgradeDefinition in menu.get_upgrades_for_tab(tab_name):
+		var tab_items: Array[UpgradeDefinition] = menu.get_upgrades_for_tab(tab_name)
+		tab_sum += tab_items.size()
+		for u: UpgradeDefinition in tab_items:
 			if target_free == null and u.prerequisite_ids.is_empty() and u.ep_cost > 0:
 				target_free = u
 			if target_prereq == null and not u.prerequisite_ids.is_empty():
 				target_prereq = u
+
+	# Verify 100% single-source parity with the 18 .tres UpgradeDefinitions (zero divergent hardcoded IDs).
+	var expected_ids: Array[StringName] = []
+	for path: String in UpgradeManager.FALLBACK_UPGRADE_PATHS:
+		var def: UpgradeDefinition = ResourceLoader.load(path) as UpgradeDefinition
+		if def != null and def.upgrade_id != &"":
+			expected_ids.append(def.upgrade_id)
+	var single_source_ok: bool = (total_upgrades == 18 and tab_sum == 18 and expected_ids.size() == 18)
+	for eid: StringName in expected_ids:
+		if not (eid in menu_ids):
+			single_source_ok = false
+	var no_stale_ids: bool = (not (&"sprint_boost_1" in menu_ids)) and (not (&"devastator_groundspike" in menu_ids))
+	var menu_script: GDScript = menu.get_script() as GDScript
+	var no_hardcoded_fn: bool = menu_script != null and not menu_script.source_code.contains("_populate_default_catalog")
 
 	var bought_without_ep: bool = menu.try_purchase_upgrade(target_free.upgrade_id) if target_free != null else true
 	var prereq_blocked: bool = true
@@ -384,29 +404,48 @@ func _test_upgrade_menu_tabs_and_purchase_flow() -> void:
 	await get_tree().process_frame
 
 	assert_true(
-		total_upgrades >= 10 and not bought_without_ep and prereq_blocked and bought_with_ep and ep_deducted and dup_blocked and power_unlocked_ok,
-		"Wave 6B: UpgradeMenuUI loads catalog, enforces EP/prerequisites, purchases upgrades, and blocks duplicates",
-		"count=%d no_ep=%s prereq_blk=%s bought=%s ep_ok=%s dup_blk=%s" % [
-			total_upgrades, str(bought_without_ep), str(prereq_blocked), str(bought_with_ep), str(ep_deducted), str(dup_blocked)
+		single_source_ok and no_stale_ids and no_hardcoded_fn
+		and not bought_without_ep and prereq_blocked and bought_with_ep and ep_deducted and dup_blocked and power_unlocked_ok,
+		"Wave 6B: UpgradeMenuUI loads all 18 single-source .tres upgrades (zero hardcoded catalog), enforces EP/prereqs, and blocks duplicates",
+		"count=%d tab_sum=%d single_src=%s no_stale=%s no_fn=%s no_ep=%s prereq_blk=%s bought=%s ep_ok=%s dup_blk=%s" % [
+			total_upgrades, tab_sum, str(single_source_ok), str(no_stale_ids), str(no_hardcoded_fn),
+			str(bought_without_ep), str(prereq_blocked), str(bought_with_ep), str(ep_deducted), str(dup_blocked)
 		]
 	)
 
 
-func _test_web_of_intrigue_graph_and_dossier() -> void:
+func _test_memory_web_graph_and_dossier() -> void:
 	var gs: BlacklightGameState = BlacklightGameState.instance
 	gs.reset_to_defaults()
 
-	var packed: PackedScene = ResourceLoader.load("res://scenes/ui/web_of_intrigue_ui.tscn") as PackedScene
-	assert_true(packed != null, "Wave 6B: Load web_of_intrigue_ui.tscn")
+	var packed: PackedScene = ResourceLoader.load("res://scenes/ui/memory_web_ui.tscn") as PackedScene
+	assert_true(packed != null, "Wave 6B: Load memory_web_ui.tscn")
 	if packed == null:
 		return
 
-	var web_ui: WebOfIntrigueUI = packed.instantiate() as WebOfIntrigueUI
+	var web_ui: MemoryWebUI = packed.instantiate() as MemoryWebUI
 	add_child(web_ui)
 	await get_tree().process_frame
 
 	web_ui.open_menu(false)
 	var node_count: int = web_ui.get_node_count()
+	var web_ids: Array[StringName] = web_ui.get_all_node_ids()
+	var expected_web_ids: Array[StringName] = []
+	for path: String in MemoryWebManager.FALLBACK_WEB_PATHS:
+		var wdef: WebNodeDefinition = ResourceLoader.load(path) as WebNodeDefinition
+		if wdef != null and wdef.node_id != &"":
+			expected_web_ids.append(wdef.node_id)
+	var web_single_source_ok: bool = (node_count == 12 and expected_web_ids.size() == 12)
+	for wid: StringName in expected_web_ids:
+		if not (wid in web_ids):
+			web_single_source_ok = false
+	var no_stale_web_ids: bool = true
+	for wid: StringName in web_ids:
+		if not String(wid).begins_with("mem_"):
+			no_stale_web_ids = false
+	var web_script: GDScript = web_ui.get_script() as GDScript
+	var no_hardcoded_web_fn: bool = web_script != null and not web_script.source_code.contains("_populate_default_web_graph")
+
 	var first_id: StringName = web_ui.selected_node_id
 	var locked_status: String = web_ui.get_dossier_status_text()
 	var unlocked_before: int = web_ui.get_unlocked_count()
@@ -422,10 +461,14 @@ func _test_web_of_intrigue_graph_and_dossier() -> void:
 	await get_tree().process_frame
 
 	assert_true(
-		node_count >= 12 and unlocked_before == 0 and locked_status.contains("CLASSIFIED")
+		web_single_source_ok and no_stale_web_ids and no_hardcoded_web_fn
+		and unlocked_before == 0 and locked_status.contains("CLASSIFIED")
 		and unlocked_after == 1 and unlocked_status.contains("RECOVERED") and not transcript_now.is_empty(),
-		"Wave 6B: WebOfIntrigueUI renders >=12 conspiracy nodes, conceals locked dossiers, and reveals memory on unlock",
-		"nodes=%d before=%d after=%d locked='%s' unlocked='%s'" % [node_count, unlocked_before, unlocked_after, locked_status, unlocked_status]
+		"Wave 6B: MemoryWebUI loads all 12 single-source .tres nodes (zero hardcoded fallback), conceals locked dossiers, and reveals memory on unlock",
+		"nodes=%d single_src=%s no_stale=%s no_fn=%s before=%d after=%d locked='%s' unlocked='%s'" % [
+			node_count, str(web_single_source_ok), str(no_stale_web_ids), str(no_hardcoded_web_fn),
+			unlocked_before, unlocked_after, locked_status, unlocked_status
+		]
 	)
 
 
@@ -511,4 +554,221 @@ func _test_main_and_pause_menus_save_load_and_teardown() -> void:
 		has_save_detected and not ctrl_before and ctrl_after and free_roam_emitted and hidden_after_start,
 		"Wave 6B: MainMenuUI detects existing save, toggles Controls overlay, and transitions cleanly into Free Roam",
 		"save=%s ctrl=%s->%s roam=%s hidden=%s" % [str(has_save_detected), str(ctrl_before), str(ctrl_after), str(free_roam_emitted), str(hidden_after_start)]
+	)
+
+
+func _collect_controls_of_type(node: Node, target_type: String, out: Array[Node]) -> void:
+	if node.get_class() == target_type:
+		out.append(node)
+	for child: Node in node.get_children():
+		_collect_controls_of_type(child, target_type, out)
+
+
+func _test_four_menus_unified_tactical_stylebox_theme() -> void:
+	var menu_scenes: Array[Dictionary] = [
+		{"name": "UpgradeMenuUI", "path": "res://scenes/ui/upgrade_menu_ui.tscn"},
+		{"name": "MemoryWebUI", "path": "res://scenes/ui/memory_web_ui.tscn"},
+		{"name": "PauseMenuUI", "path": "res://scenes/ui/pause_menu_ui.tscn"},
+		{"name": "MainMenuUI", "path": "res://scenes/ui/main_menu_ui.tscn"},
+	]
+	var failures: Array[String] = []
+	var total_panels_checked: int = 0
+	var total_buttons_checked: int = 0
+
+	for spec: Dictionary in menu_scenes:
+		var m_name: String = str(spec["name"])
+		var packed: PackedScene = ResourceLoader.load(str(spec["path"])) as PackedScene
+		if packed == null:
+			failures.append("%s: load failed" % m_name)
+			continue
+		var inst: CanvasLayer = packed.instantiate() as CanvasLayer
+		add_child(inst)
+		await get_tree().process_frame
+
+		var panels: Array[Node] = []
+		var buttons: Array[Node] = []
+		_collect_controls_of_type(inst, "PanelContainer", panels)
+		_collect_controls_of_type(inst, "Button", buttons)
+
+		if panels.is_empty():
+			failures.append("%s: no PanelContainer" % m_name)
+		if buttons.is_empty():
+			failures.append("%s: no Button" % m_name)
+
+		for p_node: Node in panels:
+			var pc: PanelContainer = p_node as PanelContainer
+			total_panels_checked += 1
+			if not pc.has_theme_stylebox_override(&"panel"):
+				failures.append("%s.%s: missing panel StyleBoxFlat override" % [m_name, pc.name])
+				continue
+			var sb: StyleBox = pc.get_theme_stylebox(&"panel")
+			if not (sb is StyleBoxFlat):
+				failures.append("%s.%s: panel stylebox is not StyleBoxFlat" % [m_name, pc.name])
+			else:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				if flat.bg_color.r > 0.16 or flat.bg_color.g > 0.16 or flat.bg_color.b > 0.18:
+					failures.append("%s.%s: panel bg not dark charcoal (%s)" % [m_name, pc.name, str(flat.bg_color)])
+				if flat.corner_detail != 1:
+					failures.append("%s.%s: missing sharp corner bevel (corner_detail=%d)" % [m_name, pc.name, flat.corner_detail])
+
+		for b_node: Node in buttons:
+			var btn: Button = b_node as Button
+			total_buttons_checked += 1
+			for st_name: StringName in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
+				if not btn.has_theme_stylebox_override(st_name):
+					failures.append("%s.%s: missing %s StyleBoxFlat override" % [m_name, btn.name, String(st_name)])
+					continue
+				var b_sb: StyleBox = btn.get_theme_stylebox(st_name)
+				if not (b_sb is StyleBoxFlat):
+					failures.append("%s.%s: %s stylebox not StyleBoxFlat" % [m_name, btn.name, String(st_name)])
+			var hover_flat: StyleBoxFlat = btn.get_theme_stylebox(&"hover") as StyleBoxFlat
+			if hover_flat != null and hover_flat.border_color.r < 0.65:
+				failures.append("%s.%s: hover border not crimson (%s)" % [m_name, btn.name, str(hover_flat.border_color)])
+
+		remove_child(inst)
+		inst.free()
+	await get_tree().process_frame
+
+	assert_true(
+		failures.is_empty() and total_panels_checked >= 7 and total_buttons_checked >= 20,
+		"Wave 6B: All 4 full-screen menus apply unified dark-charcoal & crimson StyleBoxFlat tactical themes (zero stock defaults)",
+		"panels=%d buttons=%d failures=%s" % [total_panels_checked, total_buttons_checked, str(failures)]
+	)
+
+
+func _test_menu_hotkeys_pause_toggle_and_mouse_capture_restore() -> void:
+	# 1. Verify InputMap bindings: upgrade_menu -> KEY_U (85), memory_web -> KEY_M (77).
+	var upg_events: Array[InputEvent] = InputMap.action_get_events(&"upgrade_menu") if InputMap.has_action(&"upgrade_menu") else []
+	var web_events: Array[InputEvent] = InputMap.action_get_events(&"memory_web") if InputMap.has_action(&"memory_web") else []
+	var upg_is_u: bool = false
+	var upg_has_m: bool = false
+	for ev: InputEvent in upg_events:
+		if ev is InputEventKey:
+			var kev: InputEventKey = ev as InputEventKey
+			var code: Key = kev.physical_keycode if kev.physical_keycode != KEY_NONE else kev.keycode
+			if code == KEY_U:
+				upg_is_u = true
+			if code == KEY_M:
+				upg_has_m = true
+	var web_is_m: bool = false
+	for ev: InputEvent in web_events:
+		if ev is InputEventKey:
+			var kev: InputEventKey = ev as InputEventKey
+			var code: Key = kev.physical_keycode if kev.physical_keycode != KEY_NONE else kev.keycode
+			if code == KEY_M:
+				web_is_m = true
+
+	assert_true(
+		upg_is_u and not upg_has_m and web_is_m,
+		"Critic #4: InputMap binds upgrade_menu strictly to KEY_U and memory_web to KEY_M",
+		"upg_is_u=%s upg_has_m=%s web_is_m=%s" % [str(upg_is_u), str(upg_has_m), str(web_is_m)]
+	)
+
+	# 2. Live manhattan_slice.tscn hotkey dispatch: M opens MemoryWebUI (not UpgradeMenuUI),
+	#    U toggles UpgradeMenuUI closed while paused, and closing either restores MOUSE_MODE_CAPTURED.
+	var slice_packed: PackedScene = ResourceLoader.load("res://scenes/manhattan_slice.tscn") as PackedScene
+	assert_true(slice_packed != null, "Critic #4: Load manhattan_slice.tscn for menu hotkey test")
+	if slice_packed == null:
+		return
+
+	var slice_inst: Node3D = slice_packed.instantiate() as Node3D
+	add_child(slice_inst)
+	await step_physics(2)
+
+	var upg_ui: UpgradeMenuUI = slice_inst.get_node_or_null("UI/UpgradeMenuUI") as UpgradeMenuUI
+	var web_ui: MemoryWebUI = slice_inst.get_node_or_null("UI/MemoryWebUI") as MemoryWebUI
+	var main_ui: MainMenuUI = slice_inst.get_node_or_null("UI/MainMenuUI") as MainMenuUI
+	if main_ui != null:
+		main_ui.close_menu()
+
+	var sim_mouse: Array[Input.MouseMode] = [Input.MOUSE_MODE_CAPTURED]
+	var get_mouse_cb: Callable = func() -> Input.MouseMode: return sim_mouse[0]
+	var set_mouse_cb: Callable = func(m: Input.MouseMode) -> void: sim_mouse[0] = m
+	if upg_ui != null:
+		upg_ui._mouse_mode_getter = get_mouse_cb
+		upg_ui._mouse_mode_setter = set_mouse_cb
+	if web_ui != null:
+		web_ui._mouse_mode_getter = get_mouse_cb
+		web_ui._mouse_mode_setter = set_mouse_cb
+
+	var push_key: Callable = func(k: Key) -> void:
+		var ev := InputEventKey.new()
+		ev.pressed = true
+		ev.echo = false
+		ev.keycode = k
+		ev.physical_keycode = k
+		get_viewport().push_input(ev)
+
+	# Press M -> opens MemoryWebUI (NOT UpgradeMenuUI), pauses tree, frees mouse.
+	push_key.call(KEY_M)
+	await get_tree().process_frame
+	var m_opened_web_only: bool = (
+		web_ui != null and web_ui.visible
+		and upg_ui != null and not upg_ui.visible
+		and get_tree().paused
+		and sim_mouse[0] == Input.MOUSE_MODE_VISIBLE
+	)
+
+	# Press M again while paused -> closes MemoryWebUI, unpauses tree, restores MOUSE_MODE_CAPTURED.
+	push_key.call(KEY_M)
+	await get_tree().process_frame
+	var m_closed_restored: bool = (
+		web_ui != null and not web_ui.visible
+		and not get_tree().paused
+		and sim_mouse[0] == Input.MOUSE_MODE_CAPTURED
+	)
+
+	# Press U -> opens UpgradeMenuUI, pauses tree, frees mouse.
+	push_key.call(KEY_U)
+	await get_tree().process_frame
+	var u_opened_upg_only: bool = (
+		upg_ui != null and upg_ui.visible
+		and web_ui != null and not web_ui.visible
+		and get_tree().paused
+		and sim_mouse[0] == Input.MOUSE_MODE_VISIBLE
+	)
+
+	# Press U again while paused -> closes UpgradeMenuUI, unpauses tree, restores MOUSE_MODE_CAPTURED.
+	push_key.call(KEY_U)
+	await get_tree().process_frame
+	var u_closed_restored: bool = (
+		upg_ui != null and not upg_ui.visible
+		and not get_tree().paused
+		and sim_mouse[0] == Input.MOUSE_MODE_CAPTURED
+	)
+
+	# Mutual exclusivity: U opens UpgradeMenuUI -> pressing M while paused closes UpgradeMenuUI & opens MemoryWebUI -> M closes & restores capture.
+	push_key.call(KEY_U)
+	await get_tree().process_frame
+	push_key.call(KEY_M)
+	await get_tree().process_frame
+	var switched_exclusively: bool = (
+		upg_ui != null and not upg_ui.visible
+		and web_ui != null and web_ui.visible
+		and get_tree().paused
+		and sim_mouse[0] == Input.MOUSE_MODE_VISIBLE
+	)
+	push_key.call(KEY_M)
+	await get_tree().process_frame
+	var switch_closed_restored: bool = (
+		upg_ui != null and not upg_ui.visible
+		and web_ui != null and not web_ui.visible
+		and not get_tree().paused
+		and sim_mouse[0] == Input.MOUSE_MODE_CAPTURED
+	)
+
+	get_tree().paused = false
+	remove_child(slice_inst)
+	slice_inst.free()
+	await step_physics(2)
+
+	assert_true(
+		m_opened_web_only and m_closed_restored
+		and u_opened_upg_only and u_closed_restored
+		and switched_exclusively and switch_closed_restored,
+		"Critic #4: M opens MemoryWebUI (not UpgradeMenuUI), U/M toggle cleanly while paused, menus stay mutually exclusive, and closing restores MOUSE_MODE_CAPTURED",
+		"m_open=%s m_close=%s u_open=%s u_close=%s excl=%s excl_close=%s" % [
+			str(m_opened_web_only), str(m_closed_restored), str(u_opened_upg_only),
+			str(u_closed_restored), str(switched_exclusively), str(switch_closed_restored),
+		]
 	)

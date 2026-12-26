@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/memory_web_ui.gd" id="1_web_ui"]
+
+[node name="MemoryWebUI" type="CanvasLayer"]
+layer = 20
+script = ExtResource("1_web_ui")

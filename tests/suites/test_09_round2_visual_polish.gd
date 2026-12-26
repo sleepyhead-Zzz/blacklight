@@ -375,9 +375,9 @@ func _test_pillar_abc_integrated_manhattan_and_hero() -> void:
 
 	var npc_civ: Node = city.get_node_or_null("Entities/Civilian_01")
 	var npc_hunter: Node = city.get_node_or_null("Entities/HunterBrawler_01")
-	var veh_tank: Node = city.get_node_or_null("Vehicles/BlackwatchTank_01")
-	var veh_apc: Node = city.get_node_or_null("Vehicles/BlackwatchAPC_01")
-	var veh_heli: Node = city.get_node_or_null("Vehicles/BlackwatchHeli_01")
+	var veh_tank: Node = city.get_node_or_null("Vehicles/AegisTank_01")
+	var veh_apc: Node = city.get_node_or_null("Vehicles/AegisAPC_01")
+	var veh_heli: Node = city.get_node_or_null("Vehicles/AegisHeli_01")
 	var entity_coverage_ok: bool = (
 		npc_civ != null and npc_civ.get_node_or_null("ContactShadow") != null
 		and npc_hunter != null and npc_hunter.get_node_or_null("ContactShadow") != null
@@ -394,15 +394,46 @@ func _test_pillar_abc_integrated_manhattan_and_hero() -> void:
 		GameEventBus.instance.vision_mode_changed.emit(&"normal")
 		await get_tree().process_frame
 
+	# Verify ContactShadow3D sleeps raycasts when stationary & grounded, and throttles active moving raycasts (~20Hz)
+	var sleep_ok: bool = false
+	var throttle_ok: bool = false
+	if player != null and player_shadow is ContactShadow3D:
+		var cs: ContactShadow3D = player_shadow as ContactShadow3D
+		var orig_p: Vector3 = player.global_position
+		cs.refresh_now()
+		cs.reset_raycast_count()
+		await step_physics(12)
+		var stationary_casts: int = cs.get_raycast_count()
+		sleep_ok = cs.is_raycast_sleeping() and stationary_casts == 0
+
+		cs.reset_raycast_count()
+		for step_i: int in range(30):
+			player.global_position = orig_p + Vector3(float(step_i + 1) * 0.12, 0.0, 0.0)
+			await get_tree().physics_frame
+		var moving_casts: int = cs.get_raycast_count()
+		throttle_ok = moving_casts > 0 and moving_casts <= 16
+		player.global_position = orig_p
+		cs.refresh_now()
+
+	# Verify active hero BiomassTendrils bound 8/8 on DEF-* skeleton and stays 0.0 at rest
+	var hero_tendrils: BiomassTendrils = vc.get_node_or_null("BiomassTendrils") as BiomassTendrils if vc != null else null
+	var hero_tendrils_ok: bool = (
+		hero_tendrils != null
+		and hero_tendrils.get_bound_tendril_count() == 8
+		and hero_tendrils.get_erupt_value() <= 0.005
+	)
+
 	assert_true(
 		ground_active and ground_opacity > 0.25 and ground_height <= 0.30
 		and airborne_fade_ok and high_hidden_ok and wall_sprint_hidden_ok and idle_restore_ok
-		and entity_coverage_ok and vision_clean_ok,
-		"R2 Pillar D: ContactShadow3D grounds Player/NPCs/ground vehicles, scales+fades 0..14m airborne, hides on WallSprint/Heli, and stays excluded from Vision overlays",
-		"ground=%s op=%.2f h=%.2f air=%s high=%s wall=%s idle=%s entities=%s vision=%s" % [
+		and entity_coverage_ok and vision_clean_ok and sleep_ok and throttle_ok and hero_tendrils_ok,
+		"R2 Pillar D: ContactShadow3D grounds entities, sleeps when stationary, throttles moving raycasts (~20Hz), stays excluded from Vision overlays, and hero BiomassTendrils binds 8/8 with 0.0 idle erupt",
+		"ground=%s op=%.2f h=%.2f air=%s high=%s wall=%s idle=%s entities=%s vision=%s sleep=%s throttle=%s tendrils=%s(%d)" % [
 			str(ground_active), ground_opacity, ground_height,
 			str(airborne_fade_ok), str(high_hidden_ok), str(wall_sprint_hidden_ok),
 			str(idle_restore_ok), str(entity_coverage_ok), str(vision_clean_ok),
+			str(sleep_ok), str(throttle_ok), str(hero_tendrils_ok),
+			hero_tendrils.get_bound_tendril_count() if hero_tendrils != null else -1,
 		]
 	)
 

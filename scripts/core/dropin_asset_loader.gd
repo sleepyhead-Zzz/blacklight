@@ -4,8 +4,10 @@ extends RefCounted
 ## Unified GLB/GLTF/FBX loader for remodeled CC0 assets (res://assets/remodeled/) and
 ## optional user drop-ins (res://assets/dropin/) across hero, characters, weapons,
 ## vehicles, buildings, props, and multi-clip animation libraries.
-## Always strips accidental CollisionShape3D/CollisionObject3D nodes and safely returns
-## empty/null/0 when optional directories or files are absent.
+## - Export-safe discovery via ResourceLoader.list_directory() (.remap stripping) + static fallback manifests
+## - Global static AnimationLibrary cache keyed by skeleton bone-signature & relative path
+## - Always strips accidental CollisionShape3D/CollisionObject3D nodes and safely returns
+##   empty/null/0 when optional directories or files are absent.
 
 const REMODELED_ROOT: String = "res://assets/remodeled"
 const DROPIN_ROOT: String = "res://assets/dropin"
@@ -23,6 +25,41 @@ const LOOPING_ANIMATIONS: PackedStringArray = [
 	"WallRun_Loop",
 	"Glide_Dive",
 ]
+
+const FALLBACK_REMODELED_BUILDINGS: PackedStringArray = [
+	"res://assets/remodeled/buildings/nyc_bldg_artdeco_tower.glb",
+	"res://assets/remodeled/buildings/nyc_bldg_brownstone.glb",
+	"res://assets/remodeled/buildings/nyc_bldg_industrial_loft.glb",
+	"res://assets/remodeled/buildings/nyc_bldg_midtown_office.glb",
+]
+
+const FALLBACK_DROPIN_ANIMATIONS: PackedStringArray = [
+	"res://assets/dropin/animations/AnimationLibrary_Godot_Standard.gltf",
+]
+
+const FALLBACK_REMODELED_ANIMATIONS: PackedStringArray = [
+	"res://assets/remodeled/animations/zero_actions.glb",
+]
+
+## Global static AnimationLibrary cache keyed by skeleton bone-signature + skeleton path + sources.
+## Eliminates redundant GLTF/GLB parsing and ~1,500 duplicated Animation resources across NPCs & disguises.
+static var _animation_library_cache: Dictionary = {}
+static var _animation_cache_hits: int = 0
+static var _animation_cache_misses: int = 0
+
+
+static func get_animation_cache_stats() -> Dictionary:
+	return {
+		"entries": _animation_library_cache.size(),
+		"hits": _animation_cache_hits,
+		"misses": _animation_cache_misses,
+	}
+
+
+static func clear_animation_cache() -> void:
+	_animation_library_cache.clear()
+	_animation_cache_hits = 0
+	_animation_cache_misses = 0
 
 
 static func find_remodeled_file(rel_path_or_base: String) -> String:
@@ -43,8 +80,6 @@ static func find_remodeled_file(rel_path_or_base: String) -> String:
 
 static func find_dropin_file(base_name: String) -> String:
 	if base_name.is_empty():
-		return ""
-	if not DirAccess.dir_exists_absolute(DROPIN_ROOT):
 		return ""
 	for ext: String in SUPPORTED_EXTS:
 		var candidate: String = "%s/%s.%s" % [DROPIN_ROOT, base_name, ext]
@@ -135,7 +170,7 @@ static func load_remodeled_scene(
 
 
 static func load_hero_instance(target_height: float = 1.80) -> Node3D:
-	var path: String = resolve_asset_path("hero/alex_mercer.glb", "hero")
+	var path: String = resolve_asset_path("hero/subject_zero.glb", "hero")
 	if path.is_empty():
 		return null
 	var inst: Node3D = load_normalized_scene(path, target_height)
@@ -189,11 +224,11 @@ static func load_prop_instance(prop_name: String, target_height: float = -1.0, l
 
 
 static func list_remodeled_buildings() -> PackedStringArray:
-	return _scan_dir_models(REMODELED_ROOT + "/buildings")
+	return _scan_dir_models(REMODELED_ROOT + "/buildings", FALLBACK_REMODELED_BUILDINGS)
 
 
 static func list_dropin_buildings() -> PackedStringArray:
-	var result: PackedStringArray = _scan_dir_models(REMODELED_ROOT + "/buildings")
+	var result: PackedStringArray = _scan_dir_models(REMODELED_ROOT + "/buildings", FALLBACK_REMODELED_BUILDINGS)
 	var dropin_files: PackedStringArray = _scan_dir_models(DROPIN_ROOT + "/buildings")
 	for p: String in dropin_files:
 		if not (p in result):
@@ -205,18 +240,16 @@ static func load_extra_animations(anim_player: AnimationPlayer) -> int:
 	if anim_player == null:
 		return 0
 
-	# Load base CC0 library clips first (dropin/animations), then remodeled Prototype clips
-	# so custom Prototype action clips override generic defaults cleanly.
+	# Load base CC0 library clips first (dropin/animations), then remodeled Blacklight clips
+	# so custom Blacklight action clips override generic defaults cleanly.
 	var source_files: Array[Dictionary] = []
-	for dropin_path: String in _scan_dir_models(DROPIN_ROOT + "/animations"):
+	for dropin_path: String in _scan_dir_models(DROPIN_ROOT + "/animations", FALLBACK_DROPIN_ANIMATIONS):
 		source_files.append({"path": dropin_path, "tier_bonus": 0})
-	for remodeled_path: String in _scan_dir_models(REMODELED_ROOT + "/animations"):
+	for remodeled_path: String in _scan_dir_models(REMODELED_ROOT + "/animations", FALLBACK_REMODELED_ANIMATIONS):
 		source_files.append({"path": remodeled_path, "tier_bonus": 10})
 
 	if source_files.is_empty():
 		return 0
-
-	var target_lib: AnimationLibrary = _ensure_default_animation_library(anim_player)
 
 	var anim_root: Node = null
 	if not anim_player.root_node.is_empty():
@@ -234,6 +267,20 @@ static func load_extra_animations(anim_player: AnimationPlayer) -> int:
 			var bname: String = target_skel.get_bone_name(bi)
 			bone_lookup[_normalize_bone_key(bname)] = bname
 
+	var cache_key: String = _compute_animation_cache_key(skel_rel_path, target_skel, source_files)
+	if _animation_library_cache.has(cache_key):
+		_animation_cache_hits += 1
+		var cached_entry: Dictionary = _animation_library_cache[cache_key] as Dictionary
+		var cached_count: int = int(cached_entry.get("clip_count", 0))
+		if cached_count <= 0:
+			return 0
+		var cached_lib: AnimationLibrary = cached_entry.get("library", null) as AnimationLibrary
+		if cached_lib != null:
+			_apply_cached_library_to_player(anim_player, cached_lib)
+		return cached_count
+
+	_animation_cache_misses += 1
+	var built_lib := AnimationLibrary.new()
 	var loaded_count: int = 0
 	var alias_priorities: Dictionary = {}
 
@@ -273,9 +320,9 @@ static func load_extra_animations(anim_player: AnimationPlayer) -> int:
 				if is_multi_clip_library:
 					var native_dup: Animation = _duplicate_and_remap(src_anim, skel_rel_path, target_skel, bone_lookup, should_loop)
 					if native_dup != null:
-						if target_lib.has_animation(src_anim_name):
-							target_lib.remove_animation(src_anim_name)
-						target_lib.add_animation(src_anim_name, native_dup)
+						if built_lib.has_animation(src_anim_name):
+							built_lib.remove_animation(src_anim_name)
+						built_lib.add_animation(src_anim_name, native_dup)
 						loaded_count += 1
 
 				# 2. Also register canonical alias name (Idle, Walk, Run, Jump, Fall, Land, WallRun, Glide, AttackLight1, ...).
@@ -291,9 +338,9 @@ static func load_extra_animations(anim_player: AnimationPlayer) -> int:
 						var alias_loop: bool = should_loop or (String(alias_name) in LOOPING_ANIMATIONS)
 						var alias_dup: Animation = _duplicate_and_remap(src_anim, skel_rel_path, target_skel, bone_lookup, alias_loop)
 						if alias_dup != null:
-							if target_lib.has_animation(alias_name):
-								target_lib.remove_animation(alias_name)
-							target_lib.add_animation(alias_name, alias_dup)
+							if built_lib.has_animation(alias_name):
+								built_lib.remove_animation(alias_name)
+							built_lib.add_animation(alias_name, alias_dup)
 							alias_priorities[alias_name] = alias_prio
 							if not is_multi_clip_library:
 								loaded_count += 1
@@ -302,30 +349,65 @@ static func load_extra_animations(anim_player: AnimationPlayer) -> int:
 						var direct_loop: bool = should_loop or (String(alias_name) in LOOPING_ANIMATIONS)
 						var direct_dup: Animation = _duplicate_and_remap(src_anim, skel_rel_path, target_skel, bone_lookup, direct_loop)
 						if direct_dup != null:
-							if target_lib.has_animation(alias_name):
-								target_lib.remove_animation(alias_name)
-							target_lib.add_animation(alias_name, direct_dup)
+							if built_lib.has_animation(alias_name):
+								built_lib.remove_animation(alias_name)
+							built_lib.add_animation(alias_name, direct_dup)
 							alias_priorities[alias_name] = alias_prio
 							if not is_multi_clip_library:
 								loaded_count += 1
 		temp_node.free()
+
+	_animation_library_cache[cache_key] = {
+		"library": built_lib,
+		"clip_count": loaded_count,
+	}
+	if loaded_count > 0:
+		_apply_cached_library_to_player(anim_player, built_lib)
 	return loaded_count
 
 
-static func _ensure_default_animation_library(anim_player: AnimationPlayer) -> AnimationLibrary:
-	var target_lib: AnimationLibrary = null
-	if anim_player.has_animation_library(&""):
-		var existing_lib: AnimationLibrary = anim_player.get_animation_library(&"")
-		var dup_lib_res: Resource = existing_lib.duplicate(false)
-		target_lib = dup_lib_res as AnimationLibrary
-		anim_player.remove_animation_library(&"")
-		if target_lib == null:
-			target_lib = AnimationLibrary.new()
-		anim_player.add_animation_library(&"", target_lib)
-	else:
-		target_lib = AnimationLibrary.new()
-		anim_player.add_animation_library(&"", target_lib)
-	return target_lib
+static func _compute_animation_cache_key(
+	skel_rel_path: String,
+	target_skel: Skeleton3D,
+	source_files: Array[Dictionary]
+) -> String:
+	var bone_names: PackedStringArray = PackedStringArray()
+	if target_skel != null:
+		for bi: int in range(target_skel.get_bone_count()):
+			bone_names.append(target_skel.get_bone_name(bi))
+	var src_paths: PackedStringArray = PackedStringArray()
+	for entry: Dictionary in source_files:
+		src_paths.append(str(entry["path"]))
+	return "%s||%s||%s" % [skel_rel_path, "|".join(bone_names), ";".join(src_paths)]
+
+
+static func _apply_cached_library_to_player(anim_player: AnimationPlayer, cached_lib: AnimationLibrary) -> void:
+	if anim_player == null or cached_lib == null:
+		return
+	var existing_lib: AnimationLibrary = anim_player.get_animation_library(&"") if anim_player.has_animation_library(&"") else null
+	var has_native_clips: bool = false
+	if existing_lib != null:
+		for existing_name: StringName in existing_lib.get_animation_list():
+			if String(existing_name).to_upper() != "RESET":
+				has_native_clips = true
+				break
+
+	if not has_native_clips:
+		if anim_player.has_animation_library(&""):
+			anim_player.remove_animation_library(&"")
+		anim_player.add_animation_library(&"", cached_lib)
+		return
+
+	# Preserve native clips while referencing cached Animation resources without duplicating them.
+	var merged_lib := AnimationLibrary.new()
+	for native_name: StringName in existing_lib.get_animation_list():
+		merged_lib.add_animation(native_name, existing_lib.get_animation(native_name))
+	for cached_name: StringName in cached_lib.get_animation_list():
+		if merged_lib.has_animation(cached_name):
+			merged_lib.remove_animation(cached_name)
+		merged_lib.add_animation(cached_name, cached_lib.get_animation(cached_name))
+	anim_player.remove_animation_library(&"")
+	anim_player.add_animation_library(&"", merged_lib)
 
 
 static func _duplicate_and_remap(
@@ -378,26 +460,32 @@ static func _should_clip_loop(clip_name: String) -> bool:
 	return low.ends_with("_loop") or low.contains("loop")
 
 
-static func _scan_dir_models(dir_path: String) -> PackedStringArray:
+static func _scan_dir_models(
+	dir_path: String,
+	fallback_manifest: PackedStringArray = PackedStringArray()
+) -> PackedStringArray:
 	var result: PackedStringArray = PackedStringArray()
-	if not DirAccess.dir_exists_absolute(dir_path):
-		return result
-	var dir: DirAccess = DirAccess.open(dir_path)
-	if dir == null:
-		return result
-
 	var collected: Array[String] = []
-	dir.list_dir_begin()
-	var entry: String = dir.get_next()
-	while not entry.is_empty():
-		if not dir.current_is_dir() and not entry.begins_with("."):
-			var ext: String = entry.get_extension().to_lower()
-			if ext in SUPPORTED_EXTS:
-				var full_path: String = "%s/%s" % [dir_path, entry]
-				if ResourceLoader.exists(full_path):
-					collected.append(full_path)
-		entry = dir.get_next()
-	dir.list_dir_end()
+	var seen: Dictionary = {}
+
+	# Export-safe directory listing (works in both editor and exported .pck archives).
+	var entries: PackedStringArray = ResourceLoader.list_directory(dir_path)
+	for entry: String in entries:
+		if entry.is_empty() or entry.ends_with("/") or entry.begins_with(".") or entry.ends_with(".import"):
+			continue
+		var clean_name: String = entry.trim_suffix(".remap")
+		var ext: String = clean_name.get_extension().to_lower()
+		if ext in SUPPORTED_EXTS:
+			var full_path: String = "%s/%s" % [dir_path, clean_name]
+			if not seen.has(full_path) and ResourceLoader.exists(full_path):
+				seen[full_path] = true
+				collected.append(full_path)
+
+	if collected.is_empty() and not fallback_manifest.is_empty():
+		for fallback_path: String in fallback_manifest:
+			if not seen.has(fallback_path) and ResourceLoader.exists(fallback_path):
+				seen[fallback_path] = true
+				collected.append(fallback_path)
 
 	collected.sort()
 	for p: String in collected:
@@ -525,7 +613,7 @@ static func _map_animation_entry(base_name: String, is_looping_clip: bool = fals
 	if normalized == "jump" and is_looping_clip:
 		return {"name": &"Fall", "priority": 4}
 
-	# Exact high-priority clip mappings for Quaternius CC0 46-clip library & custom Prototype clips.
+	# Exact high-priority clip mappings for Quaternius CC0 46-clip library & custom Blacklight clips.
 	var exact_map: Dictionary = {
 		"idle": [&"Idle", 5],
 		"idle_loop": [&"Idle", 4],

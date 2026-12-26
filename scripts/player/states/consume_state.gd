@@ -4,20 +4,24 @@ extends PlayerState
 ## Prototype Consume FSM state:
 ## Grabs the nearest valid target in group "consumable" (or a passed target in `data["target"]`),
 ## pulls them into biomass absorption, restores HP & Critical Mass, grants EP, steals their
-## Disguise identity via DisguiseStealthComponent, unlocks any Web of Intrigue memory node,
+## Disguise identity via DisguiseStealthComponent, unlocks any Memory Web node,
 ## and emits EventBus.entity_consumed / disguise_changed cleanly.
 
 @export var consume_search_radius: float = 3.2
 @export var consume_duration: float = 0.65
 @export var stealth_consume_duration: float = 0.45
+@export var stealth_behind_arc_deg: float = 140.0
+@export var stealth_critical_mass_bonus_mult: float = 1.25
 @export var grapple_hold_distance: float = 0.85
 @export var default_heal_amount: float = 35.0
 @export var default_critical_mass_gain: float = 0.25
 @export var default_ep_reward: int = 150
 @export var trauma_on_finish: float = 0.28
+@export var consume_vortex_vfx_scene: PackedScene = preload("res://scenes/vfx/consume_vortex_vfx.tscn")
 
 var active_target: Node3D = null
 var is_stealth_consume: bool = false
+var last_vortex_vfx: Node3D = null
 
 var _elapsed: float = 0.0
 var _duration: float = 0.65
@@ -43,7 +47,9 @@ func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 
 	_cached_data = _extract_consume_data(active_target)
 	is_stealth_consume = _determine_stealth_consume()
-	_duration = stealth_consume_duration if is_stealth_consume else consume_duration
+	var base_duration: float = stealth_consume_duration if is_stealth_consume else consume_duration
+	var speed_mult: float = maxf(UpgradeManager.get_modifier_value(&"consume_speed_mult", 1.0), 0.1)
+	_duration = base_duration / speed_mult
 
 	if player != null:
 		player.velocity = Vector3(0.0, minf(player.velocity.y, 0.0), 0.0)
@@ -72,6 +78,14 @@ func exit() -> void:
 	_cached_data = {}
 	_elapsed = 0.0
 	_completed = false
+
+
+func abort_consume() -> void:
+	## Explicit external abort helper (e.g., stagger/explosion interrupt) guaranteeing grapple release.
+	if not _completed and active_target != null and is_instance_valid(active_target):
+		if active_target.has_method("cancel_consume_grapple"):
+			active_target.call("cancel_consume_grapple")
+	_abort_to_locomotion()
 
 
 func physics_update(delta: float) -> void:
@@ -163,13 +177,38 @@ func _extract_consume_data(target: Node3D) -> Dictionary:
 	}
 
 
-func _determine_stealth_consume() -> bool:
+func is_stealth_consume_ready(target: Node3D) -> bool:
+	if not _is_valid_consumable(target):
+		return false
+	if player != null and player.has_method("is_in_behind_arc"):
+		if not bool(player.call("is_in_behind_arc", target, stealth_behind_arc_deg)):
+			return false
+	elif player != null:
+		var victim_fwd: Vector3 = Vector3.ZERO
+		if target.has_method("get_body_forward"):
+			var fwd_v: Variant = target.call("get_body_forward")
+			if fwd_v is Vector3:
+				victim_fwd = fwd_v as Vector3
+		if victim_fwd.length_squared() < 0.0001:
+			victim_fwd = -target.global_transform.basis.z
+		victim_fwd.y = 0.0
+		victim_fwd = victim_fwd.normalized() if victim_fwd.length_squared() > 0.0001 else Vector3.FORWARD
+		var to_player: Vector3 = player.global_position - target.global_position
+		to_player.y = 0.0
+		if to_player.length_squared() > 0.0001:
+			var half_arc_rad: float = deg_to_rad(clampf(stealth_behind_arc_deg * 0.5, 1.0, 180.0))
+			if (-victim_fwd).dot(to_player.normalized()) < cos(half_arc_rad):
+				return false
 	var stealth_comp: DisguiseStealthComponent = _get_stealth_component()
 	if stealth_comp != null:
-		return not stealth_comp.is_player_witnessed(active_target)
+		return not stealth_comp.is_player_witnessed(target)
 	if AlertDirector.instance != null:
-		return not AlertDirector.instance.check_player_witnessed(player, active_target)
+		return not AlertDirector.instance.check_player_witnessed(player, target)
 	return true
+
+
+func _determine_stealth_consume() -> bool:
+	return is_stealth_consume_ready(active_target)
 
 
 func _finish_consume() -> void:
@@ -181,10 +220,16 @@ func _finish_consume() -> void:
 	var disguise_id: StringName = _cached_data.get("disguise_id", &"") as StringName
 	var faction: StringName = _cached_data.get("faction", &"civilian") as StringName
 	var model_path: String = str(_cached_data.get("model_path", ""))
-	var heal_amount: float = float(_cached_data.get("heal_amount", default_heal_amount))
+	var heal_mult: float = maxf(UpgradeManager.get_modifier_value(&"consume_heal_mult", 1.0), 0.1)
+	var heal_amount: float = float(_cached_data.get("heal_amount", default_heal_amount)) * heal_mult
 	var cm_gain: float = float(_cached_data.get("critical_mass_gain", default_critical_mass_gain))
+	if is_stealth_consume:
+		cm_gain *= stealth_critical_mass_bonus_mult
 	var ep_reward: int = int(_cached_data.get("ep_reward", default_ep_reward))
 	var web_node_id: StringName = _cached_data.get("web_node_id", &"") as StringName
+
+	# 0. Spawn/attach biomass dissolve vortex VFX at victim chest position.
+	last_vortex_vfx = _spawn_consume_vortex_vfx(target_pos + Vector3(0.0, 1.05, 0.0))
 
 	# 1. Finalize victim consumption.
 	if target_ref != null and is_instance_valid(target_ref):
@@ -210,9 +255,9 @@ func _finish_consume() -> void:
 		elif BlacklightGameState.instance != null:
 			BlacklightGameState.instance.set_disguise(disguise_id)
 
-	# 5. Unlock Web of Intrigue node if target carried conspiracy intel.
+	# 5. Unlock Memory Web node if target carried conspiracy intel.
 	if web_node_id != &"":
-		var web_mgr: WebOfIntrigueManager = _get_web_manager()
+		var web_mgr: MemoryWebManager = _get_web_manager()
 		if web_mgr != null:
 			web_mgr.unlock_node(web_node_id)
 		elif BlacklightGameState.instance != null:
@@ -263,11 +308,75 @@ func _apply_consume_vitals(heal_amount: float, cm_gain: float) -> void:
 			gs.add_critical_mass(cm_gain)
 
 
+func get_active_duration() -> float:
+	return _duration
+
+
+func _spawn_consume_vortex_vfx(world_pos: Vector3) -> Node3D:
+	if player == null or not is_inside_tree():
+		return null
+	var host: Node = player.get_parent()
+	if host == null:
+		host = get_tree().current_scene
+	if host == null:
+		return null
+
+	var vfx_root: Node3D = null
+	if consume_vortex_vfx_scene != null:
+		vfx_root = consume_vortex_vfx_scene.instantiate() as Node3D
+	if vfx_root == null:
+		vfx_root = Node3D.new()
+		vfx_root.name = "ConsumeVortexVfx"
+	host.add_child(vfx_root)
+	vfx_root.global_position = world_pos
+
+	for child: Node in vfx_root.get_children():
+		if child is GPUParticles3D:
+			var gp: GPUParticles3D = child as GPUParticles3D
+			if gp.process_material == null:
+				var pmat := ParticleProcessMaterial.new()
+				pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+				pmat.emission_sphere_radius = 0.45
+				pmat.radial_velocity_min = -2.2
+				pmat.radial_velocity_max = -0.8
+				pmat.gravity = Vector3(0.0, 0.8, 0.0)
+				pmat.scale_min = 0.06
+				pmat.scale_max = 0.16
+				pmat.color = Color(0.28, 0.03, 0.03, 0.85) if gp.name == "CrimsonMist" else Color(0.08, 0.03, 0.04, 0.92)
+				gp.process_material = pmat
+			if gp.draw_pass_1 == null:
+				var sm := SphereMesh.new()
+				sm.radius = 0.12
+				sm.height = 0.24
+				sm.radial_segments = 6
+				sm.rings = 4
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Color(0.26, 0.03, 0.03, 0.85)
+				mat.roughness = 0.28
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				mat.emission_enabled = true
+				mat.emission = Color(0.32, 0.03, 0.03)
+				mat.emission_energy_multiplier = 0.25
+				sm.material = mat
+				gp.draw_pass_1 = sm
+			gp.amount = 24
+			gp.lifetime = 0.65
+			gp.one_shot = true
+			gp.explosiveness = 0.65
+			gp.emitting = true
+
+	var tw: Tween = vfx_root.create_tween()
+	tw.tween_interval(0.85)
+	tw.tween_callback(vfx_root.queue_free)
+	return vfx_root
+
+
 func _trigger_consume_animation() -> void:
 	if player == null or player.visual_root == null:
 		return
+	var speed_mult: float = maxf(UpgradeManager.get_modifier_value(&"consume_speed_mult", 1.0), 0.1)
 	if player.visual_root.has_method("play_action_animation"):
-		player.visual_root.call("play_action_animation", "Consume_Grab", 1.15)
+		player.visual_root.call("play_action_animation", "Consume_Grab", 1.15 * speed_mult)
 		return
 	var ap: AnimationPlayer = _find_animation_player(player.visual_root)
 	if ap == null:
@@ -303,14 +412,14 @@ func _get_stealth_component() -> DisguiseStealthComponent:
 	return null
 
 
-func _get_web_manager() -> WebOfIntrigueManager:
-	if WebOfIntrigueManager.instance != null:
-		return WebOfIntrigueManager.instance
+func _get_web_manager() -> MemoryWebManager:
+	if MemoryWebManager.instance != null:
+		return MemoryWebManager.instance
 	if is_inside_tree():
-		var nodes: Array[Node] = get_tree().get_nodes_in_group("web_of_intrigue_manager")
+		var nodes: Array[Node] = get_tree().get_nodes_in_group("memory_web_manager")
 		for n: Node in nodes:
-			if n is WebOfIntrigueManager:
-				return n as WebOfIntrigueManager
+			if n is MemoryWebManager:
+				return n as MemoryWebManager
 	return null
 
 

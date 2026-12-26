@@ -43,5 +43,5 @@ objectives = Array[Dictionary]([{
 }])
 ep_reward = 2500
 unlocks_power_id = &"claws"
-next_mission_id = &"m02_blackwatch_infiltration"
+next_mission_id = &"m02_aegis_infiltration"
 start_marker_pos = Vector3(0, 0, 14)

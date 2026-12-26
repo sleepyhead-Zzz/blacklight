@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_09_alpha_handler"
+target_name = "Dr. Thomas Lin"
+target_role = "Helix BioCorp Sub-Vault Containment Lead"
+memory_title = "Subject Alpha — The Origin Host"
+memory_transcript = "When Subject Zero broke into Helix BioCorp's lower vault looking for answers, he accidentally shattered the containment lock holding Subject Alpha. She is not merely infected—she is the central hive mind orchestrating every Walker, Hunter, and biomass spire erupting across upper New Manhattan."
+connected_ids = Array[StringName]([&"mem_06_ashvale_archivist", &"mem_07_voss_aide", &"mem_10_hunter_researcher", &"mem_12_apex_truth"])
+zone_id = &"red_infected_core"
+graph_position = Vector2(0.60, 0.80)
+ep_bonus = 2000
+lore_flag = &"lore_subject_alpha"

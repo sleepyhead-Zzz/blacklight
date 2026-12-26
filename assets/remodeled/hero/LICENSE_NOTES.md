@@ -3,7 +3,7 @@
 All assets in this directory are derived from verified **CC0 1.0 Universal (Public Domain)** sources and remodeled/retextured/rigged reproducibly via `tools/remodel_assets/build_hero.py` (headless Blender `bpy`).
 
 ## Files
-- `alex_mercer.glb` — Remodeled Prototype protagonist lookalike (fitted heather-gray hood with center seam, white collar/shirt hem, open matte-black leather jacket with twin sleeve stripes & split rear coat-tail, slate denim jeans, worn dark boots; zero idle emission; rigged to the 53-bone Quaternius UAL `DEF-*` skeleton).
+- `subject_zero.glb` — Remodeled Subject Zero protagonist (fitted heather-gray hood with center seam, white collar/shirt hem, open matte-black leather jacket with twin sleeve stripes & split rear coat-tail, slate denim jeans, worn dark boots; zero idle emission; rigged to the 53-bone Quaternius UAL `DEF-*` skeleton).
 
 ## CC0 Base Sources
 1. **Blender Foundation Official Human Base Meshes (`human_base_meshes__realistic.blend`, `human_base_meshes__body-realistic-male.blend`)**

@@ -7,9 +7,9 @@ extends CharacterBody3D
 
 @export var max_hp: float = 100.0
 @export var armor_mitigation: float = 0.0
-@export var faction: StringName = &"blackwatch"
+@export var faction: StringName = &"aegis"
 @export var archetype_id: StringName = &"training_dummy"
-@export var disguise_id: StringName = &"blackwatch_trooper"
+@export var disguise_id: StringName = &"aegis_trooper"
 @export var ep_reward: int = 150
 @export var consume_heal: float = 40.0
 @export var stun_hp_ratio: float = 0.35
@@ -100,7 +100,7 @@ func get_consume_data() -> Dictionary:
 		"archetype_id": archetype_id,
 		"faction": faction,
 		"disguise_id": disguise_id,
-		"model_path": "res://assets/remodeled/characters/blackwatch/blackwatch_trooper.glb",
+		"model_path": "res://assets/remodeled/characters/aegis/aegis_trooper.glb",
 		"heal_amount": consume_heal,
 		"ep_reward": ep_reward,
 		"web_node_id": &"",

@@ -21,10 +21,11 @@ extends Resource
 @export var fov_lerp_speed: float = 4.0
 
 @export_group("Jump & Gravity")
-@export var jump_velocity: float = 9.5
 @export var normal_jump_height: float = 2.0
 @export var max_charge_time: float = 0.8
 @export var max_charge_jump_height: float = 15.0
+@export var air_precharge_max_time: float = 0.6
+@export var sprint_charge_height_bonus: float = 0.15
 @export var charge_move_speed_multiplier: float = 0.35
 @export var coyote_time: float = 0.12
 @export var jump_buffer_time: float = 0.12
@@ -33,7 +34,7 @@ extends Resource
 @export var max_fall_speed: float = 45.0
 
 @export_group("Wall Sprint")
-@export var wall_sprint_min_speed: float = 0.0
+@export var wall_sprint_min_speed: float = 4.0
 @export var wall_entry_dot_threshold: float = -0.35
 @export var wall_climb_speed: float = 18.0
 @export var wall_strafe_speed_ratio: float = 1.0
@@ -44,6 +45,13 @@ extends Resource
 @export var wall_camera_normal_offset: float = 1.45
 @export var wall_camera_up_offset: float = 0.65
 @export var wall_camera_offset_lerp_speed: float = 8.0
+@export var wall_corner_wrap_lerp_duration: float = 0.18
+@export var wall_corner_probe_distance: float = 1.6
+@export var wall_descent_probe_depth: float = 1.65
+@export var wall_descent_probe_back: float = 1.15
+@export var wall_kick_input_blend: float = 0.8
+@export var visual_pose_reset_duration: float = 0.14
+@export var visual_pose_reset_max_deg_per_sec: float = 600.0
 @export var ledge_topout_forward_speed: float = 8.5
 @export var ledge_topout_up_speed: float = 11.5
 @export var ledge_topout_assist_time: float = 0.28
@@ -90,6 +98,12 @@ extends Resource
 @export var glide_dive_pitch_threshold_deg: float = -18.0
 @export var glide_dive_speed_boost: float = 4.5
 @export var glide_dive_fall_multiplier: float = 1.65
+@export var glide_climb_pitch_threshold_deg: float = 6.0
+@export var glide_dive_reserve_build_rate: float = 1.8
+@export var glide_dive_reserve_decay_rate: float = 0.45
+@export var glide_flare_duration: float = 0.8
+@export var glide_flare_lift_vy: float = 4.2
+@export var glide_flare_speed_boost: float = 3.5
 
 @export_group("Air Dash")
 @export var air_dash_speed: float = 28.0
@@ -113,11 +127,13 @@ extends Resource
 @export var heavy_land_max_trauma: float = 0.95
 
 @export_group("Parkour Vault & Dodge")
-@export var vault_max_height: float = 1.15
-@export var vault_forward_speed: float = 14.5
+@export var vault_max_height: float = 1.35
+@export var vault_forward_speed: float = 15.0
 @export var vault_up_speed: float = 8.2
-@export var vault_check_distance: float = 1.25
-@export var vault_assist_time: float = 0.22
+@export var vault_check_distance: float = 1.35
+@export var vault_assist_time: float = 0.24
+@export var vault_momentum_retention: float = 0.92
+@export var vault_collision_mask: int = 37
 @export var dodge_cancel_min_ratio: float = 0.25
 @export var dodge_burst_speed: float = 20.0
 @export var dodge_iframe_duration: float = 0.20

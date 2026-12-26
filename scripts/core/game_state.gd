@@ -8,6 +8,11 @@ static var instance: BlacklightGameState
 
 const DEFAULT_MAX_HP: float = 100.0
 const DEFAULT_MAX_CRITICAL_MASS: float = 1.0
+const DEFAULT_ZONE_ID: StringName = &"yellow_quarantine"
+const LEGACY_ZONE_ID_ALIASES: Dictionary = {
+	&"midtown_green": &"green_midtown",
+	&"midtown_yellow": &"yellow_quarantine",
+}
 
 var player_hp: float = DEFAULT_MAX_HP
 var player_max_hp: float = DEFAULT_MAX_HP
@@ -21,7 +26,7 @@ var active_offensive_power: StringName = &"fists"
 var active_defensive_power: StringName = &"none"
 var active_vision_mode: StringName = &"normal"
 
-var active_disguise_id: StringName = &"alex"
+var active_disguise_id: StringName = &"zero"
 var is_disguised: bool = false
 var stealth_state: StringName = &"clear"
 var suspicion_ratio: float = 0.0
@@ -29,12 +34,11 @@ var alert_level: int = 0
 var strike_team_eta: float = 0.0
 var last_known_pos: Vector3 = Vector3.ZERO
 
-var current_zone_id: StringName = &"midtown_yellow"
+var current_zone_id: StringName = DEFAULT_ZONE_ID
 var district_infection: Dictionary = {
-	&"midtown_green": 0.05,
-	&"midtown_yellow": 0.35,
-	&"harlem_red": 0.90,
-	&"blackwatch_base": 0.10,
+	&"green_midtown": 0.08,
+	&"yellow_quarantine": 0.40,
+	&"red_infected_core": 0.92,
 }
 var destroyed_landmarks: Array[StringName] = []
 
@@ -75,19 +79,18 @@ func reset_to_defaults() -> void:
 	active_offensive_power = &"fists"
 	active_defensive_power = &"none"
 	active_vision_mode = &"normal"
-	active_disguise_id = &"alex"
+	active_disguise_id = &"zero"
 	is_disguised = false
 	stealth_state = &"clear"
 	suspicion_ratio = 0.0
 	alert_level = 0
 	strike_team_eta = 0.0
 	last_known_pos = Vector3.ZERO
-	current_zone_id = &"midtown_yellow"
+	current_zone_id = DEFAULT_ZONE_ID
 	district_infection = {
-		&"midtown_green": 0.05,
-		&"midtown_yellow": 0.35,
-		&"harlem_red": 0.90,
-		&"blackwatch_base": 0.10,
+		&"green_midtown": 0.08,
+		&"yellow_quarantine": 0.40,
+		&"red_infected_core": 0.92,
 	}
 	destroyed_landmarks = []
 	active_mission_id = &""
@@ -189,9 +192,9 @@ func add_critical_mass(amount: float) -> void:
 
 
 func set_disguise(disguise_id: StringName) -> void:
-	var target_id: StringName = disguise_id if disguise_id != &"" else &"alex"
+	var target_id: StringName = disguise_id if disguise_id != &"" else &"zero"
 	active_disguise_id = target_id
-	is_disguised = (target_id != &"alex")
+	is_disguised = (target_id != &"zero")
 	if GameEventBus.instance != null:
 		GameEventBus.instance.disguise_changed.emit(active_disguise_id, is_disguised)
 
@@ -241,8 +244,9 @@ func mark_landmark_destroyed(landmark_id: StringName, landmark_type: StringName,
 	destroyed_landmarks.append(landmark_id)
 	if landmark_type == &"hive":
 		increment_stat("hives_destroyed", 1)
-		if zone_id != &"" and district_infection.has(zone_id):
-			district_infection[zone_id] = maxf(float(district_infection[zone_id]) - 0.35, 0.0)
+		var norm_zone: StringName = normalize_zone_id(zone_id)
+		if norm_zone != &"" and district_infection.has(norm_zone):
+			district_infection[norm_zone] = maxf(float(district_infection[norm_zone]) - 0.35, 0.0)
 	elif landmark_type == &"military_base":
 		increment_stat("bases_destroyed", 1)
 	if GameEventBus.instance != null:
@@ -267,6 +271,7 @@ func to_save_dict() -> Dictionary:
 		"player_hp": player_hp,
 		"player_max_hp": player_max_hp,
 		"critical_mass": critical_mass,
+		"max_critical_mass": max_critical_mass,
 		"ep": ep,
 		"unlocked_powers": _sn_array_to_strings(unlocked_powers),
 		"unlocked_upgrades": _sn_array_to_strings(unlocked_upgrades),
@@ -291,6 +296,7 @@ func from_save_dict(data: Dictionary) -> void:
 	reset_to_defaults()
 	player_max_hp = maxf(float(data.get("player_max_hp", DEFAULT_MAX_HP)), 1.0)
 	player_hp = clampf(float(data.get("player_hp", player_max_hp)), 0.0, player_max_hp)
+	max_critical_mass = maxf(float(data.get("max_critical_mass", DEFAULT_MAX_CRITICAL_MASS)), DEFAULT_MAX_CRITICAL_MASS)
 	critical_mass = clampf(float(data.get("critical_mass", 0.0)), 0.0, max_critical_mass)
 	ep = maxi(int(data.get("ep", 0)), 0)
 	unlocked_powers = _strings_to_sn_array(data.get("unlocked_powers", ["fists", "claws"]))
@@ -300,16 +306,17 @@ func from_save_dict(data: Dictionary) -> void:
 	active_offensive_power = StringName(str(data.get("active_offensive_power", "fists")))
 	active_defensive_power = StringName(str(data.get("active_defensive_power", "none")))
 	active_vision_mode = StringName(str(data.get("active_vision_mode", "normal")))
-	active_disguise_id = StringName(str(data.get("active_disguise_id", "alex")))
-	is_disguised = bool(data.get("is_disguised", active_disguise_id != &"alex"))
-	current_zone_id = StringName(str(data.get("current_zone_id", "midtown_yellow")))
+	active_disguise_id = StringName(str(data.get("active_disguise_id", "zero")))
+	is_disguised = bool(data.get("is_disguised", active_disguise_id != &"zero"))
+	current_zone_id = normalize_zone_id(StringName(str(data.get("current_zone_id", String(DEFAULT_ZONE_ID)))))
 
 	var inf_v: Variant = data.get("district_infection", {})
-	if inf_v is Dictionary:
+	if inf_v is Dictionary and not (inf_v as Dictionary).is_empty():
 		district_infection.clear()
 		var inf_in: Dictionary = inf_v as Dictionary
 		for k: Variant in inf_in.keys():
-			district_infection[StringName(str(k))] = clampf(float(inf_in[k]), 0.0, 1.0)
+			var norm_k: StringName = normalize_zone_id(StringName(str(k)))
+			district_infection[norm_k] = clampf(float(inf_in[k]), 0.0, 1.0)
 
 	destroyed_landmarks = _strings_to_sn_array(data.get("destroyed_landmarks", []))
 	active_mission_id = StringName(str(data.get("active_mission_id", "")))
@@ -330,6 +337,12 @@ func from_save_dict(data: Dictionary) -> void:
 		var stats_in: Dictionary = stats_v as Dictionary
 		for k: Variant in stats_in.keys():
 			stats[str(k)] = int(stats_in[k])
+
+
+static func normalize_zone_id(raw_zone_id: StringName) -> StringName:
+	if LEGACY_ZONE_ID_ALIASES.has(raw_zone_id):
+		return StringName(LEGACY_ZONE_ID_ALIASES[raw_zone_id])
+	return raw_zone_id
 
 
 static func _sn_array_to_strings(arr: Array[StringName]) -> Array[String]:

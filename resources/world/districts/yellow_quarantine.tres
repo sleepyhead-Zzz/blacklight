@@ -14,7 +14,7 @@ ambient_alert_floor = 0
 initial_infection = 0.4
 max_active_npcs = 28
 faction_weights = {
-&"blackwatch": 0.45,
+&"aegis": 0.45,
 &"civilian": 0.3,
 &"infected": 0.25
 }

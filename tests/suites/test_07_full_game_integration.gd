@@ -53,14 +53,13 @@ func _test_scene_systems_and_asset_wiring() -> void:
 	var required_systems: PackedStringArray = [
 		"WorldSystems/DistrictManager",
 		"WorldSystems/AlertDirector",
-		"WorldSystems/WebOfIntrigueManager",
+		"WorldSystems/MemoryWebManager",
 		"WorldSystems/PopulationSpawner",
 		"WorldSystems/TrafficDirector",
 		"WorldSystems/SkirmishDirector",
 		"WorldSystems/MissionManager",
 		"WorldSystems/SideEventManager",
 		"WorldSystems/UpgradeManager",
-		"WorldSystems/SaveManager",
 		"WorldSystems/CombatVfxSpawner",
 		"WorldSystems/AudioDirector",
 		"CaptureHarness",
@@ -69,10 +68,24 @@ func _test_scene_systems_and_asset_wiring() -> void:
 	for rel: String in required_systems:
 		if _city.get_node_or_null(rel) == null:
 			missing_sys.append(rel)
+	var save_autoload: SaveManager = get_tree().root.get_node_or_null("SaveSystem") as SaveManager
+	if save_autoload == null:
+		save_autoload = get_tree().get_first_node_in_group(&"save_manager") as SaveManager
+	var save_autoload_ok: bool = save_autoload != null and _city.get_node_or_null("WorldSystems/SaveManager") == null
+	var no_dup_audio: bool = _city.get_node_or_null("ProceduralAudio") == null
+	var refl_probe: ReflectionProbe = _city.get_node_or_null("AvenueReflectionProbe") as ReflectionProbe
+	var world_env: WorldEnvironment = _city.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var ssr_ok: bool = world_env != null and world_env.environment != null and world_env.environment.ssr_enabled
 	assert_true(
-		missing_sys.is_empty(),
-		"Wave 4 Integration: All 12 WorldSystems managers + CaptureHarness wired in manhattan_slice.tscn",
-		"missing=%s" % str(missing_sys)
+		missing_sys.is_empty() and save_autoload_ok and no_dup_audio and refl_probe != null and ssr_ok,
+		"Wave 4 Integration: All 11 WorldSystems managers + CaptureHarness + SaveManager Autoload + ReflectionProbe/SSR wired in manhattan_slice.tscn (no duplicate ProceduralAudio/SaveManager)",
+		"missing=%s save_auto=%s no_dup_audio=%s probe=%s ssr=%s" % [
+			str(missing_sys),
+			str(save_autoload_ok),
+			str(no_dup_audio),
+			str(refl_probe != null),
+			str(ssr_ok),
+		]
 	)
 
 	var landmarks_ok: bool = (
@@ -81,9 +94,9 @@ func _test_scene_systems_and_asset_wiring() -> void:
 		and _city.get_node_or_null("Landmarks/ViralDetector_NorthCheckpoint") != null
 	)
 	var vehicles_ok: bool = (
-		_city.get_node_or_null("Vehicles/BlackwatchTank_01") != null
-		and _city.get_node_or_null("Vehicles/BlackwatchAPC_01") != null
-		and _city.get_node_or_null("Vehicles/BlackwatchHeli_01") != null
+		_city.get_node_or_null("Vehicles/AegisTank_01") != null
+		and _city.get_node_or_null("Vehicles/AegisAPC_01") != null
+		and _city.get_node_or_null("Vehicles/AegisHeli_01") != null
 	)
 	var entities_root: Node = _city.get_node_or_null("Entities")
 	var throwables_root: Node = _city.get_node_or_null("Throwables")
@@ -175,8 +188,12 @@ func _test_end_to_end_playable_loop_and_save_load() -> void:
 	var player: Player = _city.get_node_or_null("Player") as Player
 	var mission_mgr: MissionManager = _city.get_node_or_null("WorldSystems/MissionManager") as MissionManager
 	var upgrade_mgr: UpgradeManager = _city.get_node_or_null("WorldSystems/UpgradeManager") as UpgradeManager
-	var save_mgr: SaveManager = _city.get_node_or_null("WorldSystems/SaveManager") as SaveManager
-	var cmdr: Node3D = _city.get_node_or_null("Entities/BlackwatchCommander_HVT") as Node3D
+	var save_mgr: SaveManager = SaveManager.instance
+	if save_mgr == null:
+		save_mgr = get_tree().root.get_node_or_null("SaveSystem") as SaveManager
+	if save_mgr == null:
+		save_mgr = get_tree().get_first_node_in_group(&"save_manager") as SaveManager
+	var cmdr: Node3D = _city.get_node_or_null("Entities/AegisCommander_HVT") as Node3D
 	var walker: Node3D = _city.get_node_or_null("Entities/WalkerCivilian_01") as Node3D
 	var gs: BlacklightGameState = BlacklightGameState.instance
 
@@ -198,7 +215,7 @@ func _test_end_to_end_playable_loop_and_save_load() -> void:
 	var walker_hp_after: float = float(walker.call("get_health_ratio")) if (is_instance_valid(walker) and walker.has_method("get_health_ratio")) else 0.0
 	var combat_hit_ok: bool = walker_hp_after < walker_hp_before
 
-	# 3. Consume Blackwatch Commander HVT -> heals, adopts Commander disguise, unlocks Web node web_04_bw_checkpoint_capt!
+	# 3. Consume Aegis Commander HVT -> heals, adopts Commander disguise, unlocks Web node mem_04_aegis_checkpoint_capt!
 	player.global_position = cmdr.global_position + Vector3(0.0, 0.0, 1.2)
 	player.state_machine.transition_to(&"ConsumeState", {"target": cmdr})
 	for _i: int in range(60):
@@ -207,7 +224,7 @@ func _test_end_to_end_playable_loop_and_save_load() -> void:
 			break
 	var consume_web_ok: bool = (
 		gs.is_disguised
-		and (&"web_04_bw_checkpoint_capt" in gs.unlocked_web_nodes)
+		and (&"mem_04_aegis_checkpoint_capt" in gs.unlocked_web_nodes)
 	)
 
 	# 4. Buy an EP Upgrade cleanly.
@@ -226,7 +243,7 @@ func _test_end_to_end_playable_loop_and_save_load() -> void:
 	var save_roundtrip_ok: bool = (
 		saved_ok
 		and not loaded.is_empty()
-		and (&"web_04_bw_checkpoint_capt" in gs.unlocked_web_nodes)
+		and (&"mem_04_aegis_checkpoint_capt" in gs.unlocked_web_nodes)
 		and (&"upg_mov_sprint_boost" in gs.unlocked_upgrades)
 	)
 

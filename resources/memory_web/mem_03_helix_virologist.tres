@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_03_helix_virologist"
+target_name = "Dr. Evelyn Park"
+target_role = "Helix BioCorp Level-4 Senior Virologist"
+memory_title = "Blacklight Strain BL-09"
+memory_transcript = "Kael Vance was never a whistleblower—he was lead architect of the BL-09 re-sequencing team under Dr. Aris Voss. He rebuilt the 1974 Ashvale pathogen for a tenfold leap in cellular rewrite velocity. When Aegis Division began liquidating Helix BioCorp staff, Vance stole the master ampoule as leverage."
+connected_ids = Array[StringName]([&"mem_01_morgue_orderly", &"mem_06_ashvale_archivist", &"mem_07_voss_aide"])
+zone_id = &"green_midtown"
+graph_position = Vector2(0.25, 0.74)
+ep_bonus = 1200
+lore_flag = &"lore_blacklight_strain"

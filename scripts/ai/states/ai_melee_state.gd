@@ -2,7 +2,7 @@ class_name AiMeleeState
 extends State
 
 ## Close-quarters attack state for Walkers, Hunters (standard claw swipe + leaping Hunter_Pounce),
-## and Blackwatch rifle-butt bash. Activates Layer 5 MeleeHitbox strictly during active swing frames.
+## and Aegis rifle-butt bash. Activates Layer 5 MeleeHitbox strictly during active swing frames.
 
 @export var normal_duration: float = 0.62
 @export var pounce_duration: float = 0.78
@@ -89,6 +89,13 @@ func physics_update(delta: float) -> void:
 
 	if not _is_pounce:
 		_actor.apply_horizontal_velocity(Vector3.ZERO, 14.0, delta)
+		if progress < active_window_start and _actor.perception != null:
+			var tgt: Node3D = _actor.perception.current_target
+			if tgt != null and is_instance_valid(tgt):
+				var to_tgt: Vector3 = tgt.global_position - _actor.global_position
+				to_tgt.y = 0.0
+				if to_tgt.length_squared() > 0.001:
+					_actor.rotate_body_toward(to_tgt.normalized(), delta, 12.0)
 	else:
 		# Carry momentum while airborne, brake cleanly upon touching ground.
 		if _actor.is_on_floor() and _elapsed > 0.18:

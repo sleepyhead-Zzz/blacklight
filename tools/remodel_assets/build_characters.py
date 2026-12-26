@@ -3,10 +3,10 @@
 
 Builds all 11 Prototype-faithful CC0-derived character & weapon GLBs under
 `assets/remodeled/characters/`:
-  - blackwatch/blackwatch_trooper.glb      (1.82m)
-  - blackwatch/blackwatch_commander.glb    (1.84m)
-  - blackwatch/blackwatch_heavy.glb        (1.90m)
-  - blackwatch/blackwatch_rifle.glb        (~0.84m M4A1 carbine prop)
+  - aegis/aegis_trooper.glb      (1.82m)
+  - aegis/aegis_commander.glb    (1.84m)
+  - aegis/aegis_heavy.glb        (1.90m)
+  - aegis/aegis_rifle.glb        (~0.84m tactical carbine prop)
   - hunter/hunter_brawler.glb              (2.65m hunched mutant)
   - walker/walker_civilian.glb             (1.76m infected civilian)
   - walker/walker_hazmat.glb               (1.82m infected hazmat from OGA CC0)
@@ -235,7 +235,7 @@ def build_pbr_texture_bank(size: int = 512) -> dict[str, dict[str, Path]]:
             "roughness": _save_gray(rgh, TEX_CACHE / f"{name}_rgh.jpg"),
         }
 
-    # --- Blackwatch Military ---
+    # --- Aegis Division Military ---
     # Ripstop subtle tactical grid on olive-slate BDU (distinct contrast against charcoal-black MOLLE armor)
     rip = 0.94 + 0.06 * (((np.arange(size)[:, None] % 8 == 0) | (np.arange(size)[None, :] % 8 == 0)).astype(np.float32))
     bw_bdu = tint_fabric((0.225, 0.248, 0.215), grime_amt=0.26) * rip[..., None]
@@ -891,7 +891,7 @@ def add_molle_vest_and_gear(
         _bm_box(bm, (0.20, 0.055, 0.16), (0.0, -0.135, 0.935), rot_deg=(8, 0, 0), bevel=0.012)
     parts.append(make_rigid_part("MOLLE_Vest", bm, armor_mat, "DEF-spine.002", rig))
 
-    # Shoulder armor pads + Blackwatch crimson shoulder insignia patch
+    # Shoulder armor pads + Aegis crimson shoulder insignia patch
     for side, sgn in (("L", 1.0), ("R", -1.0)):
         bm_p = bmesh.new()
         pw = 1.28 if heavy else 1.0
@@ -901,7 +901,7 @@ def add_molle_vest_and_gear(
             _bm_box(bm_p, (0.14, 0.145, 0.095), (sgn * 0.365, 0.060, 1.452), rot_deg=(0, sgn * 8, 0), bevel=0.016)
         parts.append(make_rigid_part(f"ShoulderPad_{side}", bm_p, armor_mat, f"DEF-upper_arm.{side}", rig))
 
-        # Matte Blackwatch crimson insignia patch on upper arm
+        # Matte Aegis crimson insignia patch on upper arm
         bm_a = bmesh.new()
         _bm_box(bm_a, (0.065, 0.092, 0.024), (sgn * 0.295, 0.058, 1.525 if heavy else 1.512), rot_deg=(0, sgn * 12, 0), bevel=0.004)
         parts.append(make_rigid_part(f"Patch_{side}", bm_a, accent_mat, f"DEF-upper_arm.{side}", rig))
@@ -1105,7 +1105,7 @@ def finalize_and_export_character(
 # ---------------------------------------------------------------------------
 # 6. Individual Character Builders (All 11 Deliverables)
 # ---------------------------------------------------------------------------
-def build_blackwatch_variant(tex: dict, variant: str) -> Path:
+def build_aegis_variant(tex: dict, variant: str) -> Path:
     rig, canon = reset_scene_with_ual_rig()
     heavy = variant == "heavy"
     commander = variant == "commander"
@@ -1195,13 +1195,13 @@ def build_blackwatch_variant(tex: dict, variant: str) -> Path:
     parts.insert(0, body)
 
     heights = {"trooper": 1.82, "commander": 1.84, "heavy": 1.90}
-    out_path = OUT_ROOT / "blackwatch" / f"blackwatch_{variant}.glb"
-    finalize_and_export_character(rig, parts, target_height=heights[variant], out_path=out_path, mesh_name=f"Blackwatch_{variant.title()}", post_decimate_max_tris=7600)
+    out_path = OUT_ROOT / "aegis" / f"aegis_{variant}.glb"
+    finalize_and_export_character(rig, parts, target_height=heights[variant], out_path=out_path, mesh_name=f"Aegis_{variant.title()}", post_decimate_max_tris=7600)
     return out_path
 
 
-def build_blackwatch_rifle(tex: dict) -> Path:
-    """Remodels Poly Haven CC0 bolt_action_rifle_7_62 into a Blackwatch M4A1 tactical carbine.
+def build_aegis_rifle(tex: dict) -> Path:
+    """Remodels Poly Haven CC0 bolt_action_rifle_7_62 into an Aegis tactical carbine.
     Grip origin is at (0, 0, 0); barrel points forward along -Z in Godot (+Y in Blender)."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rifle_gltf = CACHE_DIR / "polyhaven" / "bolt_action_rifle_7_62" / "bolt_action_rifle_7_62_1k.gltf"
@@ -1220,7 +1220,7 @@ def build_blackwatch_rifle(tex: dict) -> Path:
     if len(src_meshes) > 1:
         bpy.ops.object.join()
     base = bpy.context.view_layer.objects.active
-    base.name = "BlackwatchM4A1"
+    base.name = "AegisCarbine"
     for o in list(bpy.data.objects):
         if o != base:
             bpy.data.objects.remove(o, do_unlink=True)
@@ -1322,7 +1322,7 @@ def build_blackwatch_rifle(tex: dict) -> Path:
     bpy.context.view_layer.objects.active = base
     bpy.ops.object.join()
 
-    out_path = OUT_ROOT / "blackwatch" / "blackwatch_rifle.glb"
+    out_path = OUT_ROOT / "aegis" / "aegis_rifle.glb"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.file.pack_all()
     bpy.ops.export_scene.gltf(
@@ -1341,7 +1341,7 @@ def build_blackwatch_rifle(tex: dict) -> Path:
 
 def build_hunter_brawler(tex: dict) -> Path:
     """Sculpts the ~2.65m Prototype Hunter mutant from Blender CC0 realistic male + AmbientCG Ground093A.
-    Matches docs/references/alex_mercer_rooftop_whip.jpg silhouette: massive hunched traps/shoulders,
+    Massive hunched traps/shoulders,
     hypertrophied clawed forearms, ridged split-brow head, raw sinew dark-flesh & dorsal obsidian chitin."""
     rig, canon = reset_scene_with_ual_rig()
     body = _load_and_tpose_blender_human(rig, canon, gender="male", decimate_ratio=0.36)
@@ -2058,10 +2058,10 @@ def main() -> int:
     tex = build_pbr_texture_bank(size=512)
 
     all_tasks: list[tuple[str, callable]] = [
-        ("trooper", lambda: build_blackwatch_variant(tex, "trooper")),
-        ("commander", lambda: build_blackwatch_variant(tex, "commander")),
-        ("heavy", lambda: build_blackwatch_variant(tex, "heavy")),
-        ("rifle", lambda: build_blackwatch_rifle(tex)),
+        ("trooper", lambda: build_aegis_variant(tex, "trooper")),
+        ("commander", lambda: build_aegis_variant(tex, "commander")),
+        ("heavy", lambda: build_aegis_variant(tex, "heavy")),
+        ("rifle", lambda: build_aegis_rifle(tex)),
         ("hunter", lambda: build_hunter_brawler(tex)),
         ("walker_civilian", lambda: build_walker_civilian(tex)),
         ("walker_hazmat", lambda: build_walker_hazmat(tex)),

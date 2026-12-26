@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""WS3 Vehicle & Military Hardware CC0 Remodeling Pipeline for Blacklight (Prototype Remake).
+"""WS3 Vehicle & Military Hardware Procedural CC0 Pipeline for Blacklight.
 
 Run via:
   uv run --python 3.13 --with bpy --with pillow --with numpy tools/remodel_assets/build_vehicles.py
 
-Remodels & retextures verified CC0 sources cached in `.tmp/cc0_cache/ws3/`
-(OpenGameArt CC0 Car Pack, Tank.blend, Helicopter_0 + Poly Haven CC0 PBR metal/rust/painted-metal)
-into 8 Prototype-faithful 2009 Manhattan & Blackwatch vehicles in `assets/remodeled/vehicles/`:
-  1. nyc_taxi.glb        (~4.8m Crown Vic NYC Yellow Cab, 4 Wheel_* nodes)
+Procedurally builds 8 urban & Aegis Division vehicle meshes via Blender bmesh,
+textured with Poly Haven CC0 PBR surface maps cached in `.tmp/cc0_cache/ws3/`,
+into `assets/remodeled/vehicles/`:
+  1. nyc_taxi.glb        (~4.8m Urban Yellow Cab, 4 Wheel_* nodes)
   2. nyc_sedan.glb       (~4.6m weathered dark slate/silver commuter sedan, 4 Wheel_* nodes)
   3. nyc_suv.glb         (~4.9m dark charcoal urban SUV, 4 Wheel_* nodes)
-  4. nyc_van.glb         (~5.2m grimy white NYC delivery van, 4 Wheel_* nodes)
-  5. nypd_cruiser.glb    (~4.8m NYPD patrol cruiser w/ push bumper & lightbar, 4 Wheel_* nodes)
-  6. blackwatch_apc.glb  (~6.8m 8x8 Stryker APC, 8 Wheel_* nodes, TurretYaw->GunPitch->MuzzlePoint)
-  7. blackwatch_tank.glb (~7.8m hull M1A2 Abrams Tank, TurretYaw->GunPitch->BarrelMuzzle, HijackSocket)
-  8. blackwatch_heli.glb (~14.5m AH-64 Apache Gunship, MainRotor, TailRotor, GunPitch, HijackSocket)
+  4. nyc_van.glb         (~5.2m grimy white urban delivery van, 4 Wheel_* nodes)
+  5. nypd_cruiser.glb    (~4.8m patrol cruiser w/ push bumper & lightbar, 4 Wheel_* nodes)
+  6. aegis_apc.glb       (~6.8m 8x8 Aegis IFV, 8 Wheel_* nodes, TurretYaw->GunPitch->MuzzlePoint)
+  7. aegis_tank.glb      (~7.8m hull Aegis MBT, TurretYaw->GunPitch->BarrelMuzzle, HijackSocket)
+  8. aegis_heli.glb      (~14.5m Aegis Gunship, MainRotor, TailRotor, GunPitch, HijackSocket)
 
 Coordinate Convention (Godot 4.8 glTF):
   +Y up, vehicle forward along -Z (Blender +Y -> glTF -Z; Blender +Z -> glTF +Y; Blender +X -> glTF +X),
@@ -155,7 +155,7 @@ def _blend_normals(n1: np.ndarray, n2: np.ndarray, weight: float = 0.5) -> np.nd
 
 
 def generate_vehicle_pbr_sets() -> dict[str, dict[str, pathlib.Path]]:
-    """Builds weathered 1024x1024 PBR texture sets from Poly Haven CC0 maps + NYC/Blackwatch liveries."""
+    """Builds weathered 1024x1024 PBR texture sets from Poly Haven CC0 maps + urban/Aegis liveries."""
     S = 1024
     metal_alb = _load_ph_img("metal_plate_02", "albedo", S)
     metal_nrm = _load_ph_img("metal_plate_02", "normal", S)
@@ -349,9 +349,9 @@ def generate_vehicle_pbr_sets() -> dict[str, dict[str, pathlib.Path]]:
     sets["suv"] = make_car_paint("suv", (0.09, 0.10, 0.115), base_rough=0.22, grime_amt=0.64, livery="none")
     sets["van"] = make_car_paint("van", (0.54, 0.54, 0.52), base_rough=0.44, grime_amt=0.84, livery="van")
     sets["nypd"] = make_car_paint("nypd", (0.58, 0.60, 0.62), base_rough=0.26, grime_amt=0.68, livery="nypd")
-    sets["blackwatch_apc"] = make_military_armor("bw_apc", (0.240, 0.268, 0.225), wear_amt=0.76)
-    sets["blackwatch_tank"] = make_military_armor("bw_tank", (0.250, 0.275, 0.225), wear_amt=0.84)
-    sets["blackwatch_heli"] = make_military_armor("bw_heli", (0.235, 0.262, 0.222), wear_amt=0.64)
+    sets["aegis_apc"] = make_military_armor("aegis_apc", (0.240, 0.268, 0.225), wear_amt=0.76)
+    sets["aegis_tank"] = make_military_armor("aegis_tank", (0.250, 0.275, 0.225), wear_amt=0.84)
+    sets["aegis_heli"] = make_military_armor("aegis_heli", (0.235, 0.262, 0.222), wear_amt=0.64)
     sets["tire"] = make_tire_rubber()
     return sets
 
@@ -1316,12 +1316,12 @@ def build_civilian_vehicle(
 
 
 # ---------------------------------------------------------------------------
-# 7. Blackwatch 8x8 Stryker APC Builder (6.8m, 8 wheels, TurretYaw->GunPitch->MuzzlePoint)
+# 7. Aegis 8x8 IFV Builder (6.8m, 8 wheels, TurretYaw->GunPitch->MuzzlePoint)
 # ---------------------------------------------------------------------------
-def build_blackwatch_apc(out_glb: pathlib.Path) -> None:
+def build_aegis_apc(out_glb: pathlib.Path) -> None:
     reset_scene()
     mats = create_common_mats(_GLOBAL_TEX_SETS)
-    armor_mat = make_pbr_material("Blackwatch_APC_Armor", _GLOBAL_TEX_SETS["blackwatch_apc"], metallic=0.32, roughness_mul=1.0, normal_strength=0.85)
+    armor_mat = make_pbr_material("Aegis_APC_Armor", _GLOBAL_TEX_SETS["aegis_apc"], metallic=0.32, roughness_mul=1.0, normal_strength=0.85)
     mat_list = [armor_mat, mats["trim_black"], mats["gunmetal"], mats["glass"], mats["headlight"], mats["taillight"], mats["tarp_olive"], mats["amber_lens"]]
 
     L = 6.80
@@ -1439,12 +1439,12 @@ def build_blackwatch_apc(out_glb: pathlib.Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 8. Blackwatch M1A2 Abrams Main Battle Tank Builder (~7.8m hull, ~9.7m gun-forward)
+# 8. Aegis Main Battle Tank Builder (~7.8m hull, ~9.7m gun-forward)
 # ---------------------------------------------------------------------------
-def build_blackwatch_tank(out_glb: pathlib.Path) -> None:
+def build_aegis_tank(out_glb: pathlib.Path) -> None:
     reset_scene()
     mats = create_common_mats(_GLOBAL_TEX_SETS)
-    armor_mat = make_pbr_material("Blackwatch_Tank_Armor", _GLOBAL_TEX_SETS["blackwatch_tank"], metallic=0.35, roughness_mul=1.0, normal_strength=0.90)
+    armor_mat = make_pbr_material("Aegis_Tank_Armor", _GLOBAL_TEX_SETS["aegis_tank"], metallic=0.35, roughness_mul=1.0, normal_strength=0.90)
     mat_list = [armor_mat, mats["trim_black"], mats["gunmetal"], mats["glass"], mats["headlight"], mats["taillight"], mats["track"], mats["tarp_olive"]]
 
     hull_L = 7.80
@@ -1577,7 +1577,7 @@ def build_blackwatch_tank(out_glb: pathlib.Path) -> None:
 
     turret_obj = _finalize_mesh_object("TurretYaw", bm_t, mat_list, parent=hull_obj, location=turret_pivot, smooth=False, box_uv_scale=0.45)
 
-    # Authentic M1A2 120mm cannon length (overall gun-forward ~9.7m, hull 7.8m!)
+    # 120mm cannon length (overall gun-forward ~9.7m, hull 7.8m)
     gun_pivot_local = (0.0, 1.98, 0.48)
     bm_g = bmesh.new()
     _add_beveled_box(bm_g, (0.76, 0.56, 0.44), center=(0.0, 0.08, 0.0), bevel=0.04, mat_idx=0)
@@ -1599,12 +1599,12 @@ def build_blackwatch_tank(out_glb: pathlib.Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 9. Blackwatch AH-64D Apache Gunship Builder (~14.5m, matching rooftop_skyline.jpg!)
+# 9. Aegis Attack Gunship Builder (~14.5m)
 # ---------------------------------------------------------------------------
-def build_blackwatch_heli(out_glb: pathlib.Path) -> None:
+def build_aegis_heli(out_glb: pathlib.Path) -> None:
     reset_scene()
     mats = create_common_mats(_GLOBAL_TEX_SETS)
-    armor_mat = make_pbr_material("Blackwatch_Heli_Armor", _GLOBAL_TEX_SETS["blackwatch_heli"], metallic=0.34, roughness_mul=1.0, normal_strength=0.78)
+    armor_mat = make_pbr_material("Aegis_Heli_Armor", _GLOBAL_TEX_SETS["aegis_heli"], metallic=0.34, roughness_mul=1.0, normal_strength=0.78)
     # 0=armor, 1=glass, 2=trim_black, 3=gunmetal, 4=tire, 5=nav_red, 6=nav_green, 7=missile_band, 8=headlight, 9=blade_carbon
     mat_list = [
         armor_mat,
@@ -1622,7 +1622,7 @@ def build_blackwatch_heli(out_glb: pathlib.Path) -> None:
     wheel_r = 0.34
     bm = bmesh.new()
 
-    # Exact ~14.5m AH-64D Apache fuselage + lower-slung tail boom (compact sturdy tailwheel, realistic stance!)
+    # ~14.5m gunship fuselage + lower-slung tail boom (compact sturdy tailwheel, realistic stance)
     heli_stations = [
         (-7.35, 1.22, 1.48, 1.72, 0.11, 0.17, 0.11),  # Tail gearbox root
         (-5.80, 1.18, 1.52, 1.84, 0.19, 0.30, 0.18),  # Aft tail boom
@@ -1772,7 +1772,7 @@ def build_blackwatch_heli(out_glb: pathlib.Path) -> None:
         _add_beveled_box(bm_mr, (blade_len, 0.36, 0.038), center=(math.cos(rad) * (0.80 + blade_len * 0.5), math.sin(rad) * (0.80 + blade_len * 0.5), 0.04), rot_deg=(5.0, 0.0, ang_deg), bevel=0.012, mat_idx=9)
         _add_beveled_box(bm_mr, (0.20, 0.37, 0.040), center=(math.cos(rad) * (0.80 + blade_len - 0.22), math.sin(rad) * (0.80 + blade_len - 0.22), 0.04), rot_deg=(5.0, 0.0, ang_deg), mat_idx=7)
 
-    # Iconic AH-64D Longbow Radar Mast Dome
+    # Mast Radar Dome
     _add_cylinder(bm_mr, 0.11, 0.11, 0.42, segs=12, center=(0.0, 0.0, 0.30), mat_idx=3)
     _add_cylinder(bm_mr, 0.62, 0.58, 0.32, segs=20, center=(0.0, 0.0, 0.64), mat_idx=0)
     _add_cylinder(bm_mr, 0.58, 0.40, 0.14, segs=20, center=(0.0, 0.0, 0.86), mat_idx=0)
@@ -2033,27 +2033,27 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
             body_style="crownvic", out_glb=p, livery_kit="nypd",
         ),
     },
-    "blackwatch_apc": {
+    "aegis_apc": {
         "required_nodes": [
             "Wheel_FL1", "Wheel_FR1", "Wheel_FL2", "Wheel_FR2",
             "Wheel_RL1", "Wheel_RR1", "Wheel_RL2", "Wheel_RR2",
             "TurretYaw", "GunPitch", "MuzzlePoint", "HijackSocket",
         ],
-        "builder": build_blackwatch_apc,
+        "builder": build_aegis_apc,
     },
-    "blackwatch_tank": {
+    "aegis_tank": {
         "required_nodes": ["TurretYaw", "GunPitch", "BarrelMuzzle", "HijackSocket"],
-        "builder": build_blackwatch_tank,
+        "builder": build_aegis_tank,
     },
-    "blackwatch_heli": {
+    "aegis_heli": {
         "required_nodes": ["MainRotor", "TailRotor", "GunPitch", "HijackSocket"],
-        "builder": build_blackwatch_heli,
+        "builder": build_aegis_heli,
     },
 }
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build WS3 Prototype vehicle GLBs from CC0 sources.")
+    parser = argparse.ArgumentParser(description="Build WS3 Blacklight procedural vehicle GLBs.")
     parser.add_argument("--only", type=str, default="", help="Comma-separated subset of vehicle names")
     parser.add_argument("--preview-dir", type=str, default="", help="Optional dir to render 3/4 preview PNGs & contact sheet")
     args = parser.parse_args()

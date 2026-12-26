@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_05_elena_contact"
+target_name = "Sgt. Claire Morales"
+target_role = "Aegis Division Signals & Recon Specialist"
+memory_title = "Vance Safehouse Surveillance"
+memory_transcript = "Wiretaps confirmed Kael Vance's sister Elena Vance is running an encrypted relay terminal out of a loft south of Midtown. Aegis Strike Command ordered us to let her keep pulling Helix BioCorp server logs so we can triangulate every time Subject Zero returns to check in."
+connected_ids = Array[StringName]([&"mem_02_terminal_intercept", &"mem_08_strike_commander"])
+zone_id = &"green_midtown"
+graph_position = Vector2(0.42, 0.42)
+ep_bonus = 1400
+lore_flag = &"lore_elena_safehouse"

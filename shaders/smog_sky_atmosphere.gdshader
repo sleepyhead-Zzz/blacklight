@@ -1,12 +1,11 @@
 shader_type sky;
 
-// Prototype (2009) High-Contrast Layered Overcast & Polluted Smog Manhattan Sky Shader (Round 2).
-// Matches docs/references/rooftop_skyline.jpg, heavy_land_spikes.jpg, street_wallrun.jpg:
-// - Crisp dramatic multi-layer storm stratus & cumulus cloud banks visible all the way down to elev=0.03
-//   (so street-canyon cameras in default/glide/rooftop/heavy_land/street_infected see real brooding clouds!)
-// - Restrained warm smog-filtered sun break piercing cloud gaps (ZERO yellow-soup blowout!)
-// - Tight extreme-horizon haze band seamlessly blending distant skyline without washing out overhead clouds
-// Preserves all DistrictManager & test shader uniforms cleanly.
+// Prototype (2009) Performance-Slimmed Layered Overcast & Polluted Smog Manhattan Sky Shader.
+// Strictly honors GODOT_PITFALLS.md sky budget:
+// - Total procedural noise budget: 9 octaves/pixel (2 cirrus + 4 deck + 3 sun-shadow; <= 10 cap)
+// - Zero dynamic per-frame clock references -> prevents Forward+ radiance cubemap thrash every frame
+// - Clean Green-Zone cool-slate overcast <-> Red-Zone olive-amber smog transition
+// - Preserves all DistrictManager & test shader uniforms cleanly.
 
 uniform sampler2D overcast_sky_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D infected_smog_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -40,15 +39,23 @@ float value_noise(vec2 p) {
 	);
 }
 
-float fbm5(vec2 p) {
-	float v = 0.0;
-	float a = 0.52;
+// 2-octave fBM for upper cirrus veil
+float fbm2(vec2 p) {
 	mat2 rot = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80));
-	for (int i = 0; i < 5; i++) {
-		v += a * value_noise(p);
-		p = rot * p * 2.05 + vec2(11.3, 7.1);
-		a *= 0.50;
-	}
+	float v = 0.62 * value_noise(p);
+	p = rot * p * 2.08 + vec2(11.3, 7.1);
+	v += 0.38 * value_noise(p);
+	return v;
+}
+
+// 3-octave fBM for storm stratus deck
+float fbm3(vec2 p) {
+	mat2 rot = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80));
+	float v = 0.56 * value_noise(p);
+	p = rot * p * 2.04 + vec2(11.3, 7.1);
+	v += 0.28 * value_noise(p);
+	p = rot * p * 2.06 + vec2(5.7, 13.4);
+	v += 0.16 * value_noise(p);
 	return v;
 }
 
@@ -57,21 +64,6 @@ vec2 dir_to_equirect_uv(vec3 d) {
 	float u = atan(n.z, n.x) / (2.0 * PI) + 0.5;
 	float v = acos(clamp(n.y, -1.0, 1.0)) / PI;
 	return vec2(u, v);
-}
-
-float sample_storm_deck(vec2 uv, float t) {
-	vec2 wind_a = vec2(t * 0.9, t * 0.35);
-	vec2 wind_b = vec2(-t * 0.45, t * 0.60);
-	vec2 warp = vec2(
-		fbm5(uv * 0.62 + wind_a),
-		fbm5(uv * 0.62 + vec2(5.2, 1.3) + wind_b)
-	);
-	// Sweeping NYC stratus bands + turbulent broken nimbus billows
-	float stratus = fbm5(vec2(uv.x * 0.65, uv.y * 1.15) + (warp - vec2(0.5)) * 1.10 + wind_a * 0.7);
-	float billows = fbm5(uv * 2.15 + wind_b * 1.3);
-	float raw = stratus * 0.72 + billows * 0.28;
-	float thresh = mix(0.62, 0.26, cloud_coverage);
-	return smoothstep(thresh, thresh + 0.34, raw);
 }
 
 void sky() {
@@ -92,41 +84,46 @@ void sky() {
 	vec3 sky_grad = mix(horizon_col, mid_col, smoothstep(0.0, 0.24, elev));
 	sky_grad = mix(sky_grad, zenith_col, smoothstep(0.20, 0.78, elev));
 
-	// Keep HDRI tint subtle (14%) so smooth HDRI never flattens our crisp storm-cloud relief
+	// Subtle HDRI overcast/smog tint (keeps cloud silhouette crisp while enriching horizon light)
 	if (use_sky_textures > 0.001) {
 		vec2 eq_uv = dir_to_equirect_uv(dir);
 		vec3 tex_col = mix(texture(overcast_sky_tex, eq_uv).rgb, texture(infected_smog_tex, eq_uv).rgb, red_haze);
-		sky_grad = mix(sky_grad, sky_grad * mix(vec3(0.84), vec3(1.16), clamp(tex_col, vec3(0.0), vec3(1.4))), use_sky_textures * 0.14);
+		sky_grad = mix(sky_grad, sky_grad * mix(vec3(0.84), vec3(1.16), clamp(tex_col, vec3(0.0), vec3(1.4))), use_sky_textures * 0.16);
 	}
 
-	// Restrained smog-diffused sun glow (creates luminous cloud breaks WITHOUT blowing out the sky!)
+	// Restrained smog-diffused sun glow (luminous cloud breaks without blowing out sky)
 	vec3 sun_tint = mix(vec3(0.96, 0.92, 0.84), vec3(1.04, 0.80, 0.46), red_haze);
 	float mie_wide = pow(sun_cos, 6.0) * 0.22;
 	float mie_core = pow(sun_cos, 36.0) * 0.44;
 	float sun_disc = smoothstep(0.997, 0.9994, sun_cos) * 0.92;
 	vec3 sky_lit = sky_grad + sun_tint * (mie_wide + mie_core + sun_disc) * sun_halo_strength;
 
-	// High-contrast perspective-projected Manhattan storm clouds visible down to low street elevations!
+	// Perspective-projected Manhattan storm clouds (strictly 9 noise octaves total, static radiance-safe!)
 	float above_horizon = smoothstep(-0.01, 0.035, dir.y);
 	if (above_horizon > 0.001) {
-		float t = TIME * cloud_speed;
-		// Dome mapping tuned so dramatic cloud layers fill elev 0.05..0.55 seen down Manhattan avenues
+		vec2 static_drift = vec2(cloud_speed * 26.0, -cloud_speed * 14.0);
 		vec2 dome_uv = dir.xz / (elev + 0.22);
 
-		// Upper wispy overcast streaks & secondary high stratus veil
-		vec2 high_uv = dome_uv * vec2(0.55, 1.05) + vec2(t * 0.5, -t * 0.2);
-		float cirrus = smoothstep(0.36, 0.82, fbm5(high_uv));
+		// 1. Upper wispy overcast streaks (2 octaves)
+		vec2 high_uv = dome_uv * vec2(0.55, 1.05) + static_drift * 0.6;
+		float cirrus = smoothstep(0.36, 0.80, fbm2(high_uv));
 		vec3 cirrus_col = mix(vec3(0.62, 0.67, 0.73), vec3(0.74, 0.64, 0.44), red_haze);
-		sky_lit = mix(sky_lit, cirrus_col, cirrus * 0.30 * above_horizon);
+		sky_lit = mix(sky_lit, cirrus_col, cirrus * 0.28 * above_horizon);
 
-		// Brooding mid-altitude storm cloud deck with crisp directional self-shadowing
-		float dens = sample_storm_deck(dome_uv * 0.94, t);
-		vec2 sun_step = normalize(sun_dir.xz + vec2(0.0001)) * 0.22;
-		float dens_sun = sample_storm_deck((dome_uv + sun_step) * 0.94, t);
-		float dens_far = sample_storm_deck((dome_uv + sun_step * 2.2) * 0.94, t);
+		// 2. Brooding mid-altitude storm cloud deck (3 + 1 = 4 octaves)
+		vec2 deck_uv = vec2(dome_uv.x * 0.68, dome_uv.y * 1.12) + static_drift;
+		float stratus = fbm3(deck_uv);
+		float billow = value_noise(dome_uv * 2.15 - static_drift * 0.5);
+		float raw_dens = stratus * 0.74 + billow * 0.26;
+		float thresh = mix(0.62, 0.28, cloud_coverage);
+		float dens = smoothstep(thresh, thresh + 0.34, raw_dens);
 
-		// Strong light/dark cloud relief matching rooftop_skyline.jpg & heavy_land_spikes.jpg!
-		float light_trans = clamp((dens - dens_sun) * 2.8 + (dens - dens_far) * 1.2 + 0.40, 0.0, 1.0);
+		// 3. Directional self-shadowing sample toward sun (3 octaves -> 9 total octaves/pixel)
+		vec2 sun_step = normalize(sun_dir.xz + vec2(0.0001)) * 0.26;
+		vec2 sun_deck_uv = vec2((dome_uv.x + sun_step.x) * 0.68, (dome_uv.y + sun_step.y) * 1.12) + static_drift;
+		float dens_sun = smoothstep(thresh, thresh + 0.34, fbm3(sun_deck_uv) * 0.82 + billow * 0.18);
+
+		float light_trans = clamp((dens - dens_sun) * 3.4 + 0.42, 0.0, 1.0);
 		float edge_rim = (1.0 - smoothstep(0.15, 0.82, dens)) * pow(sun_cos, 3.2);
 
 		vec3 cloud_dark_green = vec3(0.13, 0.17, 0.23);
@@ -137,14 +134,13 @@ void sky() {
 		vec3 c_dark = mix(cloud_dark_green, cloud_dark_red, red_haze);
 		vec3 c_lit = mix(cloud_lit_green, cloud_lit_red, red_haze);
 		vec3 cloud_col = mix(c_dark, c_lit, clamp(light_trans * (0.68 + 0.32 * pow(sun_cos, 1.4)), 0.0, 1.0));
-		cloud_col += sun_tint * (edge_rim * 0.52 + pow(sun_cos, 12.0) * (1.0 - dens * 0.78) * 0.26) * sun_halo_strength;
+		cloud_col += sun_tint * (edge_rim * 0.50 + pow(sun_cos, 12.0) * (1.0 - dens * 0.78) * 0.26) * sun_halo_strength;
 
-		// Keep clouds visible all the way down to elev=0.08 so street canyons frame real sky clouds!
 		float cloud_fade = smoothstep(0.015, 0.09, elev);
 		sky_lit = mix(sky_lit, cloud_col, dens * cloud_fade * 0.94);
 	}
 
-	// Urban ground bounce hemisphere + tight extreme-horizon smog line (never erases overhead clouds!)
+	// Urban ground bounce hemisphere + tight extreme-horizon smog band
 	vec3 ground_bounce = mix(vec3(0.20, 0.23, 0.27), vec3(0.28, 0.24, 0.17), red_haze);
 	vec3 final_sky = mix(ground_bounce, sky_lit, smoothstep(-0.10, 0.015, dir.y));
 

@@ -18,12 +18,17 @@ extends CharacterBody3D
 @onready var camera: Camera3D = $CameraPivot/Camera3D
 @onready var wall_ray_chest: RayCast3D = $BodyPivot/WallRayChest
 @onready var wall_ray_foot: RayCast3D = $BodyPivot/WallRayFoot
+@onready var wall_ray_corner_l: RayCast3D = $BodyPivot/WallRayCornerL
+@onready var wall_ray_corner_r: RayCast3D = $BodyPivot/WallRayCornerR
+@onready var ledge_down_ray: RayCast3D = $BodyPivot/LedgeDownRay
 @onready var hurtbox_area: Area3D = $PlayerHurtbox
 @onready var grab_sensor: Area3D = $GrabTargetSensor
 @onready var health_component: PlayerHealthComponent = $PlayerHealthComponent
 @onready var power_component: BiomassPowerComponent = $BiomassPowerComponent
+@onready var biomass_power: BiomassPowerComponent = $BiomassPowerComponent
 @onready var targeting_component: TargetingComponent = $TargetingComponent
 @onready var hitstop_controller: HitstopController = $HitstopController
+@onready var disguise_component: DisguiseStealthComponent = $DisguiseStealthComponent
 @onready var state_machine: StateMachine = $StateMachine
 
 const INTERRUPTIBLE_LOCOMOTION_STATES: Array[StringName] = [
@@ -39,6 +44,9 @@ var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
 var wall_reattach_timer: float = 0.0
 var jump_charge_ratio: float = 0.0
+var air_precharge_time: float = 0.0
+var air_precharge_ratio: float = 0.0
+var is_vaulting: bool = false
 var air_horizontal_speed_cap: float = 7.5
 var air_dashes_remaining: int = 1
 var air_dash_cooldown_timer: float = 0.0
@@ -58,6 +66,10 @@ var _camera_trauma: float = 0.0
 var _shake_time: float = 0.0
 var _is_automated_capture: bool = false
 var _glide_toggle_queued: bool = false
+var _visual_pose_reset_active: bool = false
+var _visual_pose_reset_target_pos: Vector3 = Vector3(0.0, 0.9, 0.0)
+var _shield_block_input_held: bool = false
+var _shield_block_overlay_active: bool = false
 
 
 func _ready() -> void:
@@ -66,7 +78,6 @@ func _ready() -> void:
 	if config == null:
 		config = PlayerMovementConfig.new()
 	_apply_config_to_nodes()
-	_attach_optional_sibling_systems()
 	if power_component != null and visual_root != null and visual_root.has_method("sync_power_visuals"):
 		visual_root.call("sync_power_visuals", power_component.active_offensive_id, power_component.active_defensive_id)
 
@@ -81,41 +92,6 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if GameEventBus.instance != null and GameEventBus.instance.camera_shake_requested.is_connected(_on_camera_shake_requested):
 		GameEventBus.instance.camera_shake_requested.disconnect(_on_camera_shake_requested)
-
-
-func _attach_optional_sibling_systems() -> void:
-	# Dynamically attach optional sibling Wave 3A/4B components & states if present on disk,
-	# preserving zero file-ownership collisions across parallel tracks.
-	var disguise_path: String = "res://scripts/player/components/disguise_stealth_component.gd"
-	if get_node_or_null("DisguiseStealthComponent") == null and ResourceLoader.exists(disguise_path):
-		var d_script: GDScript = ResourceLoader.load(disguise_path) as GDScript
-		if d_script != null and d_script.can_instantiate():
-			var d_node: Node = d_script.new() as Node
-			if d_node != null:
-				d_node.name = "DisguiseStealthComponent"
-				add_child(d_node)
-
-	var added_state: bool = false
-	var optional_states: Dictionary = {
-		"ConsumeState": "res://scripts/player/states/consume_state.gd",
-		"VehicleHijackState": "res://scripts/player/states/vehicle_hijack_state.gd",
-	}
-	for state_name_v: Variant in optional_states.keys():
-		var state_name: String = str(state_name_v)
-		var script_path: String = str(optional_states[state_name])
-		if state_machine != null and state_machine.get_node_or_null(state_name) == null and ResourceLoader.exists(script_path):
-			var st_script: GDScript = ResourceLoader.load(script_path) as GDScript
-			if st_script != null and st_script.can_instantiate():
-				var st_inst: Variant = st_script.new()
-				if st_inst is State:
-					var st_node: State = st_inst as State
-					st_node.name = state_name
-					if st_node is PlayerState:
-						(st_node as PlayerState).player = self
-					state_machine.add_child(st_node)
-					added_state = true
-	if added_state and state_machine != null:
-		state_machine._register_states()
 
 
 func _detect_automated_capture() -> bool:
@@ -153,6 +129,14 @@ func _apply_config_to_nodes() -> void:
 	wall_ray_chest.target_position = Vector3(0.0, 0.0, -config.wall_ray_length)
 	wall_ray_foot.position.y = config.wall_ray_foot_height
 	wall_ray_foot.target_position = Vector3(0.0, 0.0, -config.wall_ray_length)
+	if wall_ray_corner_l != null:
+		wall_ray_corner_l.position.y = config.wall_ray_chest_height
+		wall_ray_corner_l.target_position = Vector3(-config.wall_corner_probe_distance * 0.85, 0.0, -config.wall_ray_length * 0.75)
+	if wall_ray_corner_r != null:
+		wall_ray_corner_r.position.y = config.wall_ray_chest_height
+		wall_ray_corner_r.target_position = Vector3(config.wall_corner_probe_distance * 0.85, 0.0, -config.wall_ray_length * 0.75)
+	if ledge_down_ray != null:
+		ledge_down_ray.target_position = Vector3(0.0, -config.wall_descent_probe_depth, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -169,7 +153,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply_camera_look(motion.relative)
 
 	if event.is_action_pressed(&"jump") and not event.is_echo():
-		jump_buffer_timer = config.jump_buffer_time
 		_glide_toggle_queued = not _glide_toggle_queued
 
 	if _handle_power_and_target_inputs(event):
@@ -206,6 +189,9 @@ func _handle_power_and_target_inputs(event: InputEvent) -> bool:
 		if event.is_action_pressed(&"vision_toggle"):
 			power_component.cycle_vision_mode()
 			return true
+		if event.is_action_pressed(&"devastator_cycle"):
+			power_component.cycle_devastator()
+			return true
 	if targeting_component != null and event.is_action_pressed(&"target_lock"):
 		targeting_component.toggle_lock_on()
 		return true
@@ -223,10 +209,7 @@ func _handle_action_state_inputs(event: InputEvent) -> bool:
 		if not is_on_floor() and has_glide_clearance() and state_machine.has_state(&"GroundPoundState"):
 			state_machine.transition_to(&"GroundPoundState")
 			return true
-		if is_on_floor() and health_component != null and health_component.can_use_devastator() and state_machine.has_state(&"DevastatorState"):
-			state_machine.transition_to(&"DevastatorState", {"devastator_id": &"groundspike_graveyard"})
-			return true
-		return false
+		return try_trigger_devastator()
 
 	if event.is_action_pressed(&"attack_light"):
 		if state_machine.has_state(&"AttackState"):
@@ -267,6 +250,11 @@ func _handle_action_state_inputs(event: InputEvent) -> bool:
 			state_machine.transition_to(&"GrabState", {"target": grabbable})
 			return true
 
+	if event.is_action_pressed(&"patsy"):
+		if disguise_component != null:
+			return disguise_component.try_trigger_patsy()
+		return false
+
 	return false
 
 
@@ -286,6 +274,10 @@ func _physics_process(delta: float) -> void:
 		jump_buffer_timer = config.jump_buffer_time
 
 	state_machine.physics_update(delta)
+	_update_shield_block_state()
+
+	if _visual_pose_reset_active and visual_root != null:
+		_step_visual_pose_reset(delta)
 
 	_glide_toggle_queued = false
 	jump_buffer_timer = maxf(jump_buffer_timer - delta, 0.0)
@@ -322,19 +314,84 @@ func _physics_process(delta: float) -> void:
 	_emit_telemetry()
 
 
+func try_trigger_devastator() -> bool:
+	if state_machine == null or health_component == null:
+		return false
+	if not is_on_floor() or not health_component.can_use_devastator():
+		return false
+	if power_component != null and not power_component.is_devastator_compatible():
+		return false
+	if not state_machine.has_state(&"DevastatorState"):
+		return false
+	var dev_id: StringName = power_component.get_active_devastator_id() if power_component != null else &"groundspike_graveyard"
+	state_machine.transition_to(&"DevastatorState", {"devastator_id": dev_id})
+	return true
+
+
+func set_hitstop_paused(paused: bool) -> void:
+	if visual_root != null and visual_root.has_method("set_hitstop_paused"):
+		visual_root.call("set_hitstop_paused", paused)
+
+
+func try_absorb_human_shield_hit(damage_info: Variant) -> bool:
+	if state_machine == null or state_machine.get_current_state_name() != &"GrabState":
+		return false
+	var grab_st: State = state_machine.current_state
+	if grab_st == null or not grab_st.has_method("try_absorb_frontal_hit"):
+		return false
+	var payload: Dictionary = {}
+	if damage_info is Dictionary:
+		payload = damage_info as Dictionary
+	elif damage_info is DamageInfo:
+		payload = (damage_info as DamageInfo).to_dict()
+	return bool(grab_st.call("try_absorb_frontal_hit", payload))
+
+
+func _update_shield_block_state() -> void:
+	if power_component == null:
+		return
+	var cur_state: StringName = state_machine.get_current_state_name() if state_machine != null else &""
+	var can_block: bool = (cur_state in INTERRUPTIBLE_LOCOMOTION_STATES) and power_component.active_defensive_id == &"shield"
+	var input_held: bool = Input.is_action_pressed(&"shield_block")
+	if input_held:
+		_shield_block_input_held = true
+		power_component.set_shield_blocking(can_block)
+	elif _shield_block_input_held:
+		_shield_block_input_held = false
+		power_component.set_shield_blocking(false)
+	elif not can_block and power_component.is_shield_blocking():
+		power_component.set_shield_blocking(false)
+
+	var blocking_now: bool = power_component.is_shield_blocking()
+	if blocking_now and not _shield_block_overlay_active:
+		_shield_block_overlay_active = true
+		if visual_root != null and visual_root.has_method("play_action_animation"):
+			visual_root.call("play_action_animation", "Guard_Block_Loop", 0.95)
+	elif not blocking_now and _shield_block_overlay_active:
+		_shield_block_overlay_active = false
+		if (cur_state in INTERRUPTIBLE_LOCOMOTION_STATES) and visual_root != null and visual_root.has_method("clear_action_animation"):
+			visual_root.call("clear_action_animation")
+
+
 func apply_damage(info: DamageInfo) -> void:
 	if info == null or health_component == null:
 		return
-	var dmg_red: float = power_component.get_damage_reduction() if power_component != null else 0.0
+	if try_absorb_human_shield_hit(info.to_dict()):
+		return
 	var is_blocked: bool = false
+	var is_frontal: bool = false
 	var has_direction: bool = (info.source is Node3D and is_instance_valid(info.source)) or not info.hit_position.is_zero_approx()
 	if has_direction and power_component != null and power_component.active_defensive_id == &"shield":
 		var attacker_pos: Vector3 = (info.source as Node3D).global_position if (info.source is Node3D and is_instance_valid(info.source)) else info.hit_position
 		var to_attacker: Vector3 = attacker_pos - global_position
 		to_attacker.y = 0.0
 		if to_attacker.length_squared() < 0.001 or get_body_forward().dot(to_attacker.normalized()) >= -0.15:
-			dmg_red = config.shield_frontal_damage_reduction if config != null else 0.72
+			is_frontal = true
 			is_blocked = true
+	var passive_frontal_dr: float = config.shield_frontal_damage_reduction if config != null else 0.72
+	var dmg_red: float = power_component.get_damage_reduction(is_frontal, passive_frontal_dr) if power_component != null else 0.0
+	if is_blocked and power_component != null and power_component.is_shield_blocking() and GameEventBus.instance != null:
+		GameEventBus.instance.sfx_requested.emit(&"shield_block", global_position, 0.95)
 	health_component.apply_damage(info, dmg_red, is_blocked)
 
 
@@ -377,6 +434,49 @@ func find_nearest_consumable(max_radius: float = -1.0) -> Node3D:
 		else:
 			resolved_radius = 3.4
 	return _find_nearest_in_group(&"consumable", resolved_radius, "can_be_consumed")
+
+
+func is_in_behind_arc(target: Node3D, arc_degrees: float = 140.0) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	var victim_fwd: Vector3 = Vector3.ZERO
+	if target.has_method("get_body_forward"):
+		var fwd_v: Variant = target.call("get_body_forward")
+		if fwd_v is Vector3:
+			victim_fwd = fwd_v as Vector3
+	if victim_fwd.length_squared() < 0.0001:
+		victim_fwd = -target.global_transform.basis.z
+	victim_fwd.y = 0.0
+	if victim_fwd.length_squared() < 0.0001:
+		victim_fwd = Vector3.FORWARD
+	else:
+		victim_fwd = victim_fwd.normalized()
+
+	var victim_to_player: Vector3 = global_position - target.global_position
+	victim_to_player.y = 0.0
+	if victim_to_player.length_squared() < 0.0001:
+		return true
+	victim_to_player = victim_to_player.normalized()
+
+	var half_arc_rad: float = deg_to_rad(clampf(arc_degrees * 0.5, 1.0, 180.0))
+	return (-victim_fwd).dot(victim_to_player) >= cos(half_arc_rad)
+
+
+func is_stealth_consume_ready(target: Node3D = null) -> bool:
+	var candidate: Node3D = target if target != null else find_nearest_consumable()
+	if candidate == null or not is_instance_valid(candidate):
+		return false
+	if candidate.has_method("is_dead") and bool(candidate.call("is_dead")):
+		return false
+	if candidate.has_method("can_be_consumed") and not bool(candidate.call("can_be_consumed")):
+		return false
+	if not is_in_behind_arc(candidate, 140.0):
+		return false
+	if disguise_component != null:
+		return not disguise_component.is_player_witnessed(candidate)
+	if AlertDirector.instance != null:
+		return not AlertDirector.instance.check_player_witnessed(self, candidate)
+	return true
 
 
 func find_nearest_hijackable(max_radius: float = 6.5) -> Node3D:
@@ -493,9 +593,52 @@ func reset_camera_offset() -> void:
 		camera.rotation.z = 0.0
 
 
-func reset_visual_pose() -> void:
-	if visual_root != null:
-		visual_root.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.9, 0.0))
+func reset_visual_pose(smooth: bool = false) -> void:
+	if visual_root == null:
+		return
+	if not smooth:
+		_visual_pose_reset_active = false
+		if visual_root.has_method("reset_visual_pose"):
+			visual_root.call("reset_visual_pose", false)
+		visual_root.transform = Transform3D(Basis.IDENTITY, _visual_pose_reset_target_pos)
+		return
+	if visual_root.has_method("reset_visual_pose"):
+		_visual_pose_reset_active = false
+		visual_root.call("reset_visual_pose", true)
+	else:
+		_visual_pose_reset_active = true
+
+
+func cancel_visual_pose_reset() -> void:
+	_visual_pose_reset_active = false
+
+
+func _step_visual_pose_reset(delta: float) -> void:
+	if visual_root == null or config == null:
+		_visual_pose_reset_active = false
+		return
+	var current_q: Quaternion = visual_root.basis.orthonormalized().get_rotation_quaternion()
+	var target_q: Quaternion = Quaternion.IDENTITY
+	var angle: float = current_q.angle_to(target_q)
+	var max_step: float = deg_to_rad(config.visual_pose_reset_max_deg_per_sec) * minf(delta, 0.025)
+	if angle <= 0.002 or angle <= max_step:
+		visual_root.basis = Basis.IDENTITY
+	else:
+		var t: float = clampf(max_step / angle, 0.0, 1.0)
+		visual_root.basis = Basis(current_q.slerp(target_q, t)).orthonormalized()
+
+	var duration: float = maxf(config.visual_pose_reset_duration, 0.02)
+	var pos_step: float = (1.5 / duration) * minf(delta, 0.025)
+	visual_root.position = visual_root.position.move_toward(_visual_pose_reset_target_pos, pos_step)
+	var rem_angle: float = visual_root.basis.orthonormalized().get_rotation_quaternion().angle_to(target_q)
+	if visual_root.position.distance_to(_visual_pose_reset_target_pos) <= 0.002 and rem_angle <= 0.002:
+		visual_root.transform = Transform3D(Basis.IDENTITY, _visual_pose_reset_target_pos)
+		_visual_pose_reset_active = false
+
+
+func clear_air_precharge() -> void:
+	air_precharge_time = 0.0
+	air_precharge_ratio = 0.0
 
 
 func _on_camera_shake_requested(trauma: float) -> void:
@@ -708,7 +851,7 @@ func can_start_wall_sprint(approach_speed: float = -1.0) -> bool:
 	if input_dir.is_zero_approx():
 		return false
 	var speed := approach_speed if approach_speed >= 0.0 else get_horizontal_speed()
-	if speed < config.wall_sprint_min_speed:
+	if is_on_floor() and speed < config.wall_sprint_min_speed:
 		return false
 	var wall := get_wall_sensor_state()
 	if not (bool(wall["chest_hit"]) and bool(wall["foot_hit"])):
@@ -723,57 +866,146 @@ func can_start_wall_sprint(approach_speed: float = -1.0) -> bool:
 	return pushing_wall or facing_wall
 
 
-func can_vault_low_obstacle() -> bool:
-	if wall_ray_foot == null or wall_ray_chest == null or config == null:
-		return false
-	wall_ray_foot.force_raycast_update()
-	wall_ray_chest.force_raycast_update()
-	if not wall_ray_foot.is_colliding() or wall_ray_chest.is_colliding():
-		return false
-
-	var foot_normal: Vector3 = wall_ray_foot.get_collision_normal()
-	if absf(foot_normal.y) > 0.45:
-		return false
-	var horiz_normal: Vector3 = Vector3(foot_normal.x, 0.0, foot_normal.z)
-	if horiz_normal.length_squared() < 0.0001:
-		return false
-	horiz_normal = horiz_normal.normalized()
-
-	var fwd: Vector3 = get_body_forward()
-	if fwd.dot(horiz_normal) > -0.25:
-		return false
-
-	var hit_point: Vector3 = wall_ray_foot.get_collision_point()
-	var flat_dist: float = Vector2(hit_point.x - global_position.x, hit_point.z - global_position.z).length()
-	if flat_dist > config.vault_check_distance:
-		return false
-
+func probe_vault_obstacle() -> Dictionary:
+	if config == null:
+		return {"can_vault": false}
 	var world: World3D = get_world_3d()
 	if world == null or world.direct_space_state == null:
-		return false
+		return {"can_vault": false}
 
-	var probe_dist: float = minf(flat_dist + 0.14, config.vault_check_distance)
+	var fwd: Vector3 = get_body_forward()
+	var vault_mask: int = config.vault_collision_mask
+	var exclude: Array[RID] = [get_rid()]
+
+	# Probe at bumper/knee height (0.45m) with low-curb fallback (0.25m) across Layer 1 + Layer 3 + Layer 6.
+	var low_hit: Dictionary = {}
+	for h_off: float in [0.45, 0.25]:
+		var low_origin: Vector3 = global_position + Vector3(0.0, h_off, 0.0)
+		var low_end: Vector3 = low_origin + fwd * config.vault_check_distance
+		var low_query := PhysicsRayQueryParameters3D.create(low_origin, low_end, vault_mask, exclude)
+		low_hit = world.direct_space_state.intersect_ray(low_query)
+		if not low_hit.is_empty():
+			break
+
+	if low_hit.is_empty():
+		return {"can_vault": false}
+
+	var foot_normal_v: Variant = low_hit.get("normal", Vector3.ZERO)
+	if not (foot_normal_v is Vector3):
+		return {"can_vault": false}
+	var foot_normal: Vector3 = foot_normal_v as Vector3
+	if absf(foot_normal.y) > 0.55:
+		return {"can_vault": false}
+	var horiz_normal: Vector3 = Vector3(foot_normal.x, 0.0, foot_normal.z)
+	if horiz_normal.length_squared() < 0.0001:
+		return {"can_vault": false}
+	horiz_normal = horiz_normal.normalized()
+	if fwd.dot(horiz_normal) > -0.25:
+		return {"can_vault": false}
+
+	var hit_point_v: Variant = low_hit.get("position", Vector3.ZERO)
+	if not (hit_point_v is Vector3):
+		return {"can_vault": false}
+	var hit_point: Vector3 = hit_point_v as Vector3
+	var flat_dist: float = Vector2(hit_point.x - global_position.x, hit_point.z - global_position.z).length()
+	if flat_dist > config.vault_check_distance:
+		return {"can_vault": false}
+
+	# Reject obstacles taller than vault_max_height (e.g. walls, upright standing enemies, skyscrapers).
+	var high_origin: Vector3 = global_position + Vector3(0.0, config.vault_max_height + 0.12, 0.0)
+	var high_end: Vector3 = high_origin + fwd * (flat_dist + 0.45)
+	var high_query := PhysicsRayQueryParameters3D.create(high_origin, high_end, vault_mask, exclude)
+	var high_hit: Dictionary = world.direct_space_state.intersect_ray(high_query)
+	if not high_hit.is_empty():
+		return {"can_vault": false}
+
+	# Sample obstacle top height just past the leading edge.
+	var probe_dist: float = minf(flat_dist + 0.22, config.vault_check_distance + 0.25)
 	var probe_xz: Vector3 = global_position + fwd * probe_dist
 	var top_origin: Vector3 = Vector3(probe_xz.x, global_position.y + config.vault_max_height + 0.25, probe_xz.z)
 	var top_end: Vector3 = Vector3(probe_xz.x, global_position.y + 0.05, probe_xz.z)
-	var top_query := PhysicsRayQueryParameters3D.create(top_origin, top_end, 1, [get_rid()])
+	var top_query := PhysicsRayQueryParameters3D.create(top_origin, top_end, vault_mask, exclude)
 	var top_hit: Dictionary = world.direct_space_state.intersect_ray(top_query)
 	if top_hit.is_empty():
-		return false
+		return {"can_vault": false}
 
-	var hit_pos_v: Variant = top_hit.get("position", Vector3.ZERO)
-	if not (hit_pos_v is Vector3):
-		return false
-	var top_y: float = (hit_pos_v as Vector3).y
+	var top_pos_v: Variant = top_hit.get("position", Vector3.ZERO)
+	if not (top_pos_v is Vector3):
+		return {"can_vault": false}
+	var top_y: float = (top_pos_v as Vector3).y
 	var obstacle_height: float = top_y - global_position.y
 	if obstacle_height < 0.18 or obstacle_height > config.vault_max_height:
-		return false
+		return {"can_vault": false}
 
+	# Clear headroom check above obstacle top (Layer 1 World overhangs/ceilings).
 	var head_origin: Vector3 = Vector3(probe_xz.x, top_y + 0.12, probe_xz.z)
 	var head_end: Vector3 = Vector3(probe_xz.x, top_y + 1.85, probe_xz.z)
-	var head_query := PhysicsRayQueryParameters3D.create(head_origin, head_end, 1, [get_rid()])
+	var head_query := PhysicsRayQueryParameters3D.create(head_origin, head_end, 1, exclude)
 	var head_hit: Dictionary = world.direct_space_state.intersect_ray(head_query)
-	return head_hit.is_empty()
+	if not head_hit.is_empty():
+		return {"can_vault": false}
+
+	return {
+		"can_vault": true,
+		"height": obstacle_height,
+		"top_y": top_y,
+		"hit_point": hit_point,
+		"collider": low_hit.get("collider", null),
+	}
+
+
+func can_vault_low_obstacle() -> bool:
+	return bool(probe_vault_obstacle().get("can_vault", false))
+
+
+func probe_roof_edge_wall_descent() -> Dictionary:
+	if config == null or wall_reattach_timer > 0.0:
+		return {"can_descend": false}
+	var world: World3D = get_world_3d()
+	if world == null or world.direct_space_state == null:
+		return {"can_descend": false}
+
+	# Must have drop-off clearance directly below (not just a shallow curb or step).
+	if ledge_down_ray != null:
+		ledge_down_ray.force_raycast_update()
+		if ledge_down_ray.is_colliding():
+			return {"can_descend": false}
+
+	var fwd: Vector3 = get_body_forward()
+	var exclude: Array[RID] = [get_rid()]
+
+	# Ensure drop path just ahead of ledge is unobstructed before probing back into the facade.
+	var drop_top: Vector3 = global_position + Vector3(0.0, 0.25, 0.0) + fwd * 0.2
+	var drop_probe: Vector3 = global_position + Vector3(0.0, -0.75, 0.0) + fwd * 0.2
+	var drop_clear_q := PhysicsRayQueryParameters3D.create(drop_top, drop_probe, 1, exclude)
+	if not world.direct_space_state.intersect_ray(drop_clear_q).is_empty():
+		return {"can_descend": false}
+
+	# Tucked downward/back ray behind the roof lip to detect the vertical exterior facade.
+	var back_end: Vector3 = drop_probe - fwd * config.wall_descent_probe_back
+	var back_q := PhysicsRayQueryParameters3D.create(drop_probe, back_end, 1, exclude)
+	var hit: Dictionary = world.direct_space_state.intersect_ray(back_q)
+	if hit.is_empty():
+		return {"can_descend": false}
+
+	var normal_v: Variant = hit.get("normal", Vector3.ZERO)
+	if not (normal_v is Vector3):
+		return {"can_descend": false}
+	var raw_normal: Vector3 = normal_v as Vector3
+	if absf(raw_normal.y) > 0.35:
+		return {"can_descend": false}
+	var horiz_normal: Vector3 = Vector3(raw_normal.x, 0.0, raw_normal.z)
+	if horiz_normal.length_squared() < 0.0001:
+		return {"can_descend": false}
+	horiz_normal = horiz_normal.normalized()
+	if horiz_normal.dot(fwd) < 0.35:
+		return {"can_descend": false}
+
+	return {
+		"can_descend": true,
+		"normal": horiz_normal,
+		"hit_point": hit.get("position", global_position),
+	}
 
 
 func get_telemetry() -> Dictionary:
@@ -793,6 +1025,8 @@ func get_telemetry() -> Dictionary:
 		"fov": camera.fov if camera != null else config.base_fov,
 		"wall_reattach_cooldown": wall_reattach_timer,
 		"is_sprinting": state_name == "SprintState" or state_name == "WallSprintState",
+		"is_vaulting": is_vaulting,
+		"air_precharge_ratio": air_precharge_ratio,
 		"air_dashes_remaining": air_dashes_remaining,
 		"last_impact_speed": last_impact_speed,
 		"comfort_mode": comfort_mode_enabled,

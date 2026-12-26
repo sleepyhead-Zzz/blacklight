@@ -3,7 +3,7 @@ extends Node3D
 ## Full Prototype (2009) Open-World Manhattan Controller:
 ## - Builds remodeled Manhattan architecture & zone dressing via ManhattanCityBuilder
 ## - Connects WorldEnvironment & FloorMesh into DistrictManager (overcast <-> Red Zone smog sky)
-## - Wires MainMenu, PauseMenu, UpgradeMenu (U), WebOfIntrigue (M), Quick Save/Load (F5/F9), F6 scene toggle
+## - Wires MainMenu, PauseMenu, UpgradeMenu (U), MemoryWeb (M), Quick Save/Load (F5/F9)
 ## - Delegates all CLI capture (--capture, --capture-scenario=, --capture-batch=, --hide-hud, --benchmark-fps)
 ##   cleanly to CaptureHarness while keeping deterministic behavior during automated runs.
 
@@ -18,26 +18,28 @@ extends Node3D
 
 @onready var district_manager: DistrictManager = $WorldSystems/DistrictManager
 @onready var alert_director: AlertDirector = $WorldSystems/AlertDirector
-@onready var web_manager: WebOfIntrigueManager = $WorldSystems/WebOfIntrigueManager
+@onready var web_manager: MemoryWebManager = $WorldSystems/MemoryWebManager
 @onready var population_spawner: PopulationSpawner = $WorldSystems/PopulationSpawner
 @onready var traffic_director: TrafficDirector = $WorldSystems/TrafficDirector
 @onready var skirmish_director: SkirmishDirector = $WorldSystems/SkirmishDirector
 @onready var mission_manager: MissionManager = $WorldSystems/MissionManager
 @onready var side_event_manager: SideEventManager = $WorldSystems/SideEventManager
 @onready var upgrade_manager: UpgradeManager = $WorldSystems/UpgradeManager
-@onready var save_manager: SaveManager = $WorldSystems/SaveManager
 @onready var combat_vfx_spawner: CombatVfxSpawner = $WorldSystems/CombatVfxSpawner
 @onready var audio_director: AudioDirector = $WorldSystems/AudioDirector
+
+var save_manager: SaveManager = null
 
 @onready var gameplay_hud: GameplayHUD = $UI/GameplayHUD
 @onready var power_wheel_ui: PowerWheelUI = $UI/PowerWheelUI
 @onready var upgrade_menu_ui: UpgradeMenuUI = $UI/UpgradeMenuUI
-@onready var web_of_intrigue_ui: WebOfIntrigueUI = $UI/WebOfIntrigueUI
+@onready var memory_web_ui: MemoryWebUI = $UI/MemoryWebUI
 @onready var pause_menu_ui: PauseMenuUI = $UI/PauseMenuUI
 @onready var main_menu_ui: MainMenuUI = $UI/MainMenuUI
 
 
 func _ready() -> void:
+	save_manager = _resolve_save_manager()
 	if env_dress != null:
 		env_dress.build_all(floor_mesh, buildings_root, player)
 
@@ -107,8 +109,8 @@ func _wire_ui_menus() -> void:
 
 	if upgrade_menu_ui != null and not upgrade_menu_ui.switch_to_web_requested.is_connected(_on_open_web):
 		upgrade_menu_ui.switch_to_web_requested.connect(_on_open_web)
-	if web_of_intrigue_ui != null and not web_of_intrigue_ui.switch_to_upgrades_requested.is_connected(_on_open_upgrades):
-		web_of_intrigue_ui.switch_to_upgrades_requested.connect(_on_open_upgrades)
+	if memory_web_ui != null and not memory_web_ui.switch_to_upgrades_requested.is_connected(_on_open_upgrades):
+		memory_web_ui.switch_to_upgrades_requested.connect(_on_open_upgrades)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -119,36 +121,48 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	match key_ev.keycode:
-		KEY_F6:
-			get_tree().change_scene_to_file("res://scenes/gym_movement.tscn")
-		KEY_U:
-			if web_of_intrigue_ui != null and web_of_intrigue_ui.visible:
-				web_of_intrigue_ui.close_menu()
-			if upgrade_menu_ui != null:
-				if upgrade_menu_ui.visible:
-					upgrade_menu_ui.close_menu()
-				else:
-					upgrade_menu_ui.open_menu()
-		KEY_M:
-			if upgrade_menu_ui != null and upgrade_menu_ui.visible:
-				upgrade_menu_ui.close_menu()
-			if web_of_intrigue_ui != null:
-				if web_of_intrigue_ui.visible:
-					web_of_intrigue_ui.close_menu()
-				else:
-					web_of_intrigue_ui.open_menu()
 		KEY_F5:
-			if save_manager != null and player != null:
-				save_manager.save_game("slot_0", {"player_pos": player.global_position})
+			var sm: SaveManager = _resolve_save_manager()
+			if sm != null and player != null:
+				sm.save_game("slot_0", {
+					"player_position": player.global_position,
+					"player_pos": player.global_position,
+					"player_yaw": player.rotation.y,
+				})
 		KEY_F9:
-			if save_manager != null:
-				var loaded: Dictionary = save_manager.load_game("slot_0")
+			var sm: SaveManager = _resolve_save_manager()
+			if sm != null:
+				var loaded: Dictionary = sm.load_game("slot_0")
 				_restore_player_from_save(loaded)
+
+
+func _resolve_save_manager() -> SaveManager:
+	if save_manager != null and is_instance_valid(save_manager):
+		return save_manager
+	if SaveManager.instance != null and is_instance_valid(SaveManager.instance):
+		save_manager = SaveManager.instance
+		return save_manager
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		var autoload_node: SaveManager = tree.root.get_node_or_null("SaveSystem") as SaveManager
+		if autoload_node != null:
+			save_manager = autoload_node
+			return save_manager
+		var grouped: Array[Node] = tree.get_nodes_in_group(&"save_manager")
+		if not grouped.is_empty() and grouped[0] is SaveManager:
+			save_manager = grouped[0] as SaveManager
+			return save_manager
+	var legacy_node: SaveManager = get_node_or_null("WorldSystems/SaveManager") as SaveManager
+	if legacy_node != null:
+		save_manager = legacy_node
+	return save_manager
 
 
 func _on_new_game_requested() -> void:
 	if BlacklightGameState.instance != null:
 		BlacklightGameState.instance.reset_to_defaults()
+	if upgrade_manager != null:
+		upgrade_manager.recompute_modifiers_from_game_state()
 	if player != null and player.health_component != null:
 		player.health_component.reset_vitals()
 	if mission_manager != null:
@@ -158,9 +172,8 @@ func _on_new_game_requested() -> void:
 
 
 func _on_continue_requested() -> void:
-	if save_manager != null:
-		var loaded: Dictionary = save_manager.load_game("slot_0")
-		_restore_player_from_save(loaded)
+	# MainMenuUI._on_continue_pressed() is the single authoritative caller of SaveManager.load_game("slot_0"),
+	# which already restores player transform, destroyed landmarks, active mission, and emits load_completed.
 	if DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
@@ -179,8 +192,8 @@ func _on_quit_requested() -> void:
 func _on_open_upgrades() -> void:
 	if pause_menu_ui != null and pause_menu_ui.is_paused_open:
 		pause_menu_ui.close_pause()
-	if web_of_intrigue_ui != null and web_of_intrigue_ui.visible:
-		web_of_intrigue_ui.close_menu()
+	if memory_web_ui != null and memory_web_ui.visible:
+		memory_web_ui.close_menu()
 	if upgrade_menu_ui != null:
 		upgrade_menu_ui.open_menu()
 
@@ -190,8 +203,8 @@ func _on_open_web() -> void:
 		pause_menu_ui.close_pause()
 	if upgrade_menu_ui != null and upgrade_menu_ui.visible:
 		upgrade_menu_ui.close_menu()
-	if web_of_intrigue_ui != null:
-		web_of_intrigue_ui.open_menu()
+	if memory_web_ui != null:
+		memory_web_ui.open_menu()
 
 
 func _on_restart_mission() -> void:
@@ -214,7 +227,7 @@ func _restore_player_from_save(loaded: Dictionary) -> void:
 	var ws_v: Variant = loaded.get("world_state", {})
 	if ws_v is Dictionary:
 		var ws: Dictionary = ws_v as Dictionary
-		var pos_v: Variant = ws.get("player_pos", null)
+		var pos_v: Variant = ws.get("player_position", ws.get("player_pos", null))
 		if pos_v is Vector3:
 			player.global_position = pos_v as Vector3
 			player.velocity = Vector3.ZERO

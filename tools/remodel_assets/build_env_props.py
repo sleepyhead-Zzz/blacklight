@@ -1778,7 +1778,7 @@ def build_all_props(only_props: set[str] | None = None) -> None:
                 if o not in single_a:
                     bpy.data.objects.remove(o, do_unlink=True)
             objs = single_a
-        joined = BpyEnv.join_objects(objs, "BlackwatchCrate")
+        joined = BpyEnv.join_objects(objs, "AegisCrate")
         BpyEnv.decimate_to(joined, 1750)
         for mat in joined.data.materials:
             if mat and mat.use_nodes:
@@ -2390,7 +2390,7 @@ def build_all_props(only_props: set[str] | None = None) -> None:
         print(f"  [PROP] checkpoint_sandbags.glb ({BpyEnv.count_tris(joined)} tris)")
 
     # ------------------------------------------------------------------
-    # 17. checkpoint_watchtower.glb (Blackwatch truss guard tower + sandbag parapet + roof)
+    # 17. checkpoint_watchtower.glb (Aegis truss guard tower + sandbag parapet + roof)
     # ------------------------------------------------------------------
     if want("checkpoint_watchtower"):
         BpyEnv.clear_scene()
@@ -2452,11 +2452,11 @@ def build_all_props(only_props: set[str] | None = None) -> None:
         print(f"  [PROP] checkpoint_watchtower.glb ({BpyEnv.count_tris(joined)} tris)")
 
     # ------------------------------------------------------------------
-    # 18. viral_detector_arch.glb (Blackwatch military bio-scanner gantry, subtle amber LED)
+    # 18. viral_detector_arch.glb (Aegis military bio-scanner gantry, subtle amber LED)
     # ------------------------------------------------------------------
     if want("viral_detector_arch"):
         BpyEnv.clear_scene()
-        olive_mat = BpyEnv.make_pbr_mat("BlackwatchOlive", (0.19, 0.22, 0.18), 0.58, 0.56, p_met_a, p_met_n, p_met_r, tint=(0.38, 0.42, 0.35))
+        olive_mat = BpyEnv.make_pbr_mat("AegisOlive", (0.19, 0.22, 0.18), 0.58, 0.56, p_met_a, p_met_n, p_met_r, tint=(0.38, 0.42, 0.35))
         dark_mat = BpyEnv.make_pbr_mat("ScannerGunmetal", (0.11, 0.12, 0.13), 0.48, 0.72, p_rust_a, p_rust_n, p_rust_r, tint=(0.24, 0.25, 0.27))
         haz_mat = BpyEnv.make_pbr_mat("ArchBallast", (0.48, 0.47, 0.44), 0.86, 0.02, p_haz_a, p_conc_n, p_conc_r)
         # Subtle non-neon tactical amber status lens (tiny, muted)

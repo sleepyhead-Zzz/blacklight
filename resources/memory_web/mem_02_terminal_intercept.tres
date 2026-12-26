@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_02_terminal_intercept"
+target_name = "Sgt. Adrian Reyes"
+target_role = "Aegis Division Intercept Operative"
+memory_title = "Midtown Terminal Vial"
+memory_transcript = "We cornered Kael Vance at the Midtown Terminal lower concourse before he could board the outbound express. He held up a stolen Helix BioCorp glass ampoule—Blacklight Strain BL-09—and shouted that if he went down, New Manhattan went with him. When we opened fire, he shattered the vial into the concrete right beneath his bleeding chest."
+connected_ids = Array[StringName]([&"mem_01_morgue_orderly", &"mem_04_aegis_checkpoint_capt", &"mem_05_elena_contact"])
+zone_id = &"yellow_quarantine"
+graph_position = Vector2(0.25, 0.26)
+ep_bonus = 1200
+lore_flag = &"lore_midtown_terminal"

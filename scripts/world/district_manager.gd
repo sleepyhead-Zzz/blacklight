@@ -281,7 +281,7 @@ func get_active_faction_weights() -> Dictionary:
 		return current_district.faction_weights.duplicate()
 	return {
 		&"civilian": 0.45,
-		&"blackwatch": 0.35,
+		&"aegis": 0.35,
 		&"infected": 0.20,
 	}
 

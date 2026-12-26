@@ -5,6 +5,8 @@ extends PlayerState
 
 var _vault_timer: float = 0.0
 var _vault_dir: Vector3 = Vector3.ZERO
+var _vault_speed: float = 15.0
+var _is_vault: bool = false
 
 
 func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
@@ -12,12 +14,15 @@ func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 	player.consume_coyote_time()
 	player.consume_jump_buffer()
 	player.consume_glide_toggle()
+	player.clear_air_precharge()
 
 	if data.has("override_velocity"):
 		player.velocity = data["override_velocity"]
 	else:
 		var charge_ratio := clampf(float(data.get("charge_ratio", 0.0)), 0.0, 1.0)
-		var target_height := lerpf(cfg.normal_jump_height, cfg.max_charge_jump_height, charge_ratio)
+		var sprint_height_bonus := maxf(float(data.get("sprint_height_bonus", 0.0)), 0.0)
+		var base_height := lerpf(cfg.normal_jump_height, cfg.max_charge_jump_height, charge_ratio)
+		var target_height := base_height * (1.0 + sprint_height_bonus)
 		player.velocity.y = player.compute_jump_velocity_for_height(target_height)
 
 	if data.has("vault_dir"):
@@ -26,16 +31,31 @@ func enter(_previous_state: StringName, data: Dictionary = {}) -> void:
 		vdir.y = 0.0
 		_vault_dir = vdir.normalized() if vdir.length_squared() > 0.0001 else Vector3.ZERO
 		_vault_timer = cfg.vault_assist_time if not _vault_dir.is_zero_approx() else 0.0
+		_vault_speed = maxf(float(data.get("vault_speed", cfg.vault_forward_speed)), cfg.vault_forward_speed)
+		_is_vault = bool(data.get("is_vault", not _vault_dir.is_zero_approx()))
 	else:
 		_vault_dir = Vector3.ZERO
 		_vault_timer = 0.0
+		_vault_speed = cfg.vault_forward_speed
+		_is_vault = false
+
+	player.is_vaulting = _is_vault
+	if _is_vault and player.visual_root != null:
+		if player.visual_root.has_method("trigger_vault_cue"):
+			player.visual_root.call("trigger_vault_cue")
+		elif player.visual_root.has_method("play_action_animation"):
+			player.visual_root.call("play_action_animation", "Vault", 1.15)
 
 	player.air_horizontal_speed_cap = maxf(cfg.move_speed, player.get_horizontal_speed())
 
 
 func exit() -> void:
+	if _is_vault and player.visual_root != null and player.visual_root.has_method("clear_action_animation"):
+		player.visual_root.call("clear_action_animation")
+	player.is_vaulting = false
 	_vault_timer = 0.0
 	_vault_dir = Vector3.ZERO
+	_is_vault = false
 
 
 func physics_update(delta: float) -> void:
@@ -55,9 +75,14 @@ func physics_update(delta: float) -> void:
 
 	if _vault_timer > 0.0 and not _vault_dir.is_zero_approx():
 		_vault_timer = maxf(_vault_timer - delta, 0.0)
-		player.velocity.x = _vault_dir.x * cfg.vault_forward_speed
-		player.velocity.z = _vault_dir.z * cfg.vault_forward_speed
+		player.velocity.x = _vault_dir.x * _vault_speed
+		player.velocity.z = _vault_dir.z * _vault_speed
 		player.rotate_body_toward(_vault_dir, delta)
+		if _vault_timer <= 0.0 and _is_vault:
+			player.is_vaulting = false
+			if player.visual_root != null and player.visual_root.has_method("clear_action_animation"):
+				player.visual_root.call("clear_action_animation")
+			_is_vault = false
 	elif not move_dir.is_zero_approx():
 		player.apply_horizontal_velocity(move_dir * air_cap, cfg.air_acceleration, delta)
 		player.rotate_body_toward(move_dir, delta)

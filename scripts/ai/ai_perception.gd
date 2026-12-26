@@ -2,13 +2,15 @@ class_name AiPerception
 extends Node3D
 
 ## Sight-cone, World-LoS raycast, and combat-hearing sensor for AiActor.
-## Drives target acquisition for Blackwatch/Infected and panic threats for Civilians.
+## Drives target acquisition for Aegis/Infected and panic threats for Civilians.
+## Scans are staggered across frames at ~9Hz via deterministic phase hashing to avoid O(N^2) spikes.
 
-@export var scan_interval: float = 0.20
+@export var scan_interval: float = 0.11
 @export var memory_duration: float = 5.0
 @export var threat_memory_duration: float = 4.5
 @export var eye_height: float = 1.55
 @export var skirmish_broadcast_cooldown: float = 12.0
+@export var patsy_alert_radius: float = 30.0
 
 var current_target: Node3D = null
 var last_seen_target_pos: Vector3 = Vector3.ZERO
@@ -21,6 +23,7 @@ var _threat_timer: float = 0.0
 var _actor: Node3D = null
 var _faction_comp: FactionComponent = null
 var _scan_accum: float = 0.0
+var _scan_phase_offset: float = 0.0
 var _forced_attacker: Node3D = null
 var _forced_attacker_timer: float = 0.0
 var _skirmish_cd: float = 0.0
@@ -30,7 +33,21 @@ func _ready() -> void:
 	_actor = get_parent() as Node3D
 	if _actor != null:
 		_faction_comp = _actor.get_node_or_null("FactionComponent") as FactionComponent
+	_init_staggered_phase()
 	_connect_world_events()
+
+
+func _init_staggered_phase() -> void:
+	var interval: float = maxf(scan_interval, 0.05)
+	var h: int = absi(int(get_instance_id()))
+	if _actor != null:
+		h = absi((h * 1103515245 + int(_actor.get_instance_id()) * 12345) & 0x7FFFFFFF)
+	_scan_phase_offset = (float(h % 997) / 997.0) * interval
+	_scan_accum = _scan_phase_offset
+
+
+func get_scan_phase_offset() -> float:
+	return _scan_phase_offset
 
 
 func _exit_tree() -> void:
@@ -85,8 +102,9 @@ func _physics_process(delta: float) -> void:
 
 	time_since_target_seen += delta
 	_scan_accum += delta
-	if _scan_accum >= scan_interval:
-		_scan_accum = 0.0
+	var interval: float = maxf(scan_interval, 0.05)
+	if _scan_accum >= interval:
+		_scan_accum = fposmod(_scan_accum, interval)
 		force_scan()
 
 
@@ -150,30 +168,42 @@ func force_scan() -> void:
 		if cand.has_method("is_dead") and bool(cand.call("is_dead")):
 			continue
 		var is_forced: bool = (cand == _forced_attacker and _forced_attacker_timer > 0.0)
-		if not is_forced and not FactionComponent.is_faction_hostile_to_node(my_faction, cand):
+		var is_patsy_target: bool = (
+			my_faction == FactionComponent.FACTION_AEGIS
+			and FactionComponent.is_node_patsy_framed(cand)
+		)
+		if not is_forced and not is_patsy_target and not FactionComponent.is_faction_hostile_to_node(my_faction, cand):
 			continue
 		var to_cand: Vector3 = cand.global_position - actor_pos
 		var dist: float = to_cand.length()
-		if dist > sight_range and not is_forced:
+		var max_sense_range: float = maxf(sight_range, patsy_alert_radius) if is_patsy_target else sight_range
+		if dist > max_sense_range and not is_forced:
 			continue
-		if dist > sight_range * 1.45:
+		if dist > max_sense_range * 1.45:
 			continue
 
 		var can_sense: bool = is_forced
 		if not can_sense:
-			var flat_dir: Vector3 = Vector3(to_cand.x, 0.0, to_cand.z)
-			var in_close_awareness: bool = dist <= minf(hearing_range * 0.5, 6.5)
-			var in_cone: bool = true
-			if flat_dir.length_squared() > 0.001 and not in_close_awareness:
-				in_cone = forward.dot(flat_dir.normalized()) >= sight_half_cos
-			if in_cone and has_line_of_sight(cand):
+			if is_patsy_target and dist <= patsy_alert_radius:
+				# Radio callout ("He's the shapeshifter!") alerts all nearby military units 360 deg.
 				can_sense = true
+			else:
+				var flat_dir: Vector3 = Vector3(to_cand.x, 0.0, to_cand.z)
+				var in_close_awareness: bool = dist <= minf(hearing_range * 0.5, 6.5)
+				var in_cone: bool = true
+				if flat_dir.length_squared() > 0.001 and not in_close_awareness:
+					in_cone = forward.dot(flat_dir.normalized()) >= sight_half_cos
+				if in_cone and has_line_of_sight(cand):
+					can_sense = true
 		elif dist <= sight_range and not has_line_of_sight(cand) and time_since_target_seen > memory_duration:
 			can_sense = false
 
 		if can_sense:
 			var score: float = dist
-			if cand == _forced_attacker:
+			if is_patsy_target:
+				# Nearby military units immediately prioritize a framed Patsy over everything else!
+				score *= 0.25
+			elif cand == _forced_attacker:
 				score *= 0.65
 			if score < best_score:
 				best_score = score
@@ -247,7 +277,7 @@ func _gather_candidates() -> Array[Node3D]:
 	if tree == null:
 		return result
 
-	for group_name: String in ["ai_actor", "player", "faction_blackwatch", "faction_infected", "faction_civilian"]:
+	for group_name: String in ["ai_actor", "player", "faction_aegis", "faction_infected", "faction_civilian"]:
 		var members: Array[Node] = tree.get_nodes_in_group(group_name)
 		for m: Node in members:
 			if m is Node3D and m != _actor and not seen.has(m):
@@ -271,8 +301,8 @@ func _maybe_emit_skirmish(my_faction: StringName, target: Node3D) -> void:
 		return
 	var other_faction: StringName = FactionComponent.get_entity_faction(target)
 	var is_faction_war: bool = (
-		(my_faction == FactionComponent.FACTION_BLACKWATCH and other_faction == FactionComponent.FACTION_INFECTED)
-		or (my_faction == FactionComponent.FACTION_INFECTED and other_faction == FactionComponent.FACTION_BLACKWATCH)
+		(my_faction == FactionComponent.FACTION_AEGIS and other_faction == FactionComponent.FACTION_INFECTED)
+		or (my_faction == FactionComponent.FACTION_INFECTED and other_faction == FactionComponent.FACTION_AEGIS)
 	)
 	if is_faction_war:
 		_skirmish_cd = skirmish_broadcast_cooldown

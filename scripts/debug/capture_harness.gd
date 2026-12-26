@@ -202,7 +202,7 @@ func _clear_active_projectiles(node: Node) -> void:
 func _set_scene_heli_visible(vis: bool) -> void:
 	if _root_scene == null:
 		return
-	var scene_heli: Node3D = _root_scene.get_node_or_null("Vehicles/BlackwatchHeli_01") as Node3D
+	var scene_heli: Node3D = _root_scene.get_node_or_null("Vehicles/AegisHeli_01") as Node3D
 	if scene_heli != null:
 		scene_heli.visible = vis
 
@@ -282,7 +282,7 @@ func _reset_player_base(pos: Vector3, yaw_rad: float = 0.0, pitch_deg: float = -
 		_player.health_component.reset_vitals()
 	if BlacklightGameState.instance != null:
 		BlacklightGameState.instance.set_alert_level(0, 0.0, Vector3.ZERO)
-		BlacklightGameState.instance.set_disguise(&"alex")
+		BlacklightGameState.instance.set_disguise(&"zero")
 	if _player.power_component != null:
 		_player.power_component.equip_power(&"defensive", &"none")
 		_player.power_component.select_power(&"fists")
@@ -368,8 +368,8 @@ func _setup_rooftop() -> void:
 	_set_scene_heli_visible(false)
 	if _district_mgr != null:
 		_district_mgr.update_player_position(Vector3(0.0, 46.0, -48.0), 1.0)
-	# Frame hero silhouette at roof edge overlooking skyline + single patrolling AH-64 Apache gunship.
-	var heli_scene: PackedScene = ResourceLoader.load("res://scenes/vehicles/blackwatch_heli.tscn") as PackedScene
+	# Frame hero silhouette at roof edge overlooking skyline + single patrolling Aegis Gunship.
+	var heli_scene: PackedScene = ResourceLoader.load("res://scenes/vehicles/aegis_heli.tscn") as PackedScene
 	if heli_scene != null:
 		var heli: Node3D = heli_scene.instantiate() as Node3D
 		if heli != null:
@@ -411,7 +411,7 @@ func _setup_heavy_land() -> void:
 
 
 func _setup_power_claws() -> void:
-	# Hero w/ morphed obsidian Claws squaring off against 2.65m Hunter Brawler + overhead Apache in ochre smog.
+	# Hero w/ morphed obsidian Claws squaring off against 2.65m Hunter Brawler + overhead Gunship in ochre smog.
 	var spot: Vector3 = Vector3(0.0, 0.05, -82.0)
 	_reset_player_base(spot, 0.0, -6.0)
 	_set_scene_heli_visible(false)
@@ -434,7 +434,7 @@ func _setup_power_claws() -> void:
 			hunter.rotation_degrees.y = 180.0
 			_temp_actors.append(hunter)
 
-	var heli_scene: PackedScene = ResourceLoader.load("res://scenes/vehicles/blackwatch_heli.tscn") as PackedScene
+	var heli_scene: PackedScene = ResourceLoader.load("res://scenes/vehicles/aegis_heli.tscn") as PackedScene
 	if heli_scene != null:
 		var heli: Node3D = heli_scene.instantiate() as Node3D
 		if heli != null:
@@ -522,7 +522,7 @@ func _setup_vehicle_heli() -> void:
 	_set_scene_heli_visible(false)
 	if _district_mgr != null:
 		_district_mgr.update_player_position(Vector3(0.0, 30.0, -58.0), 1.0)
-	var heli_scene: PackedScene = ResourceLoader.load("res://scenes/vehicles/blackwatch_heli.tscn") as PackedScene
+	var heli_scene: PackedScene = ResourceLoader.load("res://scenes/vehicles/aegis_heli.tscn") as PackedScene
 	var target_pos := Vector3(0.0, 34.0, -52.0)
 	if heli_scene != null:
 		var heli: Node3D = heli_scene.instantiate() as Node3D
@@ -761,7 +761,7 @@ func _build_telemetry_payload() -> Dictionary:
 		"active_power": telemetry.get("active_power", "fists"),
 		"active_defense": telemetry.get("active_defense", "none"),
 		"vision_mode": String(gs.active_vision_mode) if gs != null else "normal",
-		"disguise_id": String(gs.active_disguise_id) if gs != null else "alex",
+		"disguise_id": String(gs.active_disguise_id) if gs != null else "zero",
 		"alert_level": gs.alert_level if gs != null else 0,
 		"zone_id": String(_district_mgr.current_zone_id) if _district_mgr != null else "yellow_quarantine",
 		"active_mission": String(_mission_mgr.active_mission.mission_id) if (_mission_mgr != null and _mission_mgr.active_mission != null) else "",
@@ -773,7 +773,7 @@ func _build_telemetry_payload() -> Dictionary:
 
 
 func _count_ai_by_faction() -> Dictionary:
-	var counts: Dictionary = {"civilian": 0, "blackwatch": 0, "infected": 0}
+	var counts: Dictionary = {"civilian": 0, "aegis": 0, "infected": 0}
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return counts

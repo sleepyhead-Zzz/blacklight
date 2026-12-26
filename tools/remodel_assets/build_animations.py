@@ -3,10 +3,10 @@
 
 Targets the EXACT 53-bone Quaternius Universal Animation Library (DEF-*) skeleton
 imported from assets/dropin/animations/AnimationLibrary_Godot_Standard.gltf so every
-remodeled humanoid (Alex Mercer, Blackwatch, Civilians, Walkers, Hunters) plays both
-the 46 existing CC0 UAL clips AND all 18 custom Prototype traversal/combat/devastator clips.
+remodeled humanoid (Subject Zero, Aegis Division, Civilians, Walkers, Hunters) plays both
+the 46 existing CC0 UAL clips AND all 18 custom Blacklight traversal/combat/devastator clips.
 
-Output: assets/remodeled/animations/prototype_actions.glb
+Output: assets/remodeled/animations/zero_actions.glb
 
 Run via:
   uv run --python 3.13 --with bpy --with numpy tools/remodel_assets/build_animations.py
@@ -22,7 +22,7 @@ import mathutils
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 UAL_GLTF = ROOT / "assets" / "dropin" / "animations" / "AnimationLibrary_Godot_Standard.gltf"
-OUT_GLB = ROOT / "assets" / "remodeled" / "animations" / "prototype_actions.glb"
+OUT_GLB = ROOT / "assets" / "remodeled" / "animations" / "zero_actions.glb"
 FPS = 30
 
 # ---------------------------------------------------------------------------
@@ -210,7 +210,7 @@ def define_all_prototype_animations(arm: bpy.types.Object) -> list[str]:
         (16, wr_a, (0.0, -0.04, 0.0)),
     ])
 
-    # 2. Glide_Dive (30 frames loop — iconic splayed Alex Mercer dive pose from alex_mercer_glide.jpg!)
+    # 2. Glide_Dive (30 frames loop — splayed Subject Zero dive pose)
     glide_base = {
         "DEF-hips": (12.0, 0.0, 0.0),
         "DEF-spine.001": (-10.0, 0.0, 0.0),
@@ -413,7 +413,7 @@ def define_all_prototype_animations(arm: bpy.types.Object) -> list[str]:
     }
     add("Hammer_Slam", [(0, COMBAT_STANCE, (0, -0.02, 0)), (9, h_wind, (0, 0.06, -0.04)), (14, h_slam, (0, -0.22, 0.10)), (18, h_slam, (0, -0.20, 0.10)), (24, COMBAT_STANCE, (0, -0.02, 0))])
 
-    # 12. Whip_Lash (18 frames — matches alex_mercer_rooftop_whip.jpg whip-sweep lunge!)
+    # 12. Whip_Lash (18 frames — whip-sweep lunge)
     w_coil = _merge(COMBAT_STANCE, {
         "DEF-hips": (12.0, -28.0, 0.0),
         "DEF-spine.002": (10.0, -46.0, 0.0),
@@ -580,7 +580,7 @@ def main() -> None:
     if arm is None:
         raise RuntimeError("No Armature found in UAL glTF")
 
-    # Clear all 46 original UAL actions so prototype_actions.glb holds ONLY our 18 custom Prototype clips
+    # Clear all 46 original UAL actions so zero_actions.glb holds ONLY our 18 custom Blacklight clips
     if arm.animation_data:
         arm.animation_data_clear()
     for act in list(bpy.data.actions):
@@ -608,7 +608,7 @@ def main() -> None:
     arm.animation_data.action = None
     _reset_pose(arm)
 
-    # Export all 18 NLA/Actions cleanly into prototype_actions.glb
+    # Export all 18 NLA/Actions cleanly into zero_actions.glb
     OUT_GLB.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)

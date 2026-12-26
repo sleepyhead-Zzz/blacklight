@@ -6,7 +6,7 @@
 script = ExtResource("1_def")
 mission_id = &"m04_strike_team_hunt"
 title = "Strike Team Hunt"
-briefing = "Blackwatch Command has authorized lethal Strike Teams. Provoke an Alert Level 4 response, hijack a Blackwatch Tank, APC, or Attack Helicopter, turn their firepower on the pursuit, and vanish back into Manhattan."
+briefing = "Aegis Division Command has authorized lethal Strike Teams. Provoke an Alert Level 4 response, hijack an Aegis MBT, IFV, or Gunship, turn their firepower on the pursuit, and vanish back into New Manhattan."
 zone_id = &"yellow_quarantine"
 is_story = true
 event_type = &"story"
@@ -14,27 +14,27 @@ order_index = 4
 time_limit_sec = 0.0
 objectives = Array[Dictionary]([{
 "id": "trigger_strike_team",
-"label": "Draw a Blackwatch Alert Level 4 Strike Team",
+"label": "Draw an Aegis Alert Level 4 Strike Team",
 "min_alert_level": 4,
 "required_count": 1,
 "target_pos": Vector3(0, 0, -16),
 "type": "reach_alert"
 }, {
-"id": "hijack_blackwatch_vehicle",
-"label": "Hijack a Blackwatch Tank, APC, or Attack Helicopter [E/H]",
+"id": "hijack_aegis_vehicle",
+"label": "Hijack an Aegis MBT, IFV, or Gunship [E/H]",
 "required_count": 1,
 "target_pos": Vector3(0, 0, -24),
 "type": "hijack_vehicle",
-"vehicle_types": ["tank", "apc", "helicopter", "blackwatch_tank", "blackwatch_apc", "blackwatch_heli"]
+"vehicle_types": ["tank", "apc", "helicopter", "aegis_tank", "aegis_apc", "aegis_heli"]
 }, {
 "id": "neutralize_pursuit",
-"label": "Destroy pursuing Blackwatch military vehicles",
+"label": "Destroy pursuing Aegis military vehicles",
 "required_count": 2,
 "target_pos": Vector3(0, 0, -40),
 "type": "destroy_vehicle"
 }, {
 "id": "evade_strike_team",
-"label": "Break line of sight and evade Blackwatch Alert",
+"label": "Break line of sight and evade Aegis Alert",
 "required_count": 1,
 "target_pos": Vector3(0, 0, 68),
 "type": "evade_alert"

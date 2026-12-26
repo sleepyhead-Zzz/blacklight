@@ -1,10 +1,10 @@
 class_name ArmoredGroundVehicle
 extends VehicleBase
 
-## Blackwatch Tank (M1A2 Abrams) & APC (Stryker 8x8) ground combat vehicle controller.
+## Aegis MBT (Main Battle Tank) & IFV (8x8 Armored Vehicle) ground combat vehicle controller.
 ## Drives smoothly with articulated Wheel_* rotation/steering, smooth TurretYaw + GunPitch tracking,
-## primary cannon/autocannon + coaxial MG firing (Layer 4 when piloted, Layer 5 when AI-owned),
-## and autonomous Blackwatch patrol/combat AI.
+## strict ammo-gated primary cannon/autocannon + coaxial MG firing (Layer 4 piloted, Layer 5 AI),
+## NavMesh/city-aware steering around buildings, and autonomous Aegis patrol/combat AI.
 
 @export_group("Drive Physics")
 @export var drive_max_speed: float = 14.0
@@ -36,11 +36,14 @@ extends VehicleBase
 @export var secondary_knockback: float = 4.5
 @export var secondary_sfx: StringName = &"rifle_burst"
 
-@export_group("AI Patrol")
+@export_group("AI Patrol & Navigation")
 @export var patrol_waypoints: Array[Vector3] = []
 @export var ai_preferred_min_dist: float = 16.0
 @export var ai_preferred_max_dist: float = 42.0
 @export var ai_fire_cone_deg: float = 14.0
+@export var use_navmesh_steering: bool = true
+@export var nav_repath_interval: float = 0.45
+@export var nav_waypoint_reach_dist: float = 3.5
 
 var _current_forward_speed: float = 0.0
 var _current_steer: float = 0.0
@@ -51,10 +54,17 @@ var _patrol_index: int = 0
 var _shots_fired_primary: int = 0
 var _shots_fired_secondary: int = 0
 
+var _nav_path: PackedVector3Array = PackedVector3Array()
+var _nav_path_index: int = 0
+var _nav_repath_timer: float = 0.0
+var _nav_goal_cached: Vector3 = Vector3.ZERO
+
 
 func _physics_process(delta: float) -> void:
+	_tick_vehicle_lifecycle(delta)
 	_primary_cd_timer = maxf(_primary_cd_timer - delta, 0.0)
 	_secondary_cd_timer = maxf(_secondary_cd_timer - delta, 0.0)
+	_nav_repath_timer = maxf(_nav_repath_timer - delta, 0.0)
 
 	if _is_dead:
 		_apply_dead_settle(delta)
@@ -103,11 +113,12 @@ func _apply_dead_settle(delta: float) -> void:
 
 
 func _step_ground_locomotion(throttle: float, steer: float, delta: float) -> void:
+	var speed_mult: float = get_damage_speed_multiplier()
 	var target_speed: float = 0.0
 	if throttle > 0.01:
-		target_speed = throttle * drive_max_speed
+		target_speed = throttle * drive_max_speed * speed_mult
 	elif throttle < -0.01:
-		target_speed = throttle * reverse_max_speed
+		target_speed = throttle * reverse_max_speed * speed_mult
 
 	var accel: float = drive_acceleration if absf(target_speed) > absf(_current_forward_speed) else drive_deceleration
 	_current_forward_speed = move_toward(_current_forward_speed, target_speed, accel * delta)
@@ -197,14 +208,15 @@ func _compute_ai_commands(delta: float) -> Dictionary:
 		delta_xz.y = 0.0
 		var dist: float = delta_xz.length()
 		if dist > ai_preferred_max_dist:
-			var steer_val: float = _steer_toward_point(target_pos)
+			var nav_pt: Vector3 = get_nav_steer_target(target_pos)
+			var steer_val: float = _steer_toward_point(nav_pt, true)
 			cmd["steer"] = steer_val
 			cmd["throttle"] = 0.75 if absf(steer_val) < 0.6 else 0.3
 		elif dist < ai_preferred_min_dist:
 			cmd["throttle"] = -0.45
 		if dist <= ai_engage_range:
-			cmd["fire_primary"] = true
-			cmd["fire_secondary"] = (dist <= ai_engage_range * 0.75)
+			cmd["fire_primary"] = primary_ammo > 0
+			cmd["fire_secondary"] = secondary_ammo > 0 and (dist <= ai_engage_range * 0.75)
 		return cmd
 
 	if not patrol_waypoints.is_empty():
@@ -214,7 +226,9 @@ func _compute_ai_commands(delta: float) -> Dictionary:
 		if d_wp.length() < 4.0:
 			_patrol_index = (_patrol_index + 1) % patrol_waypoints.size()
 			wp = patrol_waypoints[_patrol_index]
-		var steer_wp: float = _steer_toward_point(wp)
+			_nav_path.clear()
+		var nav_wp: Vector3 = get_nav_steer_target(wp)
+		var steer_wp: float = _steer_toward_point(nav_wp, true)
 		cmd["steer"] = steer_wp
 		cmd["throttle"] = 0.65 if absf(steer_wp) < 0.5 else 0.25
 		cmd["aim_world"] = wp + Vector3(0.0, 1.8, 0.0)
@@ -222,10 +236,92 @@ func _compute_ai_commands(delta: float) -> Dictionary:
 	return cmd
 
 
-func _steer_toward_point(world_pt: Vector3) -> float:
+func get_city_nearest_nav_point(world_pos: Vector3) -> Vector3:
+	if is_inside_tree():
+		var sources: Array[Node] = get_tree().get_nodes_in_group(&"city_map_source")
+		for src: Node in sources:
+			if src != null and is_instance_valid(src) and src.has_method("get_nearest_nav_point"):
+				var res: Variant = src.call("get_nearest_nav_point", world_pos)
+				if res is Vector3:
+					return res as Vector3
+	return world_pos
+
+
+func get_nav_steer_target(goal_world: Vector3) -> Vector3:
+	if not use_navmesh_steering or not is_inside_tree():
+		return goal_world
+
+	var nav_goal: Vector3 = get_city_nearest_nav_point(goal_world)
+	var world: World3D = get_world_3d()
+	if world != null:
+		var map_rid: RID = world.navigation_map
+		if map_rid.is_valid() and NavigationServer3D.map_get_iteration_id(map_rid) > 0:
+			var needs_repath: bool = (
+				_nav_repath_timer <= 0.0
+				or _nav_path.is_empty()
+				or nav_goal.distance_squared_to(_nav_goal_cached) > 9.0
+			)
+			if needs_repath:
+				var nav_start: Vector3 = get_city_nearest_nav_point(global_position)
+				var raw_path: PackedVector3Array = NavigationServer3D.map_get_path(map_rid, nav_start, nav_goal, true)
+				if not raw_path.is_empty():
+					_nav_path = raw_path
+					_nav_path_index = 0
+					_nav_goal_cached = nav_goal
+					_nav_repath_timer = maxf(nav_repath_interval, 0.1)
+
+			if not _nav_path.is_empty():
+				var reach_sq: float = nav_waypoint_reach_dist * nav_waypoint_reach_dist
+				while _nav_path_index < _nav_path.size() - 1:
+					var wp: Vector3 = _nav_path[_nav_path_index]
+					var dx: float = wp.x - global_position.x
+					var dz: float = wp.z - global_position.z
+					if (dx * dx + dz * dz) <= reach_sq:
+						_nav_path_index += 1
+					else:
+						break
+				return _nav_path[mini(_nav_path_index, _nav_path.size() - 1)]
+
+	return nav_goal
+
+
+func _steer_toward_point(world_pt: Vector3, avoid_obstacles: bool = false) -> float:
 	var local_dir: Vector3 = global_transform.basis.inverse() * (world_pt - global_position)
 	var yaw_err: float = atan2(-local_dir.x, -local_dir.z)
-	return clampf(yaw_err * 1.5, -1.0, 1.0)
+	var base_steer: float = clampf(yaw_err * 1.5, -1.0, 1.0)
+	if not avoid_obstacles:
+		return base_steer
+
+	var world: World3D = get_world_3d()
+	if world == null or world.direct_space_state == null:
+		return base_steer
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.001:
+		return base_steer
+	fwd = fwd.normalized()
+	var origin: Vector3 = global_position + Vector3(0.0, 1.2, 0.0) + fwd * 3.2
+	var exclude: Array[RID] = [get_rid()]
+	var probe_dist: float = 6.5
+	var fwd_hit: Dictionary = world.direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(origin, origin + fwd * probe_dist, 1, exclude)
+	)
+	if fwd_hit.is_empty():
+		return base_steer
+
+	var left_dir: Vector3 = fwd.rotated(Vector3.UP, deg_to_rad(32.0))
+	var right_dir: Vector3 = fwd.rotated(Vector3.UP, deg_to_rad(-32.0))
+	var left_clear: bool = world.direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(origin, origin + left_dir * probe_dist, 1, exclude)
+	).is_empty()
+	var right_clear: bool = world.direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(origin, origin + right_dir * probe_dist, 1, exclude)
+	).is_empty()
+	if left_clear and not right_clear:
+		return 0.85
+	if right_clear and not left_clear:
+		return -0.85
+	return 0.85 if base_steer >= 0.0 else -0.85
 
 
 func get_muzzle_world_position() -> Vector3:
@@ -239,9 +335,12 @@ func get_muzzle_world_position() -> Vector3:
 func fire_primary_weapon(aim_world: Vector3) -> OrdnanceProjectile:
 	if _is_dead:
 		return null
+	if primary_ammo <= 0:
+		_primary_cd_timer = minf(primary_cooldown, 0.35)
+		_try_emit_dry_click(get_muzzle_world_position())
+		return null
 	_primary_cd_timer = primary_cooldown
-	if primary_ammo > 0:
-		primary_ammo = maxi(primary_ammo - 1, 0)
+	primary_ammo = maxi(primary_ammo - 1, 0)
 	_shots_fired_primary += 1
 
 	var origin: Vector3 = get_muzzle_world_position()
@@ -264,9 +363,12 @@ func fire_primary_weapon(aim_world: Vector3) -> OrdnanceProjectile:
 func fire_secondary_weapon(aim_world: Vector3) -> OrdnanceProjectile:
 	if _is_dead:
 		return null
+	if secondary_ammo <= 0:
+		_secondary_cd_timer = maxf(secondary_cooldown, 0.25)
+		_try_emit_dry_click(get_muzzle_world_position())
+		return null
 	_secondary_cd_timer = secondary_cooldown
-	if secondary_ammo > 0:
-		secondary_ammo = maxi(secondary_ammo - 1, 0)
+	secondary_ammo = maxi(secondary_ammo - 1, 0)
 	_shots_fired_secondary += 1
 
 	var origin: Vector3 = get_muzzle_world_position()

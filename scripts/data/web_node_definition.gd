@@ -1,7 +1,7 @@
 class_name WebNodeDefinition
 extends Resource
 
-## Data-driven Web of Intrigue conspiracy memory node unlocked by consuming target NPCs.
+## Data-driven Memory Web conspiracy memory node unlocked by consuming target NPCs.
 
 @export var node_id: StringName = &""
 @export var target_name: String = ""

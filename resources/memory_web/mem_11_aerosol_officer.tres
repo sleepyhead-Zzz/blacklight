@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_11_aerosol_officer"
+target_name = "Col. Martin Garrett"
+target_role = "Aegis Division Tactical Cleanup Director"
+memory_title = "Aerosol-X & Purge Contingency"
+memory_transcript = "Gen. Marcus Hale already wrote off the civilian population. If our Aerosol-X neutralizing blowers and armored divisions fail to push the Red Core back below 59th Street within forty-eight hours, Aegis Division will sterilize New Manhattan with a thermobaric orbital strike."
+connected_ids = Array[StringName]([&"mem_08_strike_commander", &"mem_12_apex_truth"])
+zone_id = &"aegis_base"
+graph_position = Vector2(0.76, 0.28)
+ep_bonus = 2400
+lore_flag = &"lore_purge_contingency"

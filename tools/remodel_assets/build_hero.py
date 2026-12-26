@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Headless Blender (bpy) AAA Remaster Builder for Alex Mercer (alex_mercer.glb).
+"""Headless Blender (bpy) AAA Remaster Builder for Subject Zero (subject_zero.glb).
 
-Re-sculpts Alex Mercer (Prototype 2009) to AAA silhouette, anatomy & material quality:
+Re-sculpts Subject Zero to AAA silhouette, anatomy & material quality:
 - 24k-31k tris, exact 53/53 DEF-* UAL skeleton with silky-smooth DATA_TRANSFER weights
   transferred from manifold T-posed body (0 bone-heat errors!), grounded Y=0, 0 colliders, 0.0 emission
 - Real sculpted brooding human face (full CC0 head density, dark brooding irises, sculpted dark
@@ -46,7 +46,7 @@ NANO_LEATHER = Path(
         str(REMASTER_CACHE / "distressed_matte_black_leather_albedo.jpg"),
     )
 )
-OUT_GLB = ROOT / "assets" / "remodeled" / "hero" / "alex_mercer.glb"
+OUT_GLB = ROOT / "assets" / "remodeled" / "hero" / "subject_zero.glb"
 
 
 # ---------------------------------------------------------------------------
@@ -526,7 +526,7 @@ def _transfer_weights_from_donor(obj: bpy.types.Object, donor: bpy.types.Object)
 
 
 def _sculpt_alex_stern_face(body_obj: bpy.types.Object) -> None:
-    """Sculpt Alex Mercer's intense stern angular brow, cheekbones, nose bridge & jawline."""
+    """Sculpt Subject Zero's intense stern angular brow, cheekbones, nose bridge & jawline."""
     for v in body_obj.data.vertices:
         x, y, z = v.co.x, v.co.y, v.co.z
         if z < 1.54 or y > 0.01:
@@ -711,7 +711,7 @@ def _build_draped_alex_hood(body_obj: bpy.types.Object) -> tuple[bpy.types.Objec
             fold_horiz = 0.010 * math.sin(t * 28.0 + 0.7 * math.sin(phi * 2.0)) * nape_weight
             fold_diag = 0.0072 * math.sin(phi * 5.0 - t * 14.0 + 0.4 * sx) * (0.35 + 0.65 * (1.0 - t))
             fold_asym = 0.0042 * math.cos(phi * 3.0 + t * 9.0 + 1.1) * (1.0 - 0.45 * t)
-            # Moody hood brow dip framing Alex's brow & forehead cleanly (like alex_mercer_glide.jpg!)
+            # Moody hood brow dip framing Subject Zero's brow & forehead cleanly
             brow_dip = -0.024 * rim_band * math.exp(-((t - 0.78) / 0.14) ** 2)
 
             r_mod = brim_lip_out + fold_horiz + fold_diag + fold_asym
@@ -1162,7 +1162,7 @@ def _build_shirt_and_hoodie_front() -> tuple[bpy.types.Object, bpy.types.Object]
         for si in range(12):
             bm_sh.faces.new((s_grid[ri][si], s_grid[ri][si + 1], s_grid[ri + 1][si + 1], s_grid[ri + 1][si]))
 
-    # Crisp folded dress-shirt V-collar wings at throat (matching alex_mercer_glide.jpg!)
+    # Crisp folded dress-shirt V-collar wings at throat
     for side in (-1.0, 1.0):
         pts = [
             (side * 0.018, -0.098, 1.388),
@@ -1192,7 +1192,7 @@ def _build_shirt_and_hoodie_front() -> tuple[bpy.types.Object, bpy.types.Object]
         for ri in range(11):
             t = ri / 10.0
             z = 0.885 + t * 0.575
-            # Open V over chest showing white shirt & open collar clearly (matches alex_mercer_glide.jpg!)
+            # Open V over chest showing white shirt & open collar clearly
             x_in = sgn * (0.048 + 0.032 * (t ** 1.3))
             x_out = sgn * (0.142 + 0.012 * math.sin(t * math.pi))
             row = []
@@ -1468,7 +1468,7 @@ def _cleanup_hidden_body_faces(body_obj: bpy.types.Object) -> None:
 # ---------------------------------------------------------------------------
 # 6. Main AAA Hero Build Pipeline
 # ---------------------------------------------------------------------------
-def build_alex_mercer() -> None:
+def build_subject_zero() -> None:
     if not UAL_GLTF.exists():
         raise FileNotFoundError(f"Missing UAL skeleton: {UAL_GLTF}")
     if not MALE_BLEND.exists():
@@ -1648,8 +1648,8 @@ def build_alex_mercer() -> None:
     bpy.ops.object.join()
 
     hero_mesh = body_obj
-    hero_mesh.name = "AlexMercerMesh"
-    hero_mesh.data.name = "AlexMercerMesh"
+    hero_mesh.name = "SubjectZeroMesh"
+    hero_mesh.data.name = "SubjectZeroMesh"
 
     tri_est = sum(max(len(p.vertices) - 2, 1) for p in hero_mesh.data.polygons)
     if tri_est > 31500:
@@ -1714,4 +1714,4 @@ def build_alex_mercer() -> None:
 
 
 if __name__ == "__main__":
-    build_alex_mercer()
+    build_subject_zero()

@@ -1,9 +1,9 @@
 class_name PauseMenuUI
 extends CanvasLayer
 
-## Prototype Pause & System Menu overlay.
+## Tactical Pause & System Menu overlay.
 ## Opens via `pause_menu` (P) or open_pause(), pauses SceneTree cleanly, restores on Resume/Exit,
-## and wires Resume, Upgrades, Web of Intrigue, Save/Load, Comfort Mode, Restart Mission, Quit to Title.
+## and wires Resume, Upgrades, Memory Web, Save/Load, Comfort Mode, Restart Mission, Quit to Title.
 
 signal resume_requested()
 signal open_upgrades_requested()
@@ -15,6 +15,18 @@ signal quit_to_title_requested()
 
 const DEFAULT_SAVE_PATH: String = "user://saves/slot_0.json"
 
+const COLOR_PANEL_BG := Color(0.06, 0.07, 0.09, 0.90)
+const COLOR_BTN_NORMAL_BG := Color(0.078, 0.088, 0.108, 0.90)
+const COLOR_BTN_HOVER_BG := Color(0.24, 0.055, 0.065, 0.94)
+const COLOR_BTN_PRESSED_BG := Color(0.36, 0.075, 0.085, 0.96)
+const COLOR_BTN_DISABLED_BG := Color(0.046, 0.052, 0.064, 0.68)
+const COLOR_BORDER_SLATE := Color(0.32, 0.37, 0.44, 0.68)
+const COLOR_BORDER_CRIMSON := Color(0.78, 0.14, 0.14, 0.92)
+const COLOR_BORDER_DISABLED := Color(0.22, 0.25, 0.30, 0.42)
+const COLOR_AMBER := Color(0.90, 0.66, 0.20, 1.0)
+const COLOR_TEXT := Color(0.94, 0.96, 0.98, 1.0)
+const COLOR_MUTED := Color(0.54, 0.58, 0.64, 0.85)
+
 @export var save_path_override: String = ""
 
 var is_paused_open: bool = false
@@ -24,12 +36,16 @@ var _comfort_button: Button
 var _status_label: Label
 var _paused_tree_here: bool = false
 var _previous_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
+var _font_bold: FontVariation = null
+var _font_reg: FontVariation = null
 
 
 func _ready() -> void:
 	layer = 25
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	add_to_group(&"pause_menu_ui")
+	_init_fonts()
 	_build_ui()
 	_connect_events()
 	if not tree_exiting.is_connected(_restore_pause_state):
@@ -43,6 +59,20 @@ func _exit_tree() -> void:
 			GameEventBus.instance.comfort_mode_toggled.disconnect(_on_comfort_mode_toggled)
 
 
+func _init_fonts() -> void:
+	if ThemeDB.fallback_font == null:
+		return
+	_font_bold = FontVariation.new()
+	_font_bold.base_font = ThemeDB.fallback_font
+	_font_bold.variation_embolden = 0.28
+	_font_bold.spacing_glyph = 1
+
+	_font_reg = FontVariation.new()
+	_font_reg.base_font = ThemeDB.fallback_font
+	_font_reg.variation_embolden = 0.06
+	_font_reg.spacing_glyph = 1
+
+
 func _connect_events() -> void:
 	if GameEventBus.instance != null and not GameEventBus.instance.comfort_mode_toggled.is_connected(_on_comfort_mode_toggled):
 		GameEventBus.instance.comfort_mode_toggled.connect(_on_comfort_mode_toggled)
@@ -50,14 +80,22 @@ func _connect_events() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"pause_menu") and not event.is_echo():
+		if _is_main_menu_open():
+			return
+		if not is_paused_open:
+			_close_conflicting_menus()
 		toggle_pause()
-		get_viewport().set_input_as_handled()
+		var vp: Viewport = get_viewport()
+		if vp != null:
+			vp.set_input_as_handled()
 		return
 	if is_paused_open and event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
 			close_pause()
-			get_viewport().set_input_as_handled()
+			var vp_esc: Viewport = get_viewport()
+			if vp_esc != null:
+				vp_esc.set_input_as_handled()
 
 
 func toggle_pause() -> void:
@@ -110,7 +148,7 @@ func trigger_save() -> bool:
 	var ok: bool = false
 	var handled_by_mgr: bool = false
 	if mgr != null and mgr.has_method("save_game") and save_path_override.is_empty():
-		ok = bool(mgr.call("save_game", "slot_0"))
+		ok = bool(mgr.call("save_game", "slot_0", _build_live_world_state()))
 		handled_by_mgr = true
 	elif BlacklightGameState.instance != null:
 		var abs_dir: String = ProjectSettings.globalize_path(path.get_base_dir())
@@ -124,7 +162,7 @@ func trigger_save() -> bool:
 	if not handled_by_mgr and GameEventBus.instance != null:
 		GameEventBus.instance.save_completed.emit(ok, path)
 	_status_label.text = "GAME SAVED" if ok else "SAVE FAILED"
-	_status_label.add_theme_color_override(&"font_color", Color(0.831, 0.604, 0.165, 1.0) if ok else Color(0.769, 0.141, 0.141, 1.0))
+	_status_label.add_theme_color_override(&"font_color", COLOR_AMBER if ok else COLOR_BORDER_CRIMSON)
 	return ok
 
 
@@ -150,7 +188,7 @@ func trigger_load() -> bool:
 	if not handled_by_mgr and GameEventBus.instance != null:
 		GameEventBus.instance.load_completed.emit(ok, path)
 	_status_label.text = "GAME LOADED" if ok else "NO SAVE DATA FOUND"
-	_status_label.add_theme_color_override(&"font_color", Color(0.831, 0.604, 0.165, 1.0) if ok else Color(0.769, 0.141, 0.141, 1.0))
+	_status_label.add_theme_color_override(&"font_color", COLOR_AMBER if ok else COLOR_BORDER_CRIMSON)
 	return ok
 
 
@@ -166,6 +204,8 @@ func get_status_text() -> String:
 
 
 func _find_save_manager() -> Node:
+	if SaveManager.instance != null and is_instance_valid(SaveManager.instance):
+		return SaveManager.instance
 	var tree: SceneTree = get_tree()
 	if tree == null or tree.root == null:
 		return null
@@ -175,7 +215,59 @@ func _find_save_manager() -> Node:
 	return tree.root.find_child("SaveManager", true, false)
 
 
-func _make_style(bg: Color, border: Color, left_w: int = 3) -> StyleBoxFlat:
+func _build_live_world_state() -> Dictionary:
+	var ws: Dictionary = {}
+	var player_node: Node3D = _find_live_player()
+	if player_node != null and player_node.is_inside_tree():
+		ws["player_position"] = player_node.global_position
+		ws["player_pos"] = player_node.global_position
+		ws["player_yaw"] = player_node.rotation.y
+	return ws
+
+
+func _find_live_player() -> Node3D:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return null
+	for p: Node in tree.get_nodes_in_group(&"player"):
+		if p is Node3D and is_instance_valid(p) and not p.is_queued_for_deletion():
+			return p as Node3D
+	if tree.current_scene != null:
+		var direct: Node = tree.current_scene.get_node_or_null("Player")
+		if direct is Node3D:
+			return direct as Node3D
+	return null
+
+
+func _is_main_menu_open() -> bool:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return false
+	for node: Node in tree.get_nodes_in_group(&"main_menu_ui"):
+		if node is CanvasLayer and (node as CanvasLayer).visible:
+			return true
+	return false
+
+
+func _close_conflicting_menus() -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	for group_name: StringName in [&"upgrade_menu_ui", &"memory_web_ui"]:
+		for node: Node in tree.get_nodes_in_group(group_name):
+			if node is CanvasLayer and (node as CanvasLayer).visible and node.has_method("close_menu"):
+				node.call("close_menu")
+
+
+func _make_tactical_style(
+	bg: Color,
+	border: Color,
+	left_w: int = 3,
+	bevel: int = 6,
+	pad_x: int = 14,
+	pad_y: int = 6,
+	with_shadow: bool = false
+) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -183,17 +275,53 @@ func _make_style(bg: Color, border: Color, left_w: int = 3) -> StyleBoxFlat:
 	sb.border_width_top = 1
 	sb.border_width_right = 1
 	sb.border_width_bottom = 1
+	sb.corner_detail = 1
+	sb.corner_radius_top_left = 1
+	sb.corner_radius_top_right = bevel
+	sb.corner_radius_bottom_right = 1
+	sb.corner_radius_bottom_left = bevel
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	if with_shadow:
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.58)
+		sb.shadow_size = 10
+		sb.shadow_offset = Vector2(0.0, 4.0)
 	return sb
+
+
+func _style_label(lbl: Label, size_px: int, col: Color, bold: bool = false) -> void:
+	var f: Font = _font_bold if bold else _font_reg
+	if f != null:
+		lbl.add_theme_font_override(&"font", f)
+	lbl.add_theme_font_size_override(&"font_size", size_px)
+	lbl.add_theme_color_override(&"font_color", col)
+	lbl.add_theme_color_override(&"font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	lbl.add_theme_constant_override(&"shadow_offset_x", 1)
+	lbl.add_theme_constant_override(&"shadow_offset_y", 1)
 
 
 func _make_btn(btn_name: String, label_text: String) -> Button:
 	var btn := Button.new()
 	btn.name = btn_name
-	btn.text = "  " + label_text
+	btn.text = label_text
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(0.0, 36.0)
-	btn.add_theme_stylebox_override(&"normal", _make_style(Color(0.085, 0.094, 0.11, 0.92), Color(0.36, 0.40, 0.46, 0.60), 2))
-	btn.add_theme_stylebox_override(&"hover", _make_style(Color(0.28, 0.07, 0.08, 0.95), Color(0.769, 0.141, 0.141, 0.95), 3))
+	btn.custom_minimum_size = Vector2(0.0, 38.0)
+	btn.add_theme_stylebox_override(&"normal", _make_tactical_style(COLOR_BTN_NORMAL_BG, COLOR_BORDER_SLATE, 2, 5, 14, 6))
+	btn.add_theme_stylebox_override(&"hover", _make_tactical_style(COLOR_BTN_HOVER_BG, COLOR_BORDER_CRIMSON, 4, 5, 14, 6))
+	btn.add_theme_stylebox_override(&"pressed", _make_tactical_style(COLOR_BTN_PRESSED_BG, COLOR_BORDER_CRIMSON, 4, 5, 14, 6))
+	btn.add_theme_stylebox_override(&"focus", _make_tactical_style(COLOR_BTN_HOVER_BG, COLOR_BORDER_CRIMSON, 4, 5, 14, 6))
+	btn.add_theme_stylebox_override(&"disabled", _make_tactical_style(COLOR_BTN_DISABLED_BG, COLOR_BORDER_DISABLED, 2, 5, 14, 6))
+	if _font_bold != null:
+		btn.add_theme_font_override(&"font", _font_bold)
+	btn.add_theme_font_size_override(&"font_size", 12)
+	btn.add_theme_color_override(&"font_color", COLOR_TEXT)
+	btn.add_theme_color_override(&"font_hover_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_pressed_color", Color(1.0, 0.94, 0.94, 1.0))
+	btn.add_theme_color_override(&"font_focus_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_disabled_color", COLOR_MUTED)
+	btn.focus_mode = Control.FOCUS_ALL
 	return btn
 
 
@@ -204,8 +332,9 @@ func _build_ui() -> void:
 	add_child(root)
 
 	var backdrop := ColorRect.new()
+	backdrop.name = "DimBackdrop"
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.028, 0.032, 0.040, 0.76)
+	backdrop.color = Color(0.022, 0.026, 0.034, 0.78)
 	root.add_child(backdrop)
 
 	var panel := PanelContainer.new()
@@ -214,17 +343,17 @@ func _build_ui() -> void:
 	panel.anchor_right = 0.5
 	panel.anchor_top = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left = -180.0
-	panel.offset_right = 180.0
-	panel.offset_top = -238.0
-	panel.offset_bottom = 238.0
-	panel.add_theme_stylebox_override(&"panel", _make_style(Color(0.063, 0.071, 0.082, 0.94), Color(0.62, 0.106, 0.106, 0.90), 3))
+	panel.offset_left = -195.0
+	panel.offset_right = 195.0
+	panel.offset_top = -256.0
+	panel.offset_bottom = 256.0
+	panel.add_theme_stylebox_override(&"panel", _make_tactical_style(COLOR_PANEL_BG, COLOR_BORDER_CRIMSON, 4, 8, 0, 0, true))
 	root.add_child(panel)
 
 	var m := MarginContainer.new()
-	m.add_theme_constant_override(&"margin_left", 20)
-	m.add_theme_constant_override(&"margin_top", 18)
-	m.add_theme_constant_override(&"margin_right", 20)
+	m.add_theme_constant_override(&"margin_left", 22)
+	m.add_theme_constant_override(&"margin_top", 20)
+	m.add_theme_constant_override(&"margin_right", 22)
 	m.add_theme_constant_override(&"margin_bottom", 18)
 	panel.add_child(m)
 
@@ -232,15 +361,20 @@ func _build_ui() -> void:
 	vbox.add_theme_constant_override(&"separation", 8)
 	m.add_child(vbox)
 
+	var sub := Label.new()
+	sub.text = "TACTICAL SYSTEM"
+	_style_label(sub, 10, COLOR_AMBER, true)
+	vbox.add_child(sub)
+
 	var title := Label.new()
+	title.name = "PauseTitleLabel"
 	title.text = "PAUSED // BLACKLIGHT"
-	title.add_theme_font_size_override(&"font_size", 18)
-	title.add_theme_color_override(&"font_color", Color(0.94, 0.95, 0.97, 1.0))
+	_style_label(title, 18, COLOR_TEXT, true)
 	vbox.add_child(title)
 
 	var rule := ColorRect.new()
 	rule.custom_minimum_size = Vector2(0.0, 2.0)
-	rule.color = Color(0.769, 0.141, 0.141, 0.90)
+	rule.color = COLOR_BORDER_CRIMSON
 	vbox.add_child(rule)
 
 	var b_resume := _make_btn("ResumeButton", "RESUME")
@@ -251,7 +385,7 @@ func _build_ui() -> void:
 	b_upgrades.pressed.connect(func() -> void: open_upgrades_requested.emit())
 	vbox.add_child(b_upgrades)
 
-	var b_web := _make_btn("WebButton", "WEB OF INTRIGUE")
+	var b_web := _make_btn("WebButton", "MEMORY WEB")
 	b_web.pressed.connect(func() -> void: open_web_requested.emit())
 	vbox.add_child(b_web)
 
@@ -281,7 +415,7 @@ func _build_ui() -> void:
 	_status_label = Label.new()
 	_status_label.name = "PauseStatusLabel"
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override(&"font_size", 11)
+	_style_label(_status_label, 11, COLOR_AMBER, true)
 	vbox.add_child(_status_label)
 
 
@@ -292,4 +426,4 @@ func _on_comfort_mode_toggled(enabled: bool) -> void:
 
 func _update_comfort_button_text() -> void:
 	if _comfort_button != null:
-		_comfort_button.text = "  COMFORT MODE: %s" % ("ON" if comfort_mode_enabled else "OFF")
+		_comfort_button.text = "COMFORT MODE: %s" % ("ON" if comfort_mode_enabled else "OFF")

@@ -6,7 +6,7 @@
 script = ExtResource("1_def")
 mission_id = &"ev_tank_rampage"
 title = "Event: Armored Tank Rampage"
-briefing = "Take command of a Blackwatch Battle Tank and obliterate hostiles and armored vehicles across the quarantine avenue."
+briefing = "Take command of an Aegis Main Battle Tank and obliterate hostiles and armored vehicles across the quarantine avenue."
 zone_id = &"yellow_quarantine"
 is_story = false
 event_type = &"vehicle"

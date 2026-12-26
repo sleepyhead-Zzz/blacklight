@@ -30,7 +30,7 @@ signal object_grabbed(grabber: Node, target: Node3D)
 signal object_thrown(grabber: Node, target: Node3D, launch_velocity: Vector3)
 signal devastator_triggered(devastator_id: StringName, world_pos: Vector3, radius: float)
 
-# --- Consume, Disguise, Stealth, Alert Escalation & Web of Intrigue ---
+# --- Consume, Disguise, Stealth, Alert Escalation & Memory Web ---
 signal entity_consumed(
 	consumer: Node,
 	victim_archetype: StringName,
@@ -43,6 +43,7 @@ signal disguise_changed(disguise_id: StringName, is_disguised: bool)
 signal stealth_state_changed(state: StringName, suspicion_ratio: float)
 signal alert_level_changed(level: int, strike_team_eta: float, last_known_pos: Vector3)
 signal web_node_unlocked(node_id: StringName, memory_title: String)
+signal patsy_triggered(framer: Node, target: Node3D, duration: float)
 
 # --- AI Factions, Vehicles & Open-World Manhattan Zones ---
 signal faction_skirmish_started(world_pos: Vector3, faction_a: StringName, faction_b: StringName)

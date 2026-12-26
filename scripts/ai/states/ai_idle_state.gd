@@ -55,7 +55,7 @@ func _play_idle_clip() -> void:
 	var arch: StringName = _actor.get_archetype_id()
 	if arch == &"walker_civilian" or arch == &"walker_hazmat":
 		_actor.play_animation(PackedStringArray(["Walker_Shamble", "Idle"]), 0.55, 0.16)
-	elif _actor.get_faction() == FactionComponent.FACTION_BLACKWATCH:
+	elif _actor.get_faction() == FactionComponent.FACTION_AEGIS:
 		_actor.play_animation(PackedStringArray(["Pistol_Idle", "Idle"]), 1.0, 0.16)
 	else:
 		_actor.play_animation(PackedStringArray(["Idle"]), 1.0, 0.16)

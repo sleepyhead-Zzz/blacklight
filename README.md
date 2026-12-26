@@ -19,7 +19,7 @@
 
 ## Overview
 
-**Blacklight** is a fully playable, test-verified 3D superhero-horror open-world vertical slice built in **Godot 4.8 (GDScript, Forward+)**. It focuses on high-momentum vertical Manhattan parkour, shapeshifting biomass combat, stealth consumption & disguise loops, multi-faction urban skirmishes, hijackable military vehicles, and a 100% reproducible headless CC0 asset pipeline.
+**Blacklight** is a fully playable, test-verified 3D open-world action vertical slice built in **Godot 4.8 (GDScript, Forward+)**. Playing as **Subject Zero**, it delivers high-momentum vertical New Manhattan parkour, 8-power shapeshifting biomass combat with 3 Devastators, stealth consumption, disguise & Patsy framing loops, NavMesh-driven multi-faction urban warfare against **Aegis Division**, hijackable military vehicles, 6-bus adaptive audio, and a reproducible CC0 asset pipeline with `assets/dropin/` Tier-0 external asset hot-swap support.
 
 ### Showcase
 
@@ -35,23 +35,24 @@
 
 ## Key Features
 
-- **High-Momentum Vertical Traversal (Node-Based FSM)**
-  - Sprint (`Shift`), charge super jump (`Space`), vertical wall-run with automatic ledge mantle & wall-kick, aerial glide, multi-charge air dash, and altitude-scaled heavy ground pound.
+- **High-Momentum Vertical Traversal (Static 15-State Node FSM & `AnimationTree`)**
+  - Sprint (`Shift`), auto-vault over cars & world props, sprint-boosted & air-buffered charge super jump (`Space`), vertical wall-run with 90° corner wrap, rooftop drop-in, directional wall-kick, automatic ledge mantle, dive-to-climb aerial glide, multi-charge air dash, and altitude-scaled heavy ground pound.
   - Built-in motion-sickness safeguards: subtle center reticle, zero camera roll, dampened FOV deltas, and instant **Comfort Mode (`F4`)**.
-- **8 Shapeshifting Powers & Devastator**
-  - Seamless hot-switching via radial **Power Wheel (`Q`)**, numeric slots (`1`–`5`), and defensive toggle (`C`): **Fists**, **Claws**, **Blade**, **Hammerfist**, **Whipfist**, **Musclemass**, **Shield**, and **Armor**.
-  - Hitstop feedback, Critical Mass meter, and **Groundspike Devastator (`F`)**.
-- **Stealth, Identity & Escalation Loop**
-  - Grab (`E`) & Consume (`R`) NPCs to restore biomass and absorb identities, toggle **Disguise (`V`)**, switch **Thermal / Infected Vision (`G`)**, evade **Viral Detectors**, trigger **Blackwatch Alert & Strike Team** lockdowns, and unlock the 12-node **Web of Intrigue**.
-- **Living Multi-Faction Manhattan**
-  - Daylight Manhattan open street grid (`scenes/manhattan_slice.tscn`) with Green / Yellow / Red Zone atmospheric shifts, Infected Hives, Military Bases, dynamic civilian traffic, and an alternate rain-dusk movement gym (`scenes/gym_movement.tscn`, hot-swap with `F6`).
-  - Autonomous AI factions: Civilians, Infected Walkers (Civilian & Hazmat), Hunter Brawlers, and Blackwatch Troopers / Heavies / Commanders.
-- **Hijackable Vehicles & Progression**
-  - Hijack and pilot **Blackwatch Tanks**, **APCs**, and **Attack Helicopters** (`E` / `H`).
-  - 5 structured missions, dynamic side events, 18 unlockable upgrades (`M`), and persistent save/load (`SaveManager`).
-- **Automated Headless Verification & Reproducible CC0 Asset Pipeline**
-  - Single-command verification (`bash tools/verify.sh`) covering resource import, full GDScript syntax checking, headless main-scene boot, and **17 automated test suites**.
-  - Headless Blender (`bpy`) + Python DSP builders under `tools/remodel_assets/` that generate rigged characters, weapons, modular NYC buildings, vehicles, props, and 40 mastered stereo `.wav` audio files from verified CC0 sources.
+- **8 Shapeshifting Powers, Active Combat & 3 Devastators**
+  - Seamless hot-switching via radial **Power Wheel (`Q`)**, numeric slots (`1`–`5`), and defensive toggle (`C`): **Fists**, **Claws**, **Blade**, **Hammerfist**, **Whipfist**, **Musclemass**, **Shield**, and **Armor** — each with distinct combo routes, hold-RMB charge moves, and air attacks.
+  - Active **Shield Block (`Alt`)** for 90% frontal damage mitigation, Human Shield & charge-to-throw physics, true local hitstop, lightweight 7-bone ragdolls, Critical Mass meter, and **3 distinct Devastators** (**Groundspike Graveyard**, **Tendril Barrage**, **Critical Pain** — cycle with `X`, unleash with `F`).
+- **Stealth, Identity, Patsy & Escalation Loop**
+  - Grab (`E`) & stealth/combat Consume (`R`) targets to restore biomass and absorb identities, toggle **Disguise (`V`)**, frame nearby **Aegis Division** targets with **Patsy (`T`)**, switch **Thermal / Infected Vision (`G`)**, evade **Viral Detectors**, outmaneuver **Aegis Division Alert & Strike Team** search lockdowns, and reconstruct the 12-node **Memory Web** via live HVT encounters.
+- **Living NavMesh Multi-Faction New Manhattan**
+  - Physically calibrated daylight New Manhattan street grid (`scenes/manhattan_slice.tscn`) with `ReflectionProbe` + SSR, weathered dark asphalt, Green / Yellow / Red Zone atmospheric shifts, 3-stage destructible Infected Hives & Aegis Bases, and single-ownership dynamic civilian traffic.
+  - Autonomous NavMesh-driven AI factions: Civilians, Infected Walkers (Civilian & Hazmat), **wall-climbing Hunter Brawlers**, and tactical **Aegis Division** Troopers / Heavies / Commanders.
+- **Hijackable Military Vehicles, Missions & Progression**
+  - Hijack (including disguise boarding and 18m Whipfist air-hijack) and pilot **Aegis MBTs**, **Aegis IFVs**, and **Aegis Gunships** (`E` / `H`, with `Ctrl` helicopter descend, ammo gating, pooled ordnance, and 4-stage battle damage).
+  - 5 scripted missions culminating in a 3-phase **Apex Strain** boss encounter, 4 world-triggered Side Event beacons, 18 active runtime upgrades (`U`), unified tactical UI theme, and persistent world save/load (`SaveSystem` autoload).
+- **6-Bus Adaptive Audio, Automated Verification & Reproducible CC0 Pipeline**
+  - Dedicated 6-bus audio architecture (`Master`, `SFX_Player`, `SFX_World`, `Ambience`, `Music`, `UI_Radio`) with dynamic combat music and 40 mastered stereo `.wav` stems.
+  - Single-command verification (`bash tools/verify.sh`) covering resource import, full GDScript syntax checking, headless main-scene boot, and **17 automated test suites** (including static IP zero-leak checks).
+  - Headless Blender (`bpy`) + Python DSP builders under `tools/remodel_assets/` plus `assets/dropin/` hot-swap support for external Tier-0 high-detail 3D/mocap assets (see [docs/DROPIN_GUIDE.md](docs/DROPIN_GUIDE.md)).
 
 ---
 
@@ -63,22 +64,26 @@
 | Camera Look | Mouse (`Esc` to toggle mouse capture) |
 | Sprint / Vertical Wall-Run | `Shift` |
 | Jump / Charge Super Jump / Glide | `Space` |
-| Light / Heavy Attack | `Left Click` / `Right Click` |
+| Light / Heavy Attack (Hold RMB for Charge) | `Left Click` / `Right Click` |
+| Active Shield Block | `Alt` |
 | Target Lock | `Tab` / `Middle Click` |
 | Power Wheel | `Q` |
 | Quick Power Slots | `1` `2` `3` `4` `5` |
 | Toggle Defense (Shield / Armor) | `C` |
-| Devastator (Critical Mass) | `F` |
-| Grab / Throw | `E` |
-| Consume | `R` |
+| Unleash Devastator (Critical Mass) | `F` |
+| Cycle Devastator (Groundspike / Tendril / Critical Pain) | `X` |
+| Grab / Human Shield / Charge Throw | `E` |
+| Consume (Stealth / Combat) | `R` |
 | Toggle Disguise | `V` |
-| Hijack Vehicle | `E` / `H` |
+| Patsy (Frame Target) | `T` |
+| Hijack / Board / Exit Vehicle | `E` / `H` |
+| Helicopter Descend | `Ctrl` |
 | Cycle Vision Mode (Thermal / Infected) | `G` |
-| Upgrade Menu | `M` |
+| Upgrade Menu | `U` |
+| Memory Web | `M` |
 | Pause Menu | `P` |
 | Debug Telemetry HUD | `F3` |
 | Motion-Sickness Comfort Mode | `F4` |
-| Switch Daylight / Rain-Dusk Scene | `F6` |
 
 ---
 
@@ -123,10 +128,10 @@ You can also point `verify.sh` at a custom Godot binary:
 GODOT_BIN=/path/to/godot bash tools/verify.sh
 ```
 
-To run a windowed visual capture into `.tmp/frame_check.png` and `.tmp/frame_state.json`:
+To run the full 15-scenario windowed visual capture into `.tmp/frame_*.png` or a single-frame capture:
 
 ```bash
-godot --path . --windowed --resolution 1280x720 -- --capture
+godot --path . --windowed --resolution 1280x720 -- --capture-batch=all
 ```
 
 ---
@@ -135,9 +140,9 @@ godot --path . --windowed --resolution 1280x720 -- --capture
 
 Blacklight follows a strict decoupled Godot architecture (detailed in [AGENTS.md](AGENTS.md)):
 
-- **Node-Based State Machine**: Player locomotion and combat states live in `scripts/player/states/*.gd` rather than a monolithic character controller.
-- **Global EventBus**: Cross-system signals route through Autoload `EventBus` (`scripts/core/event_bus.gd`) and `GameState` (`scripts/core/game_state.gd`).
-- **Data-Driven Resources**: Movement curves, powers, entity stats, missions, upgrades, and districts are stored as `.tres` resources under `resources/`.
+- **Static Node-Based State Machine**: Player locomotion and combat states live in `scripts/player/states/*.gd` (statically wired into `scenes/player.tscn`) rather than a monolithic character controller.
+- **Global EventBus & Autoloads**: Cross-system signals and persistence route through Autoloads `EventBus` (`scripts/core/event_bus.gd`), `GameState` (`scripts/core/game_state.gd`), and `SaveSystem` (`scripts/core/save_manager.gd`).
+- **Data-Driven Resources**: Movement curves, powers, entity stats, missions, upgrades, memory dossiers, and districts are stored as `.tres` resources under `resources/`.
 - **Separated Visuals & Physics**: Architecture uses clean `BoxShape3D` `StaticBody3D` colliders; complex visual meshes never bake physics collisions.
 
 ### Physics Collision Layers
@@ -155,11 +160,11 @@ Blacklight follows a strict decoupled Godot architecture (detailed in [AGENTS.md
 
 ```text
 blacklight/
-├── assets/          # CC0/MIT 3D models, PBR textures, HDRIs, audio & license notes
-├── docs/            # Art bible, Godot pitfalls, slice plans, showcase media
-├── resources/       # Data-driven .tres configs (powers, entities, missions, upgrades)
-├── scenes/          # Main Manhattan slice, movement gym, entities, vehicles, UI, VFX
-├── scripts/         # Core EventBus/FSM, player, combat, stealth, AI, vehicles, world, UI
+├── assets/          # CC0/MIT 3D models, PBR textures, HDRIs, audio, dropin slot & licenses
+├── docs/            # Vision, parity audit, art bible, drop-in guide, Godot pitfalls & specs
+├── resources/       # Data-driven .tres configs (powers, entities, missions, upgrades, memory_web)
+├── scenes/          # Main New Manhattan slice, entities, vehicles, UI & VFX scenes
+├── scripts/         # Core EventBus/FSM, player, combat, stealth, AI, vehicles, world & UI scripts
 ├── shaders/         # Custom Manhattan daylight, parallax facade, smog, biomass & VFX shaders
 ├── tests/           # Headless test runner + 17 automated test suites
 └── tools/           # verify.sh, CC0 fetcher, and headless Blender/Python asset builders
@@ -171,7 +176,7 @@ blacklight/
 
 - [docs/README.md](docs/README.md) — Documentation hub, cross-session reading router & SSOT governance
 - [docs/00_VISION_AND_SCOPE.md](docs/00_VISION_AND_SCOPE.md) — Product vision, vertical slice scope, IP-sanitized naming & L0–L3 rubric
-- [docs/01_PARITY_AUDIT_AND_ROADMAP.md](docs/01_PARITY_AUDIT_AND_ROADMAP.md) — Evidence-backed v0.4.0 parity audit & P0–P4 refinement roadmap
+- [docs/01_PARITY_AUDIT_AND_ROADMAP.md](docs/01_PARITY_AUDIT_AND_ROADMAP.md) — Evidence-backed Wave 1–6 parity audit & P0–P4 roadmap
 - [docs/ART_BIBLE.md](docs/ART_BIBLE.md) — Full-system AAA visual direction, physical rendering calibration & blacklist
 - [docs/DROPIN_GUIDE.md](docs/DROPIN_GUIDE.md) — High-detail external 3D/mocap/audio asset manifest & `assets/dropin/` contracts
 - [docs/GODOT_PITFALLS.md](docs/GODOT_PITFALLS.md) — Godot 4.8 shader, skeleton, export, VFX & performance notes
@@ -183,7 +188,7 @@ blacklight/
 ## Licensing & Asset Provenance
 
 - **Source Code** (`scripts/`, `shaders/`, `scenes/`, `resources/`, `tests/`, `tools/`): Licensed under the **[MIT License](LICENSE)**.
-- **Project-Authored Assets** (custom biomass weapons, modular NYC buildings, procedural textures, DSP audio): Released under **CC0 1.0 Universal (Public Domain)**.
+- **Project-Authored Assets** (custom biomass weapons, modular NYC buildings, procedural vehicles, procedural textures, DSP audio): Released under **CC0 1.0 Universal (Public Domain)**.
 - **Third-Party Assets** (Poly Haven, Blender Foundation base meshes, Quaternius UAL, AmbientCG, OpenGameArt, Three.js sample model): Verified **CC0 1.0** or **MIT** — see [assets/LICENSES.md](assets/LICENSES.md) for full attribution and source links.
 
 ---

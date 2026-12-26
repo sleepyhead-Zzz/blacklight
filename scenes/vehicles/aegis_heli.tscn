@@ -1,0 +1,36 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicles/attack_helicopter.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/remodeled/vehicles/aegis_heli.glb" id="2_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_heli_hull"]
+size = Vector3(3.6, 3.4, 12.8)
+
+[node name="AegisHeli" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+vehicle_type = &"helicopter"
+display_name = "Aegis Gunship"
+model_rel_path = "vehicles/aegis_heli.glb"
+max_hp = 520.0
+armor_mitigation = 0.25
+ep_reward = 1800
+faction = &"aegis"
+is_hijackable = true
+ai_detect_range = 90.0
+ai_engage_range = 75.0
+eject_offset = Vector3(3.4, 0.5, -1.0)
+camera_follow_offset = Vector3(0.0, 2.8, 7.5)
+explosion_radius = 12.0
+explosion_damage = 150.0
+primary_ammo_max = 16
+secondary_ammo_max = 400
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0.4)
+shape = SubResource("BoxShape3D_heli_hull")
+
+[node name="ModelRoot" type="Node3D" parent="."]
+
+[node name="HeliModel" parent="ModelRoot" instance=ExtResource("2_model")]

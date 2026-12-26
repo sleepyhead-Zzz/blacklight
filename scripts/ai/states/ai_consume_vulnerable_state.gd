@@ -1,7 +1,7 @@
 class_name AiConsumeVulnerableState
 extends State
 
-## Kneeling/dazed execute window entered by Heavy Blackwatch and Hunters below 30% HP
+## Kneeling/dazed execute window entered by Heavy Aegis Troopers and Hunters below 30% HP
 ## (or any humanoid locked by begin_consume_grapple()). Exposes target for Alex's Consume finisher!
 
 @export var vulnerable_duration: float = 5.0

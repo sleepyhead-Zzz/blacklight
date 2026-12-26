@@ -3,7 +3,7 @@ extends TestSuiteBase
 ## Track 4B Vehicles & Hijack Headless Test Suite:
 ## Verifies Tank, APC, Attack Helicopter, and NYC Traffic Car scenes, articulated GLB sockets,
 ## Layer 3/4/5/6 physics contracts, wheel/rotor/turret articulation, ordnance splash/homing,
-## autonomous Blackwatch AI faction engagement, obstacle-yielding + grab/throw traffic cars,
+## autonomous Aegis AI faction engagement, obstacle-yielding + grab/throw traffic cars,
 ## and full VehicleHijackState (approach -> pilot -> eject & hijack-destroy) flow.
 
 
@@ -41,6 +41,18 @@ class MockDamageableTarget extends CharacterBody3D:
 		return faction_id
 
 
+class MockCityNavSource extends Node3D:
+	var query_count: int = 0
+	var offset_push: Vector3 = Vector3(4.0, 0.0, 0.0)
+
+	func _ready() -> void:
+		add_to_group(&"city_map_source")
+
+	func get_nearest_nav_point(world_pos: Vector3) -> Vector3:
+		query_count += 1
+		return Vector3(world_pos.x + offset_push.x, 0.0, world_pos.z + offset_push.z)
+
+
 var _arena: Node3D = null
 
 
@@ -55,6 +67,13 @@ func run_suite() -> void:
 	await _test_attack_helicopter_flight_rotors_and_missiles()
 	await _test_civilian_traffic_cruise_yield_variant_and_throw()
 	await _test_vehicle_hijack_state_pilot_eject_and_destroy()
+	await _test_wave5_ammo_gating_and_heli_counters()
+	await _test_wave5_pooled_ordnance_reuse_and_cap()
+	await _test_wave5_four_stage_damage_and_wreck_cleanup()
+	await _test_wave5_explosion_launches_civilian_car()
+	await _test_wave5_disguise_boarding_and_whipfist_air_hijack()
+	await _test_wave6_whipfist_query_and_witnessed_disguise_boarding()
+	await _test_wave5_rotor_blur_disc_and_navmesh_steering()
 	await _cleanup_arena()
 
 
@@ -94,9 +113,9 @@ func _load_vehicle(res_path: String) -> VehicleBase:
 
 
 func _test_vehicle_scenes_layers_and_articulation() -> void:
-	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/blackwatch_tank.tscn") as ArmoredGroundVehicle
-	var apc: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/blackwatch_apc.tscn") as ArmoredGroundVehicle
-	var heli: AttackHelicopter = _load_vehicle("res://scenes/vehicles/blackwatch_heli.tscn") as AttackHelicopter
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
+	var apc: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_apc.tscn") as ArmoredGroundVehicle
+	var heli: AttackHelicopter = _load_vehicle("res://scenes/vehicles/aegis_heli.tscn") as AttackHelicopter
 	var car: CivilianTrafficCar = _load_vehicle("res://scenes/vehicles/nyc_traffic_car.tscn") as CivilianTrafficCar
 
 	assert_true(
@@ -183,8 +202,8 @@ func _test_vehicle_scenes_layers_and_articulation() -> void:
 
 
 func _test_armored_ground_drive_turret_and_ordnance() -> void:
-	var apc: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/blackwatch_apc.tscn") as ArmoredGroundVehicle
-	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/blackwatch_tank.tscn") as ArmoredGroundVehicle
+	var apc: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_apc.tscn") as ArmoredGroundVehicle
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
 	apc.ai_enabled = false
 	tank.ai_enabled = false
 	apc.position = Vector3(0.0, 0.05, 0.0)
@@ -237,7 +256,7 @@ func _test_armored_ground_drive_turret_and_ordnance() -> void:
 
 	assert_true(
 		tank._shots_fired_primary >= 1 and infected.hp < infected.max_hp,
-		"Wave 4B: Autonomous Blackwatch Tank AI acquires Infected target and deals shell damage",
+		"Wave 4B: Autonomous Aegis Tank AI acquires Infected target and deals shell damage",
 		"shots=%d infected_hp=%.1f/%.1f" % [tank._shots_fired_primary, infected.hp, infected.max_hp]
 	)
 
@@ -263,7 +282,7 @@ func _test_armored_ground_drive_turret_and_ordnance() -> void:
 		GameEventBus.instance.vehicle_destroyed.disconnect(on_destroyed)
 
 	# 5. Regression: Freeing a firing vehicle while its OrdnanceProjectile is still mid-flight must not raise freed-instance errors.
-	var temp_tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/blackwatch_tank.tscn") as ArmoredGroundVehicle
+	var temp_tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
 	temp_tank.ai_enabled = false
 	temp_tank.position = Vector3(-28.0, 0.05, 10.0)
 	_arena.add_child(temp_tank)
@@ -288,7 +307,7 @@ func _test_armored_ground_drive_turret_and_ordnance() -> void:
 
 
 func _test_attack_helicopter_flight_rotors_and_missiles() -> void:
-	var heli: AttackHelicopter = _load_vehicle("res://scenes/vehicles/blackwatch_heli.tscn") as AttackHelicopter
+	var heli: AttackHelicopter = _load_vehicle("res://scenes/vehicles/aegis_heli.tscn") as AttackHelicopter
 	heli.ai_enabled = false
 	heli.position = Vector3(0.0, 22.0, 0.0)
 	_arena.add_child(heli)
@@ -332,7 +351,7 @@ func _test_attack_helicopter_flight_rotors_and_missiles() -> void:
 
 	assert_true(
 		missile_setup_ok and infected.hp < infected.max_hp,
-		"Wave 4B: Piloted Apache Hellfire homing missile uses Layer 4, tracks target, and deals heavy explosive damage",
+		"Wave 4B: Piloted Aegis Gunship homing missile uses Layer 4, tracks target, and deals heavy explosive damage",
 		"setup=%s infected_hp=%.1f/%.1f" % [str(missile_setup_ok), infected.hp, infected.max_hp]
 	)
 
@@ -391,7 +410,7 @@ func _test_civilian_traffic_cruise_yield_variant_and_throw() -> void:
 	_arena.add_child(holder)
 
 	var enemy := MockDamageableTarget.new()
-	enemy.faction_id = &"blackwatch"
+	enemy.faction_id = &"aegis"
 	enemy.position = Vector3(-8.0, 0.05, -14.0)
 	_arena.add_child(enemy)
 
@@ -434,7 +453,7 @@ func _test_vehicle_hijack_state_pilot_eject_and_destroy() -> void:
 		player.state_machine.add_child(hijack_state)
 		player.state_machine._states[hijack_state.name] = hijack_state
 
-	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/blackwatch_tank.tscn") as ArmoredGroundVehicle
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
 	tank.ai_enabled = false
 	tank.position = Vector3(0.0, 0.05, 0.0)
 	_arena.add_child(tank)
@@ -483,7 +502,7 @@ func _test_vehicle_hijack_state_pilot_eject_and_destroy() -> void:
 	)
 
 	# Path B: Approach -> OnHatch -> Destroy From Hijack!
-	var apc: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/blackwatch_apc.tscn") as ArmoredGroundVehicle
+	var apc: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_apc.tscn") as ArmoredGroundVehicle
 	apc.ai_enabled = false
 	apc.position = Vector3(12.0, 0.05, 0.0)
 	_arena.add_child(apc)
@@ -519,4 +538,547 @@ func _test_vehicle_hijack_state_pilot_eject_and_destroy() -> void:
 	tank.queue_free()
 	apc.queue_free()
 	player.queue_free()
+	await get_tree().process_frame
+
+
+func _test_wave5_ammo_gating_and_heli_counters() -> void:
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
+	var apc: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_apc.tscn") as ArmoredGroundVehicle
+	var heli: AttackHelicopter = _load_vehicle("res://scenes/vehicles/aegis_heli.tscn") as AttackHelicopter
+	tank.ai_enabled = false
+	apc.ai_enabled = false
+	heli.ai_enabled = false
+	tank.position = Vector3(-16.0, 0.05, 0.0)
+	apc.position = Vector3(0.0, 0.05, 0.0)
+	heli.position = Vector3(16.0, 18.0, 0.0)
+	_arena.add_child(tank)
+	_arena.add_child(apc)
+	_arena.add_child(heli)
+	await step_physics(2)
+
+	var dry_clicks: Array[StringName] = []
+	var on_sfx: Callable = func(sfx_id: StringName, _pos: Vector3, _intensity: float) -> void:
+		if sfx_id == tank.dry_click_sfx:
+			dry_clicks.append(sfx_id)
+	if GameEventBus.instance != null:
+		GameEventBus.instance.sfx_requested.connect(on_sfx)
+
+	# Tank primary & secondary ammo exhaustion blocks fire + emits dry click.
+	tank.primary_ammo = 1
+	tank.secondary_ammo = 1
+	var t_pri_1: VehicleBase.OrdnanceProjectile = tank.fire_primary_weapon(Vector3(-16.0, 1.5, -40.0))
+	tank._dry_click_cd = 0.0
+	var t_pri_empty: VehicleBase.OrdnanceProjectile = tank.fire_primary_weapon(Vector3(-16.0, 1.5, -40.0))
+	var t_sec_1: VehicleBase.OrdnanceProjectile = tank.fire_secondary_weapon(Vector3(-16.0, 1.5, -40.0))
+	tank._dry_click_cd = 0.0
+	var t_sec_empty: VehicleBase.OrdnanceProjectile = tank.fire_secondary_weapon(Vector3(-16.0, 1.5, -40.0))
+	if t_pri_1 != null:
+		t_pri_1.deactivate_to_pool()
+	if t_sec_1 != null:
+		t_sec_1.deactivate_to_pool()
+
+	# APC primary & secondary ammo exhaustion blocks fire.
+	apc.primary_ammo = 1
+	apc.secondary_ammo = 0
+	var a_pri_1: VehicleBase.OrdnanceProjectile = apc.fire_primary_weapon(Vector3(0.0, 1.5, -40.0))
+	apc._dry_click_cd = 0.0
+	var a_pri_empty: VehicleBase.OrdnanceProjectile = apc.fire_primary_weapon(Vector3(0.0, 1.5, -40.0))
+	apc._dry_click_cd = 0.0
+	var a_sec_empty: VehicleBase.OrdnanceProjectile = apc.fire_secondary_weapon(Vector3(0.0, 1.5, -40.0))
+	if a_pri_1 != null:
+		a_pri_1.deactivate_to_pool()
+
+	assert_true(
+		t_pri_1 != null and t_pri_empty == null and tank.primary_ammo == 0
+		and t_sec_1 != null and t_sec_empty == null and tank.secondary_ammo == 0
+		and a_pri_1 != null and a_pri_empty == null and a_sec_empty == null
+		and dry_clicks.size() >= 4,
+		"Wave 5: Tank & APC primary/secondary weapons strictly gate on ammo > 0 and emit dry-click SFX when empty",
+		"dry_clicks=%d tank_ammo=%d/%d apc_ammo=%d/%d" % [dry_clicks.size(), tank.primary_ammo, tank.secondary_ammo, apc.primary_ammo, apc.secondary_ammo]
+	)
+
+	# Helicopter counters fixed: Primary (chaingun/rocket) = 400, Secondary (Hellfire) = 16, both gated cleanly.
+	var heli_defaults_ok: bool = heli.primary_ammo_max == 400 and heli.primary_ammo == 400 and heli.secondary_ammo_max == 16 and heli.secondary_ammo == 16
+	var h_gun: VehicleBase.OrdnanceProjectile = heli.fire_primary_gun_or_rocket(Vector3(16.0, 1.0, -40.0))
+	var after_gun_ok: bool = h_gun != null and heli.primary_ammo == 399 and heli.secondary_ammo == 16
+	if h_gun != null:
+		h_gun.deactivate_to_pool()
+
+	var h_mis: VehicleBase.OrdnanceProjectile = heli.fire_hellfire_missile(Vector3(16.0, 1.0, -40.0))
+	var after_mis_ok: bool = h_mis != null and heli.primary_ammo == 399 and heli.secondary_ammo == 15
+	if h_mis != null:
+		h_mis.deactivate_to_pool()
+
+	heli.primary_ammo = 0
+	heli.secondary_ammo = 0
+	heli._dry_click_cd = 0.0
+	var h_gun_empty: VehicleBase.OrdnanceProjectile = heli.fire_primary_gun_or_rocket(Vector3(16.0, 1.0, -40.0))
+	heli._dry_click_cd = 0.0
+	var h_mis_empty: VehicleBase.OrdnanceProjectile = heli.fire_hellfire_missile(Vector3(16.0, 1.0, -40.0))
+	assert_true(
+		heli_defaults_ok and after_gun_ok and after_mis_ok and h_gun_empty == null and h_mis_empty == null,
+		"Wave 5: AttackHelicopter primary=400 (chaingun/rocket), secondary=16 (Hellfire), and empty counters refuse fire",
+		"defaults=%s after_gun=%s after_mis=%s empty=%s/%s" % [
+			str(heli_defaults_ok), str(after_gun_ok), str(after_mis_ok), str(h_gun_empty == null), str(h_mis_empty == null)
+		]
+	)
+
+	if GameEventBus.instance != null and GameEventBus.instance.sfx_requested.is_connected(on_sfx):
+		GameEventBus.instance.sfx_requested.disconnect(on_sfx)
+
+	tank.queue_free()
+	apc.queue_free()
+	heli.queue_free()
+	await get_tree().process_frame
+
+
+func _test_wave5_pooled_ordnance_reuse_and_cap() -> void:
+	var apc: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_apc.tscn") as ArmoredGroundVehicle
+	apc.ai_enabled = false
+	apc.primary_ammo_max = 120
+	apc.secondary_ammo_max = 120
+	apc.position = Vector3(0.0, 0.05, 0.0)
+	_arena.add_child(apc)
+	await step_physics(2)
+
+	var first_shell: VehicleBase.OrdnanceProjectile = apc.fire_primary_weapon(Vector3(0.0, 20.0, -80.0))
+	var stats_after_1: Dictionary = VehicleBase.get_ordnance_pool_stats()
+	var allocs_after_1: int = int(stats_after_1.get("resource_alloc_count", -1))
+
+	var second_shell: VehicleBase.OrdnanceProjectile = apc.fire_primary_weapon(Vector3(2.0, 20.0, -80.0))
+	var shared_resources_ok: bool = (
+		first_shell != null and second_shell != null
+		and first_shell.get_visual_mesh() != null
+		and first_shell.get_visual_mesh() == second_shell.get_visual_mesh()
+		and first_shell.get_visual_material() == second_shell.get_visual_material()
+		and first_shell.get_collision_shape_res() == second_shell.get_collision_shape_res()
+	)
+
+	# Fire 56 more shots (total > 48 cap) -> pool size stays <= 48, allocs stay constant, reuse increments!
+	for i: int in range(56):
+		apc._primary_cd_timer = 0.0
+		apc.fire_primary_weapon(Vector3(float(i % 5) - 2.0, 22.0, -90.0))
+
+	var stats_after_burst: Dictionary = VehicleBase.get_ordnance_pool_stats()
+	var pool_size: int = int(stats_after_burst.get("pool_size", 999))
+	var allocs_after_burst: int = int(stats_after_burst.get("resource_alloc_count", -1))
+	var reuse_count: int = int(stats_after_burst.get("reuse_count", 0))
+
+	assert_true(
+		shared_resources_ok and pool_size <= VehicleBase.ORDNANCE_POOL_CAP and allocs_after_1 > 0 and allocs_after_burst == allocs_after_1 and reuse_count > 0,
+		"Wave 5: Pooled ordnance shares Shape/Mesh/Material (zero per-shot allocs), caps at 48, and reuses projectiles",
+		"shared=%s pool=%d/%d allocs=%d->%d reuse=%d" % [
+			str(shared_resources_ok), pool_size, VehicleBase.ORDNANCE_POOL_CAP, allocs_after_1, allocs_after_burst, reuse_count
+		]
+	)
+
+	apc.queue_free()
+	await get_tree().process_frame
+
+
+func _test_wave5_four_stage_damage_and_wreck_cleanup() -> void:
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
+	tank.ai_enabled = false
+	tank.wreck_despawn_sec = 0.28
+	tank.wreck_fade_duration = 0.12
+	tank.position = Vector3(-12.0, 0.05, 0.0)
+	_arena.add_child(tank)
+
+	var mock_pilot := Node3D.new()
+	_arena.add_child(mock_pilot)
+	tank.enter_pilot_mode(mock_pilot)
+	await step_physics(2)
+
+	# Stage 0: INTACT (> 50% HP)
+	var intact_ok: bool = (
+		tank.get_damage_stage() == VehicleBase.DamageStage.INTACT
+		and is_equal_approx(tank.get_damage_speed_multiplier(), 1.0)
+		and not tank.is_eject_warning_active()
+		and tank.is_in_group("vehicle")
+	)
+
+	# Stage 1: DAMAGED (25%..50% HP) -> smoke/sparks emitter active with 0 colliders, -15% speed penalty.
+	tank.apply_damage(DamageInfo.create(tank.max_hp * 0.58, mock_pilot, &"player", tank.global_position, Vector3.ZERO, &"explosive", 1.0))
+	await step_physics(2)
+	var vfx_node: Node3D = tank.get_damage_vfx_node()
+	var damaged_ok: bool = (
+		tank.get_damage_stage() == VehicleBase.DamageStage.DAMAGED
+		and is_equal_approx(tank.get_damage_speed_multiplier(), 0.85)
+		and vfx_node != null
+		and not subtree_has_collider(vfx_node)
+		and tank._smoke_particles != null and tank._smoke_particles.emitting
+		and tank._sparks_particles != null and tank._sparks_particles.emitting
+		and not tank.is_eject_warning_active()
+	)
+
+	# Stage 2: CRITICAL (0%..25% HP) -> fire emitter active + cockpit alarm pulse + eject warning while piloted.
+	tank.apply_damage(DamageInfo.create(tank.max_hp * 0.24, mock_pilot, &"player", tank.global_position, Vector3.ZERO, &"explosive", 1.0))
+	await step_physics(4)
+	var critical_ok: bool = (
+		tank.get_damage_stage() == VehicleBase.DamageStage.CRITICAL
+		and tank._fire_particles != null and tank._fire_particles.emitting
+		and tank.is_eject_warning_active()
+		and tank.get_critical_alarm_pulse_count() >= 1
+		and bool(tank.get_vehicle_hud_state().get("eject_warning", false))
+	)
+
+	# Stage 3: WRECKED (<= 0% HP) -> removed from "vehicle" immediately, then faded & queue_free()'d after wreck_despawn_sec.
+	tank.apply_damage(DamageInfo.create(tank.max_hp, mock_pilot, &"player", tank.global_position, Vector3.ZERO, &"explosive", 1.0))
+	var wrecked_immediate_ok: bool = (
+		tank.get_damage_stage() == VehicleBase.DamageStage.WRECKED
+		and tank.is_dead()
+		and not tank.is_in_group("vehicle")
+		and not tank.is_in_group("hijackable")
+	)
+
+	await step_physics(26) # ~0.43s > 0.28s wreck_despawn_sec
+	await get_tree().process_frame
+	var cleaned_up_ok: bool = (not is_instance_valid(tank)) or tank.is_queued_for_deletion()
+
+	assert_true(
+		intact_ok and damaged_ok and critical_ok and wrecked_immediate_ok and cleaned_up_ok,
+		"Wave 5: 4-stage vehicle damage (INTACT->DAMAGED->CRITICAL->WRECKED), -15% speed, alarm/eject cue, group removal & wreck cleanup verified",
+		"intact=%s damaged=%s critical=%s wrecked=%s cleaned=%s" % [
+			str(intact_ok), str(damaged_ok), str(critical_ok), str(wrecked_immediate_ok), str(cleaned_up_ok)
+		]
+	)
+
+	mock_pilot.queue_free()
+	await get_tree().process_frame
+
+
+func _test_wave5_explosion_launches_civilian_car() -> void:
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
+	var car: CivilianTrafficCar = _load_vehicle("res://scenes/vehicles/nyc_traffic_car.tscn") as CivilianTrafficCar
+	tank.ai_enabled = false
+	car.traffic_enabled = false
+	tank.position = Vector3(0.0, 0.05, 10.0)
+	car.position = Vector3(0.0, 0.05, -8.0)
+	_arena.add_child(tank)
+	_arena.add_child(car)
+	await step_physics(4)
+
+	var start_pos: Vector3 = car.global_position
+	var start_hp: float = car.current_hp
+
+	# Fire a player-piloted tank shell directly into the civilian car to detonate and launch it.
+	var mock_pilot := Node3D.new()
+	_arena.add_child(mock_pilot)
+	tank.enter_pilot_mode(mock_pilot)
+	tank.fire_primary_weapon(car.global_position + Vector3(0.0, 0.8, 0.0))
+
+	var max_y: float = start_pos.y
+	var launched_seen: bool = false
+	var tumbled_seen: bool = false
+	for _step: int in range(55):
+		await step_physics(1)
+		if is_instance_valid(car):
+			max_y = maxf(max_y, car.global_position.y)
+			if car.is_blast_launched():
+				launched_seen = true
+			if car._model_root != null and car._model_root.rotation.length() > 0.25:
+				tumbled_seen = true
+
+	var moved_dist: float = start_pos.distance_to(car.global_position) if is_instance_valid(car) else 0.0
+	var took_damage: bool = is_instance_valid(car) and car.current_hp < start_hp
+	assert_true(
+		launched_seen and max_y > start_pos.y + 0.8 and moved_dist > 1.0 and tumbled_seen and took_damage,
+		"Wave 5: Tank shell explosion physically launches, tumbles, displaces, and damages CivilianTrafficCar",
+		"launched=%s max_y=%.2f dist=%.2f tumbled=%s hp=%.1f/%.1f" % [
+			str(launched_seen), max_y, moved_dist, str(tumbled_seen), car.current_hp if is_instance_valid(car) else -1.0, start_hp
+		]
+	)
+
+	tank.exit_pilot_mode()
+	tank.queue_free()
+	if is_instance_valid(car):
+		car.queue_free()
+	mock_pilot.queue_free()
+	await get_tree().process_frame
+
+
+func _test_wave5_disguise_boarding_and_whipfist_air_hijack() -> void:
+	if BlacklightGameState.instance != null:
+		BlacklightGameState.instance.reset_to_defaults()
+
+	var alert_dir := AlertDirector.new()
+	alert_dir.ambient_alert_floor = 0
+	_arena.add_child(alert_dir)
+
+	var player_scene: PackedScene = ResourceLoader.load("res://scenes/player.tscn") as PackedScene
+	var player: Player = player_scene.instantiate() as Player if player_scene != null else null
+	if player == null:
+		alert_dir.queue_free()
+		return
+	player.capture_mouse_on_ready = false
+	player.position = Vector3(0.0, 0.05, 5.0)
+	_arena.add_child(player)
+	alert_dir.set_tracked_player(player)
+
+	var hijack_state: VehicleHijackState = player.state_machine.get_node_or_null("VehicleHijackState") as VehicleHijackState
+	if hijack_state == null:
+		hijack_state = VehicleHijackState.new()
+		hijack_state.name = "VehicleHijackState"
+		hijack_state.player = player
+		hijack_state.state_machine = player.state_machine
+		player.state_machine.add_child(hijack_state)
+		player.state_machine._states[hijack_state.name] = hijack_state
+
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
+	tank.ai_enabled = false
+	tank.position = Vector3(0.0, 0.05, 0.0)
+	_arena.add_child(tank)
+	await step_physics(3)
+
+	# 1. Disguise Boarding: uncompromised military disguise at alert <= 1 boards directly into PILOTING with 0 alert/heat!
+	if player.disguise_component != null:
+		player.disguise_component.set_witness_override(0)
+		player.disguise_component.acquire_and_apply_disguise(&"aegis_trooper", &"aegis", "", true)
+	elif BlacklightGameState.instance != null:
+		BlacklightGameState.instance.set_disguise(&"aegis_trooper")
+	alert_dir.alert_level = 0
+	alert_dir.heat_score = 0.0
+
+	player.state_machine.transition_to(&"VehicleHijackState", {"vehicle": tank})
+	await step_physics(2)
+	var disguise_board_ok: bool = (
+		hijack_state.phase == VehicleHijackState.HijackPhase.PILOTING
+		and hijack_state.is_disguise_boarded()
+		and tank.is_player_piloted()
+		and alert_dir.alert_level == 0
+		and is_equal_approx(alert_dir.heat_score, 0.0)
+	)
+	assert_true(
+		disguise_board_ok,
+		"Wave 5: Military disguise boarding enters Tank PILOTING seamlessly with 0 alert/heat gain",
+		"phase=%d disg_board=%s piloted=%s alert=%d heat=%.1f" % [
+			hijack_state.phase, str(hijack_state.is_disguise_boarded()), str(tank.is_player_piloted()), alert_dir.alert_level, alert_dir.heat_score
+		]
+	)
+	hijack_state.trigger_eject()
+	await step_physics(3)
+
+	# 2. 18m Whipfist Mid-Air Helicopter Hijack: beyond standard 9.5m range, Whipfist reaches & reels to airborne heli!
+	if player.disguise_component != null:
+		player.disguise_component.drop_disguise(false)
+	var heli: AttackHelicopter = _load_vehicle("res://scenes/vehicles/aegis_heli.tscn") as AttackHelicopter
+	heli.ai_enabled = false
+	player.global_position = Vector3(30.0, 0.05, 0.0)
+	heli.position = Vector3(30.0, 9.5, -12.5) # ~15.7m distance (> 9.5m base, <= 18.0m Whipfist!)
+	_arena.add_child(heli)
+	await step_physics(2)
+
+	var without_whip_found: Node3D = hijack_state.find_nearest_hijackable_vehicle()
+	if player.power_component != null:
+		player.power_component.unlock_power(&"whipfist")
+		player.power_component.equip_power(&"offensive", &"whipfist")
+	elif BlacklightGameState.instance != null:
+		BlacklightGameState.instance.unlock_power(&"whipfist")
+		BlacklightGameState.instance.set_active_power(&"offensive", &"whipfist")
+
+	var with_whip_found: Node3D = hijack_state.find_nearest_hijackable_vehicle()
+	player.state_machine.transition_to(&"VehicleHijackState")
+	await step_physics(2)
+	var reeling_started: bool = hijack_state.was_whipfist_hijack() and hijack_state.active_vehicle == heli
+	await step_physics(65) # Complete whip reel + hatch board into PILOTING
+	var air_hijack_ok: bool = (
+		without_whip_found == null
+		and with_whip_found == heli
+		and reeling_started
+		and hijack_state.phase == VehicleHijackState.HijackPhase.PILOTING
+		and heli.is_player_piloted()
+		and alert_dir.alert_level >= 3
+	)
+	assert_true(
+		air_hijack_ok,
+		"Wave 5: 18m Whipfist air-hijack reaches airborne helicopter, reels to HijackSocket, boards PILOTING, and triggers overt alert",
+		"no_whip=%s with_whip=%s reel=%s phase=%d piloted=%s alert=%d" % [
+			str(without_whip_found == null), str(with_whip_found == heli), str(reeling_started), hijack_state.phase, str(heli.is_player_piloted()), alert_dir.alert_level
+		]
+	)
+
+	assert_true(
+		InputMap.has_action(&"vehicle_descend"),
+		"Wave 5: Formal InputMap action 'vehicle_descend' is registered (replacing hardcoded KEY_CTRL)"
+	)
+
+	hijack_state.trigger_eject()
+	await step_physics(2)
+	tank.queue_free()
+	heli.queue_free()
+	player.queue_free()
+	alert_dir.queue_free()
+	await get_tree().process_frame
+
+
+func _test_wave6_whipfist_query_and_witnessed_disguise_boarding() -> void:
+	if BlacklightGameState.instance != null:
+		BlacklightGameState.instance.reset_to_defaults()
+
+	var alert_dir := AlertDirector.new()
+	alert_dir.ambient_alert_floor = 0
+	_arena.add_child(alert_dir)
+
+	var player_scene: PackedScene = ResourceLoader.load("res://scenes/player.tscn") as PackedScene
+	var player: Player = player_scene.instantiate() as Player if player_scene != null else null
+	if player == null:
+		alert_dir.queue_free()
+		return
+	player.capture_mouse_on_ready = false
+	player.position = Vector3(0.0, 0.05, 5.0)
+	_arena.add_child(player)
+	alert_dir.set_tracked_player(player)
+
+	var hijack_state: VehicleHijackState = player.state_machine.get_node_or_null("VehicleHijackState") as VehicleHijackState
+	assert_true(hijack_state != null, "Wave 6: Player scene includes VehicleHijackState")
+	if hijack_state == null:
+		player.queue_free()
+		alert_dir.queue_free()
+		return
+
+	# 1. Mutation-gap regression (MUST_FIX #1):
+	#    With BlacklightGameState.instance active and &"fists" equipped, is_whipfist_equipped() &
+	#    find_nearest_hijackable_vehicle() must return false / null with ZERO SCRIPT ERROR
+	#    (testing both power_component branch and BlacklightGameState.instance fallback branch).
+	var heli: AttackHelicopter = _load_vehicle("res://scenes/vehicles/aegis_heli.tscn") as AttackHelicopter
+	heli.ai_enabled = false
+	heli.position = Vector3(0.0, 9.5, -7.5) # ~15.7m from player (> 9.5m base, <= 18.0m Whipfist)
+	_arena.add_child(heli)
+	await step_physics(2)
+
+	if player.power_component != null:
+		player.power_component.select_power(&"fists")
+	if BlacklightGameState.instance != null:
+		BlacklightGameState.instance.active_offensive_power = &"fists"
+
+	var gs_active: bool = BlacklightGameState.instance != null
+	var whip_with_fists: bool = hijack_state.is_whipfist_equipped()
+	var found_with_fists: Node3D = hijack_state.find_nearest_hijackable_vehicle()
+
+	# Explicitly exercise the BlacklightGameState.instance fallback branch (when power_component is absent).
+	var saved_power_comp: BiomassPowerComponent = player.power_component
+	player.power_component = null
+	var fallback_fists: bool = hijack_state.is_whipfist_equipped()
+	if BlacklightGameState.instance != null:
+		BlacklightGameState.instance.active_offensive_power = &"whipfist"
+	var fallback_whip: bool = hijack_state.is_whipfist_equipped()
+	if BlacklightGameState.instance != null:
+		BlacklightGameState.instance.active_offensive_power = &"fists"
+	player.power_component = saved_power_comp
+
+	assert_true(
+		gs_active
+		and not whip_with_fists
+		and found_with_fists == null
+		and not fallback_fists
+		and fallback_whip,
+		"Wave 6: is_whipfist_equipped() & find_nearest_hijackable_vehicle() work cleanly with BlacklightGameState.instance and non-Whipfist (&\"fists\") power (zero SCRIPT ERROR)",
+		"gs=%s whip_fists=%s found=%s fb_fists=%s fb_whip=%s" % [
+			str(gs_active), str(whip_with_fists), str(found_with_fists), str(fallback_fists), str(fallback_whip)
+		]
+	)
+	heli.queue_free()
+	await step_physics(2)
+
+	# 2. Mutation-gap regression (MUST_FIX #3):
+	#    Witnessed disguise boarding (set_witness_override(1)) stepped for 120 physics ticks must
+	#    maintain suspicion_ratio == 0.0, is_disguised == true, and alert_level == 0.
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
+	tank.ai_enabled = false
+	tank.position = Vector3(0.0, 0.05, 0.0)
+	_arena.add_child(tank)
+	await step_physics(3)
+
+	player.disguise_component.acquire_and_apply_disguise(&"aegis_trooper", &"aegis", "", true)
+	player.disguise_component.set_witness_override(1)
+	alert_dir.alert_level = 0
+	alert_dir.heat_score = 0.0
+	if BlacklightGameState.instance != null:
+		BlacklightGameState.instance.alert_level = 0
+
+	player.state_machine.transition_to(&"VehicleHijackState", {"vehicle": tank})
+	await step_physics(120)
+
+	var sustained_disguise_ok: bool = (
+		hijack_state.is_disguise_boarded()
+		and player.disguise_component._current_player_state == &"VehicleHijackState"
+		and is_equal_approx(player.disguise_component.suspicion_ratio, 0.0)
+		and player.disguise_component.is_disguised
+		and not player.disguise_component.disguise_compromised
+		and alert_dir.alert_level == 0
+		and (BlacklightGameState.instance == null or BlacklightGameState.instance.alert_level == 0)
+	)
+	assert_true(
+		sustained_disguise_ok,
+		"Wave 6: Witnessed disguise-boarded Tank driving (120 physics ticks, witness=1) preserves suspicion_ratio==0.0, is_disguised==true, alert_level==0",
+		"boarded=%s st=%s susp=%.3f disg=%s comp=%s alert=%d" % [
+			str(hijack_state.is_disguise_boarded()),
+			String(player.disguise_component._current_player_state),
+			player.disguise_component.suspicion_ratio,
+			str(player.disguise_component.is_disguised),
+			str(player.disguise_component.disguise_compromised),
+			alert_dir.alert_level,
+		]
+	)
+
+	hijack_state.trigger_eject()
+	await step_physics(3)
+	assert_true(
+		not hijack_state.is_disguise_boarded(),
+		"Wave 6: Ejecting disguise-boarded vehicle resets is_disguise_boarded() to false"
+	)
+
+	tank.queue_free()
+	player.queue_free()
+	alert_dir.queue_free()
+	await get_tree().process_frame
+
+
+func _test_wave5_rotor_blur_disc_and_navmesh_steering() -> void:
+	var heli: AttackHelicopter = _load_vehicle("res://scenes/vehicles/aegis_heli.tscn") as AttackHelicopter
+	heli.ai_enabled = false
+	heli.position = Vector3(0.0, 20.0, 0.0)
+	_arena.add_child(heli)
+	await step_physics(4)
+
+	var blur_disc: MeshInstance3D = heli.get_rotor_blur_disc()
+	var alpha_flight: float = heli.get_rotor_blur_alpha()
+	var disc_ok: bool = (
+		blur_disc != null
+		and String(blur_disc.name) == "RotorBlurDisc"
+		and blur_disc.get_parent() == heli._main_rotor
+		and not subtree_has_collider(heli._model_root)
+		and alpha_flight > 0.15
+	)
+
+	# Destroy heli -> rotor spools down and blur disc fades down cleanly.
+	heli.wreck_despawn_sec = 10.0
+	heli.apply_damage(DamageInfo.create(5000.0, null, &"player", heli.global_position, Vector3.ZERO, &"explosive", 1.0))
+	await step_physics(90)
+	var alpha_spooled_down: float = heli.get_rotor_blur_alpha()
+	assert_true(
+		disc_ok and alpha_spooled_down < alpha_flight * 0.5,
+		"Wave 5: AttackHelicopter RotorBlurDisc exists under MainRotor with 0 colliders and fades with rotor speed",
+		"disc_ok=%s alpha=%.3f->%.3f" % [str(disc_ok), alpha_flight, alpha_spooled_down]
+	)
+
+	# ArmoredGroundVehicle consults city_map_source.get_nearest_nav_point() for NavMesh/city steering.
+	var nav_src := MockCityNavSource.new()
+	_arena.add_child(nav_src)
+	var tank: ArmoredGroundVehicle = _load_vehicle("res://scenes/vehicles/aegis_tank.tscn") as ArmoredGroundVehicle
+	tank.ai_enabled = false
+	tank.position = Vector3(-10.0, 0.05, 0.0)
+	_arena.add_child(tank)
+	await step_physics(2)
+
+	var nav_target: Vector3 = tank.get_nav_steer_target(Vector3(10.0, 0.0, -20.0))
+	assert_true(
+		nav_src.query_count >= 1 and is_equal_approx(nav_target.x, 14.0),
+		"Wave 5: ArmoredGroundVehicle consults city_map_source.get_nearest_nav_point() for NavMesh steering",
+		"queries=%d target=%s" % [nav_src.query_count, str(nav_target)]
+	)
+
+	heli.queue_free()
+	tank.queue_free()
+	nav_src.queue_free()
 	await get_tree().process_frame

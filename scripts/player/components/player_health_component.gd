@@ -1,8 +1,13 @@
 class_name PlayerHealthComponent
 extends Node
 
-## Manages Alex Mercer's Health, passive out-of-combat biomass regeneration, Critical Mass meter
+## Manages Subject Zero's Health, passive out-of-combat biomass regeneration, Critical Mass meter
 ## (fueling Devastator super attacks), damage mitigation, i-frames, and GameState/EventBus sync.
+
+const APPLIES_CM_GAIN_MULT: bool = true
+const ACTIVE_SHIELD_BLOCK_BASE_DR: float = 0.90
+const ACTIVE_SHIELD_BLOCK_MAX_DR: float = 0.95
+const PASSIVE_DR_MAX: float = 0.90
 
 @export var max_hp: float = 100.0
 @export var max_critical_mass: float = 1.0
@@ -52,7 +57,51 @@ func _physics_process(delta: float) -> void:
 func apply_damage(info: DamageInfo, damage_reduction: float = 0.0, is_blocked: bool = false) -> float:
 	if info == null or is_dead_flag or invulnerable_timer > 0.0:
 		return 0.0
-	var clamped_red: float = clampf(damage_reduction * (1.0 - info.armor_pierce * 0.35), 0.0, 0.85)
+
+	var owner_player: Node = get_parent()
+	if owner_player != null and owner_player.has_method("try_absorb_human_shield_hit"):
+		if bool(owner_player.call("try_absorb_human_shield_hit", info)):
+			return 0.0
+
+	var resolved_dr: float = maxf(damage_reduction, 0.0)
+	var effective_blocked: bool = is_blocked
+	var active_shield_block: bool = false
+
+	var biomass_power: BiomassPowerComponent = _resolve_biomass_power(owner_player)
+	if biomass_power != null:
+		var def_id: StringName = biomass_power.active_defensive_id
+		var def_cfg: PowerConfig = biomass_power.get_active_defensive_config()
+		if def_id == &"shield":
+			var shield_bonus: float = maxf(UpgradeManager.get_modifier_value(&"shield_reduction_bonus", 0.0), 0.0)
+			var is_actively_blocking: bool = (
+				biomass_power.has_method("is_shield_blocking")
+				and bool(biomass_power.call("is_shield_blocking"))
+			)
+			var has_direction: bool = (
+				(info.source is Node3D and is_instance_valid(info.source))
+				or not info.hit_position.is_zero_approx()
+			)
+			var is_frontal: bool = is_blocked or _is_hit_frontal(owner_player, info)
+			if is_actively_blocking and (is_frontal or not has_direction):
+				active_shield_block = true
+				effective_blocked = true
+				resolved_dr = maxf(resolved_dr, clampf(ACTIVE_SHIELD_BLOCK_BASE_DR + shield_bonus, 0.0, ACTIVE_SHIELD_BLOCK_MAX_DR))
+			else:
+				var base_shield_dr: float = def_cfg.damage_reduction if def_cfg != null else 0.45
+				if is_blocked:
+					var base_frontal_dr: float = base_shield_dr
+					if owner_player is Player and (owner_player as Player).config != null:
+						base_frontal_dr = (owner_player as Player).config.shield_frontal_damage_reduction
+					resolved_dr = maxf(resolved_dr, base_frontal_dr + shield_bonus)
+				else:
+					resolved_dr = maxf(resolved_dr, base_shield_dr + shield_bonus)
+		elif def_id == &"armor":
+			var armor_bonus: float = maxf(UpgradeManager.get_modifier_value(&"armor_reduction_bonus", 0.0), 0.0)
+			var base_armor_dr: float = def_cfg.damage_reduction if def_cfg != null else 0.65
+			resolved_dr = maxf(resolved_dr, base_armor_dr + armor_bonus)
+
+	var max_dr_cap: float = ACTIVE_SHIELD_BLOCK_MAX_DR if (active_shield_block or effective_blocked) else PASSIVE_DR_MAX
+	var clamped_red: float = clampf(resolved_dr * (1.0 - info.armor_pierce * 0.35), 0.0, max_dr_cap)
 	var final_damage: float = maxf(info.amount * (1.0 - clamped_red), 0.0)
 	if final_damage <= 0.0001:
 		return 0.0
@@ -76,7 +125,7 @@ func apply_damage(info: DamageInfo, damage_reduction: float = 0.0, is_blocked: b
 	if GameEventBus.instance != null:
 		var payload: Dictionary = info.to_dict()
 		payload["final_amount"] = final_damage
-		payload["blocked"] = is_blocked
+		payload["blocked"] = effective_blocked
 		GameEventBus.instance.damage_dealt.emit(get_parent(), payload)
 		if final_damage >= 10.0:
 			GameEventBus.instance.camera_shake_requested.emit(clampf(final_damage / 45.0, 0.15, 0.55))
@@ -99,15 +148,56 @@ func heal(amount: float) -> void:
 	# Overflow healing from Consuming enemies spills directly into Critical Mass!
 	var overflow: float = maxf((prev_hp + amount) - max_hp, 0.0)
 	if overflow > 0.0:
-		critical_mass = clampf(critical_mass + (overflow / maxf(max_hp, 1.0)) * 0.85, 0.0, max_critical_mass)
+		var cm_mult: float = get_critical_mass_gain_mult()
+		critical_mass = clampf(critical_mass + (overflow / maxf(max_hp, 1.0)) * 0.85 * cm_mult, 0.0, max_critical_mass)
 	_sync_state()
+
+
+func get_critical_mass_gain_mult() -> float:
+	return maxf(UpgradeManager.get_modifier_value(&"critical_mass_gain_mult", 1.0), 0.1)
 
 
 func add_critical_mass(amount: float) -> void:
 	if amount == 0.0:
 		return
-	critical_mass = clampf(critical_mass + amount, 0.0, max_critical_mass)
+	var scaled: float = amount * get_critical_mass_gain_mult() if amount > 0.0 else amount
+	critical_mass = clampf(critical_mass + scaled, 0.0, max_critical_mass)
 	_sync_state()
+
+
+func _resolve_biomass_power(owner_node: Node) -> BiomassPowerComponent:
+	if owner_node == null:
+		return null
+	if owner_node is Player:
+		var p: Player = owner_node as Player
+		if p.power_component != null:
+			return p.power_component
+	var direct: Node = owner_node.get_node_or_null("BiomassPowerComponent")
+	if direct is BiomassPowerComponent:
+		return direct as BiomassPowerComponent
+	return null
+
+
+func _is_hit_frontal(owner_node: Node, info: DamageInfo) -> bool:
+	if not (owner_node is Node3D) or info == null:
+		return false
+	var has_direction: bool = (
+		(info.source is Node3D and is_instance_valid(info.source))
+		or not info.hit_position.is_zero_approx()
+	)
+	if not has_direction:
+		return false
+	var p3d: Node3D = owner_node as Node3D
+	var attacker_pos: Vector3 = (info.source as Node3D).global_position if (info.source is Node3D and is_instance_valid(info.source)) else info.hit_position
+	var to_attacker: Vector3 = attacker_pos - p3d.global_position
+	to_attacker.y = 0.0
+	if to_attacker.length_squared() < 0.001:
+		return true
+	var fwd: Vector3 = p3d.call("get_body_forward") as Vector3 if p3d.has_method("get_body_forward") else -p3d.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.0001:
+		return true
+	return fwd.normalized().dot(to_attacker.normalized()) >= -0.15
 
 
 func can_use_devastator() -> bool:

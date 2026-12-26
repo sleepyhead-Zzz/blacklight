@@ -3,7 +3,7 @@ extends Control
 
 ## Authentic Prototype (2009) Bottom-Left Circular Tactical Street Minimap + Attached Disguise/Alert Shutter Eye.
 ## - Renders real Manhattan streets, sidewalks, district territories, and building footprints clipped to circle.
-## - Tracks real vehicles (Tank/APC/Apache), Blackwatch/Infected/Hunters/Civilians, Hives, Military Bases & HVTs
+## - Tracks real vehicles (MBT/IFV/Gunship), Aegis/Infected/Hunters/Civilians, Hives, Military Bases & HVTs
 ##   with Prototype awareness coloring (white unaware / amber suspicious / crimson hostile) & elevation carets.
 ## - Welds the iconic Prototype Disguise & Alert Shutter Dial cleanly onto the upper-right radar bezel.
 
@@ -26,7 +26,7 @@ const COLOR_PLAYER := Color(0.97, 0.98, 1.0, 0.99)
 const COLOR_UNAWARE := Color(0.84, 0.88, 0.94, 0.94)
 const COLOR_SUSPICIOUS := Color(0.94, 0.70, 0.18, 0.98)
 const COLOR_HOSTILE := Color(0.90, 0.16, 0.16, 0.98)
-const COLOR_BLACKWATCH_BASE := Color(0.32, 0.58, 0.86, 0.98)
+const COLOR_AEGIS_BASE := Color(0.32, 0.58, 0.86, 0.98)
 const COLOR_INFECTED := Color(0.86, 0.14, 0.16, 0.96)
 const COLOR_CIVILIAN := Color(0.72, 0.76, 0.82, 0.42)
 const COLOR_HIVE := Color(0.82, 0.10, 0.12, 0.98)
@@ -280,7 +280,7 @@ func _refresh_scene_blips() -> void:
 			"dy": n3.global_position.y - player_world_pos.y,
 		})
 
-	# 2. Military Vehicles (Tank, APC, Apache Heli); exclude all civilian traffic cars.
+	# 2. Military Vehicles (MBT, IFV, Gunship); exclude all civilian traffic cars.
 	for node: Node in tree.get_nodes_in_group(&"vehicle"):
 		if not (node is Node3D) or not is_instance_valid(node):
 			continue
@@ -348,7 +348,7 @@ func _refresh_scene_blips() -> void:
 func _resolve_actor_awareness(actor: Node3D, faction: StringName) -> StringName:
 	if faction == &"infected":
 		return &"hostile"
-	if faction != &"blackwatch":
+	if faction != &"aegis":
 		return &"unaware"
 	var perc: Node = actor.get_node_or_null("AiPerception")
 	if perc != null:
@@ -529,12 +529,12 @@ func _draw() -> void:
 		var pt: Vector2 = center + (mapped["offset"] as Vector2)
 		_draw_blip(pt, kind, awareness, dy)
 
-	# 9. Render Military Vehicle silhouettes (Tank, APC, Apache Heli).
+	# 9. Render Military Vehicle silhouettes (MBT, IFV, Gunship).
 	for vblip: Dictionary in _cached_vehicle_blips:
 		var pos_v: Variant = vblip.get("pos", Vector3.ZERO)
 		if not (pos_v is Vector3):
 			continue
-		var vtype: StringName = StringName(str(vblip.get("kind", "blackwatch_apc")))
+		var vtype: StringName = StringName(str(vblip.get("kind", "aegis_apc")))
 		var v_yaw: float = float(vblip.get("yaw", 0.0))
 		var awareness: StringName = StringName(str(vblip.get("awareness", "unaware")))
 		var clamp_edge: bool = bool(vblip.get("clamp", false))
@@ -814,7 +814,7 @@ func _draw_eye_glyph(c: Vector2, rx: float, ry: float, col: Color, with_pupil: b
 func _draw_blip(pt: Vector2, kind: StringName, awareness: StringName, dy: float) -> void:
 	var shadow_col := Color(0.0, 0.0, 0.0, 0.76)
 	match kind:
-		&"blackwatch":
+		&"aegis":
 			var bw_col: Color = _awareness_color(awareness)
 			var tri_bg := PackedVector2Array([
 				pt + Vector2(0.0, -4.6),
@@ -847,12 +847,12 @@ func _draw_blip(pt: Vector2, kind: StringName, awareness: StringName, dy: float)
 		&"military_base":
 			# Fortified bastion square + white inner star cross.
 			draw_rect(Rect2(pt - Vector2(5.4, 5.4), Vector2(10.8, 10.8)), shadow_col, true)
-			draw_rect(Rect2(pt - Vector2(4.4, 4.4), Vector2(8.8, 8.8)), COLOR_BLACKWATCH_BASE, true)
+			draw_rect(Rect2(pt - Vector2(4.4, 4.4), Vector2(8.8, 8.8)), COLOR_AEGIS_BASE, true)
 			draw_rect(Rect2(pt - Vector2(4.4, 4.4), Vector2(8.8, 8.8)), Color(0.88, 0.93, 0.99, 0.82), false, 1.1)
 			draw_line(pt + Vector2(-2.4, 0.0), pt + Vector2(2.4, 0.0), Color(0.96, 0.98, 1.0, 0.92), 1.2, true)
 			draw_line(pt + Vector2(0.0, -2.4), pt + Vector2(0.0, 2.4), Color(0.96, 0.98, 1.0, 0.92), 1.2, true)
 		&"hvt":
-			# Web of Intrigue / Commander golden target crosshair pip.
+			# Memory Web / Commander golden target crosshair pip.
 			_draw_diamond(pt, 5.8, shadow_col)
 			_draw_diamond(pt, 4.7, COLOR_HVT)
 			draw_arc(pt, 6.4, 0.0, TAU, 14, Color(1.0, 0.80, 0.30, 0.72), 1.0, true)
@@ -869,7 +869,7 @@ func _draw_vehicle_blip(pt: Vector2, vtype: StringName, fwd: Vector2, awareness:
 	var v_str: String = String(vtype)
 
 	if v_str.contains("heli"):
-		# Apache Attack Helicopter: crisp X-rotor blades + fuselage diamond.
+		# Aegis Attack Gunship: crisp X-rotor blades + fuselage diamond.
 		var spin: float = 0.0 if comfort_mode else _pulse_time * 9.0
 		for bi: int in range(2):
 			var a: float = spin + float(bi) * (PI * 0.5)

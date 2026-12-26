@@ -1,7 +1,7 @@
 class_name PowerConfig
 extends Resource
 
-## Data-driven configuration for Prototype biomass offensive, defensive, and vision powers.
+## Data-driven configuration for Blacklight biomass offensive, defensive, and vision powers.
 
 @export_group("Identity")
 @export var power_id: StringName = &"fists"

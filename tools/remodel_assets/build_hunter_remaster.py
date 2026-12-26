@@ -3,7 +3,7 @@
 
 Rebuilds the 2.65m Hunter Mutant from FULL-RES Blender CC0 realistic male base:
 - 20k-25k tris, exact 53/53 DEF-* UAL skeleton, grounded Y=0.0, 0 colliders, 0.0 emission
-- Brutal hunched ape-beast anatomy matching docs/references/alex_mercer_rooftop_whip.jpg:
+- Brutal hunched ape-beast anatomy:
   towering hunched trapezius/dorsal arch, deeply carved striated pectorals, 6 protruding rib
   arches, smooth anatomical waist/oblique transition (zero hip step!), colossal muscular forearms
   and gorilla crusher hands with massive curved bone-claws anchored directly to fingers & toes

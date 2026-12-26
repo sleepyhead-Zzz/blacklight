@@ -13,9 +13,9 @@ extends Node3D
 ## - Yellow Quarantine borders dressed with checkpoint_barricade.glb + checkpoint_sandbags.glb
 ## - Strictly ZERO CollisionShape3D / CollisionObject3D anywhere under $EnvironmentDress!
 
-const ASPHALT_SHADER: Shader = preload("res://shaders/manhattan_day_asphalt.gdshader")
-const FACADE_SHADER: Shader = preload("res://shaders/manhattan_day_facade.gdshader")
-const SKYLINE_SHADER: Shader = preload("res://shaders/manhattan_day_skyline.gdshader")
+const ASPHALT_SHADER_PATH: String = "res://shaders/manhattan_day_asphalt.gdshader"
+const FACADE_SHADER_PATH: String = "res://shaders/manhattan_day_facade.gdshader"
+const SKYLINE_SHADER_PATH: String = "res://shaders/manhattan_day_skyline.gdshader"
 
 const BUILDING_KIT_BY_STYLE: Dictionary = {
 	0: "res://assets/remodeled/buildings/nyc_bldg_brownstone.glb",
@@ -34,16 +34,57 @@ var _wall_sprint_normal: Vector3 = Vector3(-1.0, 0.0, 0.0)
 var _packed_cache: Dictionary = {}
 var _static_vehicle_shadows: Array[Dictionary] = []
 var _minimap_buildings: Array[Dictionary] = []
+var _building_footprints: Array[Rect2] = []
+var _nav_region: NavigationRegion3D = null
+var _floor_mesh: MeshInstance3D = null
+var _buildings_root: Node3D = null
+var _shader_materials: Array[ShaderMaterial] = []
+var _asphalt_shader: Shader = null
+var _facade_shader: Shader = null
+var _skyline_shader: Shader = null
 
 
 func _enter_tree() -> void:
 	add_to_group(&"city_map_source")
 
 
+func _exit_tree() -> void:
+	if _floor_mesh != null and is_instance_valid(_floor_mesh):
+		_floor_mesh.material_override = null
+	_floor_mesh = null
+	if _nav_region != null and is_instance_valid(_nav_region):
+		_nav_region.navigation_mesh = null
+	_nav_region = null
+	_building_footprints.clear()
+	if _buildings_root != null and is_instance_valid(_buildings_root):
+		_clear_shader_material_overrides(_buildings_root)
+	_buildings_root = null
+	_clear_shader_material_overrides(self)
+	for smat: ShaderMaterial in _shader_materials:
+		if smat != null:
+			smat.shader = null
+	_shader_materials.clear()
+	_asphalt_shader = null
+	_facade_shader = null
+	_skyline_shader = null
+	_packed_cache.clear()
+
+
+func _clear_shader_material_overrides(root: Node) -> void:
+	if root is GeometryInstance3D:
+		var gi: GeometryInstance3D = root as GeometryInstance3D
+		if gi.material_override is ShaderMaterial:
+			gi.material_override = null
+	for child: Node in root.get_children():
+		_clear_shader_material_overrides(child)
+
+
 func build_all(floor_mesh: MeshInstance3D, buildings_root: Node3D, _player_node: Node3D = null) -> void:
 	if _is_built:
 		return
 	_is_built = true
+	_floor_mesh = floor_mesh
+	_buildings_root = buildings_root
 	if not is_in_group(&"city_map_source"):
 		add_to_group(&"city_map_source")
 	if config == null:
@@ -53,9 +94,11 @@ func build_all(floor_mesh: MeshInstance3D, buildings_root: Node3D, _player_node:
 	rng.seed = config.seed
 	_static_vehicle_shadows.clear()
 	_minimap_buildings.clear()
+	_building_footprints.clear()
 
 	_apply_asphalt_material(floor_mesh)
 	var bldg_specs: Array[Dictionary] = _build_manhattan_buildings(buildings_root, rng)
+	_build_street_navigation(buildings_root)
 	_build_architectural_dressing(bldg_specs)
 	_build_street_dressing(rng)
 	_build_zone_dressing(bldg_specs)
@@ -92,10 +135,213 @@ func get_minimap_layout() -> Dictionary:
 	}
 
 
+func get_nav_region() -> NavigationRegion3D:
+	return _nav_region if (_nav_region != null and is_instance_valid(_nav_region)) else null
+
+
+func is_point_clear_of_buildings(world_pos: Vector3, margin: float = 3.0) -> bool:
+	var pad: float = maxf(margin, 0.0)
+	var p2 := Vector2(world_pos.x, world_pos.z)
+	if not _building_footprints.is_empty():
+		for fp: Rect2 in _building_footprints:
+			if fp.grow(pad).has_point(p2):
+				return false
+		return true
+	for item: Dictionary in _minimap_buildings:
+		var rect_v: Variant = item.get("rect", null)
+		if rect_v is Rect2:
+			if (rect_v as Rect2).grow(pad).has_point(p2):
+				return false
+	return true
+
+
+func get_nearest_nav_point(world_pos: Vector3) -> Vector3:
+	if is_inside_tree():
+		var map_rid: RID = RID()
+		if _nav_region != null and is_instance_valid(_nav_region):
+			map_rid = _nav_region.get_navigation_map()
+		if not map_rid.is_valid() and get_world_3d() != null:
+			map_rid = get_world_3d().navigation_map
+		if map_rid.is_valid() and NavigationServer3D.map_get_iteration_id(map_rid) > 0:
+			var closest: Vector3 = NavigationServer3D.map_get_closest_point(map_rid, Vector3(world_pos.x, 0.05, world_pos.z))
+			if closest.is_finite():
+				return Vector3(closest.x, 0.0, closest.z)
+
+	# Pre-sync or headless fallback: clamp inside playable 400x400m plane and push out of any building footprint.
+	var p := Vector3(clampf(world_pos.x, -194.0, 194.0), 0.0, clampf(world_pos.z, -194.0, 194.0))
+	var pad: float = 1.25
+	var p2 := Vector2(p.x, p.z)
+	for fp: Rect2 in _building_footprints:
+		var grown: Rect2 = fp.grow(pad)
+		if grown.has_point(p2):
+			var d_left: float = absf(p2.x - grown.position.x)
+			var d_right: float = absf(grown.end.x - p2.x)
+			var d_top: float = absf(p2.y - grown.position.y)
+			var d_bottom: float = absf(grown.end.y - p2.y)
+			var min_d: float = minf(minf(d_left, d_right), minf(d_top, d_bottom))
+			if is_equal_approx(min_d, d_left):
+				p2.x = grown.position.x - 0.1
+			elif is_equal_approx(min_d, d_right):
+				p2.x = grown.end.x + 0.1
+			elif is_equal_approx(min_d, d_top):
+				p2.y = grown.position.y - 0.1
+			else:
+				p2.y = grown.end.y + 0.1
+	p.x = clampf(p2.x, -194.0, 194.0)
+	p.z = clampf(p2.y, -194.0, 194.0)
+	return p
+
+
+func _build_street_navigation(buildings_root: Node3D) -> void:
+	var existing: NavigationRegion3D = get_node_or_null("StreetNavRegion") as NavigationRegion3D
+	if existing != null:
+		existing.queue_free()
+		_nav_region = null
+
+	var footprints: Array[Rect2] = _collect_building_footprints(buildings_root)
+	_building_footprints = footprints
+
+	var half_extent: float = 196.0
+	var nav_margin: float = 0.85
+	var nav_y: float = 0.05
+
+	var obstacles: Array[Rect2] = []
+	var raw_xs: Array[float] = [-half_extent, half_extent]
+	var raw_zs: Array[float] = [-half_extent, half_extent]
+
+	for fp: Rect2 in footprints:
+		var obs: Rect2 = fp.grow(nav_margin)
+		obstacles.append(obs)
+		raw_xs.append(clampf(obs.position.x, -half_extent, half_extent))
+		raw_xs.append(clampf(obs.end.x, -half_extent, half_extent))
+		raw_zs.append(clampf(obs.position.y, -half_extent, half_extent))
+		raw_zs.append(clampf(obs.end.y, -half_extent, half_extent))
+
+	var xs: Array[float] = _subdivide_cuts(_dedupe_sorted_floats(raw_xs, 0.15), 22.0)
+	var zs: Array[float] = _subdivide_cuts(_dedupe_sorted_floats(raw_zs, 0.15), 22.0)
+
+	var nx: int = xs.size()
+	var nz: int = zs.size()
+	if nx < 2 or nz < 2:
+		return
+
+	var vertices := PackedVector3Array()
+	vertices.resize(nx * nz)
+	for zi: int in range(nz):
+		var z_val: float = zs[zi]
+		var row_offset: int = zi * nx
+		for xi: int in range(nx):
+			vertices[row_offset + xi] = Vector3(xs[xi], nav_y, z_val)
+
+	var nav_mesh := NavigationMesh.new()
+	nav_mesh.agent_radius = 0.65
+	nav_mesh.agent_height = 2.4
+	nav_mesh.cell_size = 0.25
+	nav_mesh.cell_height = 0.25
+	nav_mesh.set_vertices(vertices)
+
+	for zi: int in range(nz - 1):
+		var cz: float = (zs[zi] + zs[zi + 1]) * 0.5
+		var row0: int = zi * nx
+		var row1: int = (zi + 1) * nx
+		for xi: int in range(nx - 1):
+			var cx: float = (xs[xi] + xs[xi + 1]) * 0.5
+			var center := Vector2(cx, cz)
+			var blocked: bool = false
+			for obs: Rect2 in obstacles:
+				if obs.has_point(center):
+					blocked = true
+					break
+			if blocked:
+				continue
+			# Clockwise from +Y (Godot front-face / Detour walkable quad) with shared grid vertices.
+			var v00: int = row0 + xi
+			var v10: int = row0 + xi + 1
+			var v11: int = row1 + xi + 1
+			var v01: int = row1 + xi
+			nav_mesh.add_polygon(PackedInt32Array([v00, v10, v11, v01]))
+
+	var region := NavigationRegion3D.new()
+	region.name = "StreetNavRegion"
+	region.navigation_mesh = nav_mesh
+	region.enabled = true
+	add_child(region)
+	_nav_region = region
+
+
+func _collect_building_footprints(buildings_root: Node3D) -> Array[Rect2]:
+	var result: Array[Rect2] = []
+	for item: Dictionary in _minimap_buildings:
+		var rect_v: Variant = item.get("rect", null)
+		if rect_v is Rect2:
+			result.append(rect_v as Rect2)
+
+	if buildings_root == null:
+		return result
+
+	# Also sweep any manually placed Layer-1 BoxShape3D StaticBody3D under buildings_root.
+	for child: Node in buildings_root.get_children():
+		if not (child is StaticBody3D):
+			continue
+		var body: StaticBody3D = child as StaticBody3D
+		if (body.collision_layer & 1) == 0:
+			continue
+		for sub: Node in body.get_children():
+			if not (sub is CollisionShape3D):
+				continue
+			var col: CollisionShape3D = sub as CollisionShape3D
+			if not (col.shape is BoxShape3D):
+				continue
+			var sz: Vector3 = (col.shape as BoxShape3D).size
+			var center_pos: Vector3 = body.position + col.position
+			var rect := Rect2(center_pos.x - sz.x * 0.5, center_pos.z - sz.z * 0.5, sz.x, sz.z)
+			var already_covered: bool = false
+			for existing: Rect2 in result:
+				if existing.grow(0.25).encloses(rect):
+					already_covered = true
+					break
+			if not already_covered:
+				result.append(rect)
+
+	return result
+
+
+static func _dedupe_sorted_floats(values: Array[float], epsilon: float = 0.15) -> Array[float]:
+	var sorted: Array[float] = values.duplicate()
+	sorted.sort()
+	var out: Array[float] = []
+	for v: float in sorted:
+		if out.is_empty() or absf(v - out[out.size() - 1]) > epsilon:
+			out.append(v)
+	return out
+
+
+static func _subdivide_cuts(cuts: Array[float], max_span: float = 20.0) -> Array[float]:
+	if cuts.size() < 2:
+		return cuts
+	var out: Array[float] = [cuts[0]]
+	for i: int in range(cuts.size() - 1):
+		var a: float = cuts[i]
+		var b: float = cuts[i + 1]
+		var span: float = b - a
+		if span > max_span:
+			var steps: int = int(ceilf(span / max_span))
+			for s: int in range(1, steps):
+				out.append(lerpf(a, b, float(s) / float(steps)))
+		out.append(b)
+	return out
+
+
 func _load_tex(res_path: String) -> Texture2D:
 	if not ResourceLoader.exists(res_path):
 		return null
 	return ResourceLoader.load(res_path) as Texture2D
+
+
+func _load_shader(res_path: String) -> Shader:
+	if res_path.is_empty() or not ResourceLoader.exists(res_path):
+		return null
+	return ResourceLoader.load(res_path) as Shader
 
 
 func _load_packed_cached(res_path: String) -> PackedScene:
@@ -269,8 +515,13 @@ func _spawn_remodeled_glb(
 func _apply_asphalt_material(floor_mesh: MeshInstance3D) -> void:
 	if floor_mesh == null:
 		return
+	if _asphalt_shader == null:
+		_asphalt_shader = _load_shader(ASPHALT_SHADER_PATH)
+	if _asphalt_shader == null:
+		return
 	var mat := ShaderMaterial.new()
-	mat.shader = ASPHALT_SHADER
+	mat.shader = _asphalt_shader
+	_shader_materials.append(mat)
 	mat.set_shader_parameter("road_half_width", config.avenue_half_width)
 	mat.set_shader_parameter("cross_street_z", config.cross_street_z)
 	mat.set_shader_parameter("cross_road_half_width", config.cross_road_half_width)
@@ -328,8 +579,11 @@ func _make_facade_material(
 	roof_rgh: Texture2D,
 	atlas: Texture2D
 ) -> ShaderMaterial:
+	if _facade_shader == null:
+		_facade_shader = _load_shader(FACADE_SHADER_PATH)
 	var mat := ShaderMaterial.new()
-	mat.shader = FACADE_SHADER
+	mat.shader = _facade_shader
+	_shader_materials.append(mat)
 	if brick_alb != null:
 		mat.set_shader_parameter("brick_albedo", brick_alb)
 	if brick_nrm != null:
@@ -554,8 +808,10 @@ func _build_manhattan_buildings(buildings_root: Node3D, _rng: RandomNumberGenera
 				mi.material_override = facade_mat
 				body.add_child(mi)
 
+		var footprint := Rect2(x_center - base_w * 0.5, z_center - base_d * 0.5, base_w, base_d)
+		_building_footprints.append(footprint)
 		_minimap_buildings.append({
-			"rect": Rect2(x_center - base_w * 0.5, z_center - base_d * 0.5, base_w, base_d),
+			"rect": footprint,
 			"height": total_h,
 			"zone_z": z_center,
 		})
@@ -1451,8 +1707,11 @@ func _build_horizon_closure(rng: RandomNumberGenerator) -> void:
 
 
 func _build_distant_skyline() -> void:
+	if _skyline_shader == null:
+		_skyline_shader = _load_shader(SKYLINE_SHADER_PATH)
 	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = SKYLINE_SHADER
+	sky_mat.shader = _skyline_shader
+	_shader_materials.append(sky_mat)
 	# Rich moody overcast Manhattan silhouettes with strong tonal variety (zero featureless grey slabs!)
 	sky_mat.set_shader_parameter("base_cool_dark", Color(0.14, 0.17, 0.21))
 	sky_mat.set_shader_parameter("base_cool_light", Color(0.38, 0.42, 0.48))
@@ -1470,7 +1729,7 @@ func _build_distant_skyline() -> void:
 	box.size = Vector3(1.0, 1.0, 1.0)
 
 	# Dense 360-degree 3-ring Manhattan skyscraper forest + stepped Art Deco crowns merged into ONE MultiMesh!
-	var base_count: int = maxi(config.skyline_count, 200)
+	var base_count: int = maxi(config.skyline_count, 0)
 	var all_xforms: Array[Transform3D] = []
 	var all_seeds: Array[float] = []
 

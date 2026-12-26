@@ -1,4 +1,4 @@
-# Prototype Remake Audio Sound Bank — CC0 License & Provenance Notes (`assets/audio/`)
+# Blacklight Audio Sound Bank — CC0 License & Provenance Notes (`assets/audio/`)
 
 All 40 audio assets under `assets/audio/sfx/**` and `assets/audio/ambience/**` are mastered 44.1kHz stereo 16-bit PCM `.wav` files generated reproducibly by `tools/remodel_assets/build_audio.py`, combining verified **CC0 1.0 Universal (Public Domain)** OpenGameArt source stems with custom 44.1kHz stereo DSP synthesis, urban canyon early-reflection reverberation, seamless equal-power crossfade looping, and exact `-1.0 dBFS` peak mastering (zero clipping).
 
@@ -27,7 +27,7 @@ Raw upstream downloads and decoded working stems are cached strictly outside `re
     - Layered into `glide_whoosh_loop.wav`, `manhattan_green_city_loop.wav`, `manhattan_red_infected_loop.wav`.
 
 ## Procedural DSP-Authored Sounds (Project-Owned, CC0 / MIT Compatible)
-Synthesized in `tools/remodel_assets/build_audio.py` using NumPy/SciPy (wet organic biomass grain synthesis, resonant swept bandpass air tears, sub-bass seismic envelopes, cascading obsidian armor transients, Abrams turbine/diesel harmonics, Blackwatch klaxon, dark D-minor DNA/cinematic resolution chords, and 120 BPM combat percussion):
+Synthesized in `tools/remodel_assets/build_audio.py` using NumPy/SciPy (wet organic biomass grain synthesis, resonant swept bandpass air tears, sub-bass seismic envelopes, cascading obsidian armor transients, heavy MBT turbine/diesel harmonics, Aegis military klaxon, dark D-minor DNA/cinematic resolution chords, and 120 BPM combat percussion):
 - Biomass & Powers (`morph_shift`, `claw_slash_{1..3}`, `blade_cleave_{1,2}`, `whip_lash`, `devastator_charge`, `consume_grab`, `consume_absorb`, `disguise_shift`, `armor_equip`)
 - Locomotion (`super_jump_launch`, `air_dash_burst`, `wall_run_step_{1,2}`, `throw_whoosh`)
 - Combat/Vehicles/UI (`heli_rocket`, `tank_engine_loop`, `strike_team_klaxon`, `ui_wheel_tick`, `ui_upgrade_unlock`, `mission_complete`, `combat_tension_loop`).

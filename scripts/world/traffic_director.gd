@@ -115,7 +115,6 @@ func tick_traffic(player_pos: Vector3, delta: float) -> void:
 	_last_player_pos = player_pos
 	_has_player_pos = true
 	_prune_invalid_cars(player_pos)
-	_advance_cars(delta)
 
 	var cap: int = mini(max_traffic_cars, HARD_TRAFFIC_CAP)
 	if _active_cars.size() >= cap:
@@ -162,17 +161,22 @@ func spawn_car_in_lane(lane_idx: int, start_t: float = 0.0) -> Node3D:
 	car.global_position = spawn_pos
 	car.rotation.y = yaw
 
-	# Pass lane waypoints if Track 4B CivilianTrafficCar exposes a setter.
-	var waypoints := PackedVector3Array([start_pt, end_pt])
+	# Hand 100% exclusive physics movement ownership to CivilianTrafficCar._physics_process().
+	var car_speed: float = cruise_speed * _rng.randf_range(0.85, 1.15)
+	var waypoints: Array[Vector3] = [start_pt, end_pt]
+	var is_self_driving: bool = false
 	if car.has_method("set_lane_waypoints"):
-		car.call("set_lane_waypoints", waypoints)
+		car.call("set_lane_waypoints", waypoints, car_speed)
+		is_self_driving = true
+	elif car.has_method("set_lane_config"):
+		car.call("set_lane_config", start_pt, end_pt, car_speed)
+		is_self_driving = true
 
 	_active_cars.append({
 		"node": car,
 		"lane_idx": clamped_idx,
-		"progress": t_clamped,
-		"speed": cruise_speed * _rng.randf_range(0.85, 1.15),
-		"self_driving": car.has_method("set_lane_waypoints"),
+		"speed": car_speed,
+		"self_driving": is_self_driving,
 	})
 	return car
 
@@ -209,59 +213,22 @@ func _instantiate_traffic_car() -> Node3D:
 	return null
 
 
-func _advance_cars(delta: float) -> void:
-	for entry: Dictionary in _active_cars:
-		if bool(entry["self_driving"]):
-			continue
-		var car: Node3D = entry["node"] as Node3D
-		if car == null or not is_instance_valid(car):
-			continue
-		var lane_idx: int = int(entry["lane_idx"])
-		var lane: Dictionary = _lanes[lane_idx]
-		var start_pt: Vector3 = lane["start"] as Vector3
-		var end_pt: Vector3 = lane["end"] as Vector3
-		var lane_len: float = maxf(start_pt.distance_to(end_pt), 1.0)
-		var dir: Vector3 = (end_pt - start_pt) / lane_len
-
-		var blocked: bool = _is_blocked_ahead(car, lane_idx, dir)
-		if blocked:
-			continue
-
-		var speed: float = float(entry["speed"])
-		var next_t: float = float(entry["progress"]) + (speed * delta) / lane_len
-		if next_t >= 1.0:
-			next_t = 0.0
-		entry["progress"] = next_t
-		car.global_position = start_pt.lerp(end_pt, next_t)
-
-
-func _is_blocked_ahead(car: Node3D, lane_idx: int, dir: Vector3) -> bool:
-	var pos: Vector3 = car.global_position
-	for other: Dictionary in _active_cars:
-		if int(other["lane_idx"]) != lane_idx:
-			continue
-		var other_node: Node3D = other["node"] as Node3D
-		if other_node == null or other_node == car or not is_instance_valid(other_node):
-			continue
-		var diff: Vector3 = other_node.global_position - pos
-		var forward_dist: float = diff.dot(dir)
-		if forward_dist > 0.0 and forward_dist < min_following_distance:
-			return true
-	return false
-
-
 func _prune_invalid_cars(player_pos: Vector3) -> void:
 	var idx: int = _active_cars.size() - 1
 	while idx >= 0:
-		var car: Node3D = _active_cars[idx]["node"] as Node3D
+		var car_v: Variant = _active_cars[idx].get("node", null)
 		var should_remove: bool = false
-		if car == null or not is_instance_valid(car):
+		if car_v == null or not is_instance_valid(car_v) or not (car_v is Node3D):
 			should_remove = true
-		elif car.has_method("is_dead") and bool(car.call("is_dead")):
-			should_remove = true
-		elif car.global_position.distance_to(player_pos) > despawn_radius:
-			car.queue_free()
-			should_remove = true
+		else:
+			var car: Node3D = car_v as Node3D
+			if car.is_queued_for_deletion():
+				should_remove = true
+			elif car.has_method("is_dead") and bool(car.call("is_dead")):
+				should_remove = true
+			elif car.global_position.distance_to(player_pos) > despawn_radius:
+				car.queue_free()
+				should_remove = true
 		if should_remove:
 			_active_cars.remove_at(idx)
 		idx -= 1
@@ -274,18 +241,29 @@ func get_lane_waypoints(lane_idx: int) -> PackedVector3Array:
 	return PackedVector3Array([lane["start"] as Vector3, lane["end"] as Vector3])
 
 
+func is_car_self_driving(car: Node3D) -> bool:
+	for entry: Dictionary in _active_cars:
+		if entry["node"] == car:
+			return bool(entry.get("self_driving", false))
+	return false
+
+
+func get_active_car_entries() -> Array[Dictionary]:
+	return _active_cars.duplicate()
+
+
 func get_active_vehicle_count() -> int:
 	var count: int = 0
 	for entry: Dictionary in _active_cars:
-		var car: Node = entry["node"] as Node
-		if car != null and is_instance_valid(car):
+		var car_v: Variant = entry.get("node", null)
+		if car_v != null and is_instance_valid(car_v) and car_v is Node and not (car_v as Node).is_queued_for_deletion():
 			count += 1
 	return count
 
 
 func clear_all() -> void:
 	for entry: Dictionary in _active_cars:
-		var car: Node = entry["node"] as Node
-		if car != null and is_instance_valid(car):
-			car.queue_free()
+		var car_v: Variant = entry.get("node", null)
+		if car_v != null and is_instance_valid(car_v) and car_v is Node:
+			(car_v as Node).queue_free()
 	_active_cars.clear()

@@ -11,10 +11,10 @@ const FACTION_SCENE_CANDIDATES: Dictionary = {
 	&"civilian": [
 		"res://scenes/entities/civilian.tscn",
 	],
-	&"blackwatch": [
-		"res://scenes/entities/blackwatch_trooper.tscn",
-		"res://scenes/entities/blackwatch_heavy.tscn",
-		"res://scenes/entities/blackwatch_commander.tscn",
+	&"aegis": [
+		"res://scenes/entities/aegis_trooper.tscn",
+		"res://scenes/entities/aegis_heavy.tscn",
+		"res://scenes/entities/aegis_commander.tscn",
 	],
 	&"infected": [
 		"res://scenes/entities/walker_civilian.tscn",
@@ -156,7 +156,7 @@ func _choose_archetype_path(faction: StringName, available: Array[String]) -> St
 		if roll < 0.82:
 			return available[0] if roll < 0.55 else available[mini(1, available.size() - 1)]
 		return available[available.size() - 1]
-	if faction == &"blackwatch":
+	if faction == &"aegis":
 		# Majority troopers (~72%), heavies (~20%), commanders (~8%).
 		if roll < 0.72:
 			return available[0]
@@ -190,7 +190,7 @@ func _resolve_faction_weights(player_pos: Vector3) -> Dictionary:
 			return dist.faction_weights
 	return {
 		&"civilian": 0.45,
-		&"blackwatch": 0.35,
+		&"aegis": 0.35,
 		&"infected": 0.20,
 	}
 
@@ -250,7 +250,7 @@ func get_active_npc_count() -> int:
 func get_counts_by_faction() -> Dictionary:
 	var counts: Dictionary = {
 		&"civilian": 0,
-		&"blackwatch": 0,
+		&"aegis": 0,
 		&"infected": 0,
 	}
 	for entry: Dictionary in _active_entries:

@@ -28,7 +28,9 @@ func run_suite() -> void:
 	_test_state_machine_broadcast_isolation()
 	_test_dropin_multi_clip_animation_extraction()
 	_test_data_resource_schemas()
+	await _test_save_manager_schema_and_restoration()
 	await _test_procedural_audio_clean_teardown()
+	_test_ip_zero_leak_static_audit()
 
 
 func _test_input_map_and_layers() -> void:
@@ -164,6 +166,36 @@ func _test_game_state_autoload_and_roundtrip() -> void:
 
 	gs.reset_to_defaults()
 
+	# Verify GameState zone keys strictly match DistrictConfig .tres files and default zone is yellow_quarantine.
+	var district_paths: PackedStringArray = [
+		"res://resources/world/districts/green_midtown.tres",
+		"res://resources/world/districts/yellow_quarantine.tres",
+		"res://resources/world/districts/red_infected_core.tres",
+	]
+	var expected_zone_ids: Array[StringName] = []
+	for d_path: String in district_paths:
+		var d_res: DistrictConfig = ResourceLoader.load(d_path) as DistrictConfig
+		if d_res != null:
+			expected_zone_ids.append(d_res.zone_id)
+	var zone_keys_match: bool = (
+		gs.current_zone_id == &"yellow_quarantine"
+		and expected_zone_ids.size() == 3
+		and gs.district_infection.size() == expected_zone_ids.size()
+	)
+	for zid: StringName in expected_zone_ids:
+		if not gs.district_infection.has(zid):
+			zone_keys_match = false
+	var no_legacy_keys: bool = (
+		not gs.district_infection.has(&"midtown_green")
+		and not gs.district_infection.has(&"midtown_yellow")
+		and not gs.district_infection.has(&"legacy_red_zone")
+	)
+	assert_true(
+		zone_keys_match and no_legacy_keys,
+		"Wave 1: GameState district_infection keys match DistrictConfig .tres IDs and default zone is yellow_quarantine",
+		"zone=%s keys=%s expected=%s" % [String(gs.current_zone_id), str(gs.district_infection.keys()), str(expected_zone_ids)]
+	)
+
 	var ep_deltas: Array[int] = []
 	var on_ep: Callable = func(_total: int, delta: int) -> void:
 		ep_deltas.append(delta)
@@ -190,17 +222,17 @@ func _test_game_state_autoload_and_roundtrip() -> void:
 		"Wave 2A: GameState enforces power unlock gating before equipping"
 	)
 
-	gs.set_disguise(&"blackwatch_trooper")
+	gs.set_disguise(&"aegis_trooper")
 	gs.set_alert_level(99, 12.5, Vector3(10.0, 0.0, -20.0))
-	var web_first: bool = gs.unlock_web_node(&"web_01", "Gentek Patient Zero")
-	var web_dup_ignored: bool = not gs.unlock_web_node(&"web_01", "Duplicate")
-	var prev_red_inf: float = float(gs.district_infection.get(&"harlem_red", 0.9))
-	var hive_marked: bool = gs.mark_landmark_destroyed(&"hive_harlem_01", &"hive", Vector3.ZERO, &"harlem_red")
-	var after_red_inf: float = float(gs.district_infection.get(&"harlem_red", 0.9))
+	var web_first: bool = gs.unlock_web_node(&"mem_01", "Helix Subject Zero")
+	var web_dup_ignored: bool = not gs.unlock_web_node(&"mem_01", "Duplicate")
+	var prev_red_inf: float = float(gs.district_infection.get(&"red_infected_core", 0.92))
+	var hive_marked: bool = gs.mark_landmark_destroyed(&"hive_red_01", &"hive", Vector3.ZERO, &"red_infected_core")
+	var after_red_inf: float = float(gs.district_infection.get(&"red_infected_core", 0.92))
 	gs.complete_mission(&"m01_awakening", 500)
 
 	assert_true(
-		gs.is_disguised and gs.active_disguise_id == &"blackwatch_trooper" and gs.alert_level == 5,
+		gs.is_disguised and gs.active_disguise_id == &"aegis_trooper" and gs.alert_level == 5,
 		"Wave 2A: GameState tracks disguise state and clamps alert_level to [0, 5]"
 	)
 	assert_true(
@@ -216,10 +248,10 @@ func _test_game_state_autoload_and_roundtrip() -> void:
 		gs.ep == 1600
 		and gs.active_offensive_power == &"blade"
 		and gs.is_disguised
-		and gs.active_disguise_id == &"blackwatch_trooper"
-		and (&"web_01" in gs.unlocked_web_nodes)
+		and gs.active_disguise_id == &"aegis_trooper"
+		and (&"mem_01" in gs.unlocked_web_nodes)
 		and (&"m01_awakening" in gs.completed_missions)
-		and (&"hive_harlem_01" in gs.destroyed_landmarks)
+		and (&"hive_red_01" in gs.destroyed_landmarks)
 		and int(gs.stats.get("hives_destroyed", 0)) == 1
 	)
 	assert_true(
@@ -294,6 +326,8 @@ func _test_state_machine_broadcast_isolation() -> void:
 
 
 func _test_dropin_multi_clip_animation_extraction() -> void:
+	DropinAssetLoader.clear_animation_cache()
+
 	# 1. Build a synthetic DEF-* Skeleton3D matching AnimationLibrary_Godot_Standard.gltf.
 	var rig_root := Node3D.new()
 	var skel := Skeleton3D.new()
@@ -313,6 +347,7 @@ func _test_dropin_multi_clip_animation_extraction() -> void:
 	rig_root.add_child(ap)
 
 	var loaded_count: int = DropinAssetLoader.load_extra_animations(ap)
+	var stats_after_first: Dictionary = DropinAssetLoader.get_animation_cache_stats()
 	var anim_list: PackedStringArray = ap.get_animation_list()
 	var has_native_clips: bool = (
 		ap.has_animation(&"Idle")
@@ -347,7 +382,39 @@ func _test_dropin_multi_clip_animation_extraction() -> void:
 			str(run_loops),
 		]
 	)
+
+	# 1b. Repeat call on a second matching DEF-* rig hits global AnimationLibrary cache with shared Animation resources.
+	var rig_root_2 := Node3D.new()
+	var skel_2 := Skeleton3D.new()
+	skel_2.name = "Skeleton3D"
+	for bname: String in def_bones:
+		skel_2.add_bone(bname)
+	var ap_2 := AnimationPlayer.new()
+	ap_2.name = "AnimationPlayer"
+	rig_root_2.add_child(skel_2)
+	rig_root_2.add_child(ap_2)
+
+	var loaded_count_2: int = DropinAssetLoader.load_extra_animations(ap_2)
+	var stats_after_second: Dictionary = DropinAssetLoader.get_animation_cache_stats()
+	var shared_idle_ref: bool = (
+		ap.has_animation(&"Idle")
+		and ap_2.has_animation(&"Idle")
+		and ap.get_animation(&"Idle") == ap_2.get_animation(&"Idle")
+	)
+	assert_true(
+		loaded_count_2 == loaded_count
+		and int(stats_after_first["misses"]) == 1
+		and int(stats_after_first["hits"]) == 0
+		and int(stats_after_second["misses"]) == 1
+		and int(stats_after_second["hits"]) == 1
+		and shared_idle_ref,
+		"Wave 1: DropinAssetLoader hits global AnimationLibrary cache on repeat skeleton signatures without duplicating Animation resources",
+		"c1=%d c2=%d first=%s second=%s shared=%s" % [
+			loaded_count, loaded_count_2, str(stats_after_first), str(stats_after_second), str(shared_idle_ref)
+		]
+	)
 	rig_root.free()
+	rig_root_2.free()
 
 	# 2. Verify skeleton compatibility guard protects incompatible mixamorig_* rigs from DEF-* track overwrite.
 	var mixamo_root := Node3D.new()
@@ -420,6 +487,96 @@ func _test_data_resource_schemas() -> void:
 	)
 
 
+func _test_save_manager_schema_and_restoration() -> void:
+	var gs: BlacklightGameState = BlacklightGameState.instance
+	if gs == null:
+		return
+	gs.reset_to_defaults()
+
+	var sm := SaveManager.new()
+	sm.save_dir = "user://test_saves_01b_contracts"
+	add_child(sm)
+
+	# 1. Recursive Vector3/Dictionary/Array serialization + atomic overwrite + restoration hook.
+	gs.add_ep(2400)
+	gs.active_mission_id = &"m02_aegis_infiltration"
+	var first_save: bool = sm.save_game("schema_slot", {
+		"player_position": Vector3(1.0, 2.0, 3.0),
+	})
+	var overwrite_save: bool = sm.save_game("schema_slot", {
+		"player_position": Vector3(14.5, 22.0, -31.25),
+		"nested": {
+			"checkpoint": Vector3(-5.0, 12.0, 48.0),
+			"waypoints": [Vector3(1.0, 0.0, 2.0), Vector3(3.0, 4.0, 5.0)],
+		},
+	})
+
+	var hook_calls: Array[Dictionary] = []
+	var signal_calls: Array[Dictionary] = []
+	var on_hook: Callable = func(ws: Dictionary, _gs_snap: Dictionary) -> void:
+		hook_calls.append(ws)
+	var on_sig: Callable = func(ws: Dictionary, _gs_snap: Dictionary) -> void:
+		signal_calls.append(ws)
+	sm.register_world_restorer(on_hook)
+	sm.world_state_restore_requested.connect(on_sig)
+
+	gs.reset_to_defaults()
+	var loaded: Dictionary = sm.load_game("schema_slot")
+	var ws: Dictionary = loaded.get("world_state", {}) as Dictionary
+	var nested: Dictionary = ws.get("nested", {}) as Dictionary
+	var waypoints: Array = nested.get("waypoints", []) as Array
+	var nested_v3_ok: bool = (
+		nested.get("checkpoint", Vector3.ZERO) is Vector3
+		and (nested["checkpoint"] as Vector3).is_equal_approx(Vector3(-5.0, 12.0, 48.0))
+		and waypoints.size() == 2
+		and waypoints[1] is Vector3
+		and (waypoints[1] as Vector3).is_equal_approx(Vector3(3.0, 4.0, 5.0))
+	)
+	assert_true(
+		first_save and overwrite_save and nested_v3_ok
+		and hook_calls.size() == 1 and signal_calls.size() == 1
+		and gs.ep == 2400 and gs.active_mission_id == &"m02_aegis_infiltration",
+		"Wave 1: SaveManager supports safe atomic overwrite, recursive Vector3/Dictionary serialization, and world-restoration hooks",
+		"save=%s/%s nested=%s hooks=%d/%d ep=%d" % [
+			str(first_save), str(overwrite_save), str(nested_v3_ok), hook_calls.size(), signal_calls.size(), gs.ep
+		]
+	)
+	sm.unregister_world_restorer(on_hook)
+	sm.world_state_restore_requested.disconnect(on_sig)
+
+	# 2. Strict schema_version validation rejects missing, future, zero, and string versions cleanly.
+	var bad_payloads: Dictionary = {
+		"missing_ver": JSON.stringify({"game_state": {"ep": 9999}}),
+		"future_ver": JSON.stringify({"schema_version": 99, "game_state": {"ep": 9999}}),
+		"zero_ver": JSON.stringify({"schema_version": 0, "game_state": {"ep": 9999}}),
+		"string_ver": JSON.stringify({"schema_version": "1", "game_state": {"ep": 9999}}),
+	}
+	var all_rejected: bool = true
+	for slot_key_v: Variant in bad_payloads.keys():
+		var slot_key: String = str(slot_key_v)
+		var f: FileAccess = FileAccess.open(sm.get_slot_path(slot_key), FileAccess.WRITE)
+		if f != null:
+			f.store_string(str(bad_payloads[slot_key_v]))
+			f.close()
+		var res: Dictionary = sm.load_game(slot_key)
+		if not res.is_empty():
+			all_rejected = false
+		sm.delete_save(slot_key)
+
+	assert_true(
+		all_rejected and gs.ep == 2400,
+		"Wave 1: SaveManager strictly validates schema_version and rejects unsupported/missing/corrupt versions without mutating GameState",
+		"all_rejected=%s ep=%d err=%s" % [str(all_rejected), gs.ep, sm.last_load_error]
+	)
+
+	sm.delete_save("schema_slot")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(sm.save_dir))
+	gs.reset_to_defaults()
+	remove_child(sm)
+	sm.free()
+	await get_tree().process_frame
+
+
 func _test_procedural_audio_clean_teardown() -> void:
 	var audio := ProceduralAudio.new()
 	add_child(audio)
@@ -440,4 +597,84 @@ func _test_procedural_audio_clean_teardown() -> void:
 		init_ok and cleaned_ok,
 		"Wave 2A: ProceduralAudio stops and clears all AudioStreamWAV players on _exit_tree() to avoid ObjectDB leaks",
 		"init=%s cleaned=%s" % [str(init_ok), str(cleaned_ok)]
+	)
+
+
+func _test_ip_zero_leak_static_audit() -> void:
+	# Build forbidden legacy IP term list dynamically so this regression test itself never
+	# trips static repo-wide grep audits across scripts/, scenes/, resources/, and tests/.
+	var forbidden_terms: PackedStringArray = PackedStringArray([
+		"black" + "watch",
+		"gen" + "tek",
+		"mer" + "cer",
+		"gree" + "ne",
+		"blood" + "tox",
+		"mc" + "mullen",
+		"karen " + "parker",
+		"ran" + "dall",
+		"tag" + "gart",
+		"hope, " + "idaho",
+		"operation " + "carnival",
+		"penn " + "station",
+		"uss " + "reagan",
+		"web_of_" + "intrigue",
+		"red" + "light",
+	])
+
+	var scan_roots: PackedStringArray = PackedStringArray([
+		"res://scripts",
+		"res://scenes",
+		"res://resources",
+	])
+	var valid_exts: PackedStringArray = PackedStringArray([".gd", ".tscn", ".tres", ".gdshader"])
+	var files_scanned: int = 0
+	var violations: Array[String] = []
+
+	var stack: Array[String] = []
+	for root_dir: String in scan_roots:
+		stack.append(root_dir)
+
+	while not stack.is_empty():
+		var cur_dir: String = stack.pop_back()
+		var dir: DirAccess = DirAccess.open(cur_dir)
+		if dir == null:
+			continue
+		dir.list_dir_begin()
+		var entry: String = dir.get_next()
+		while not entry.is_empty():
+			if not entry.begins_with("."):
+				var full_path: String = "%s/%s" % [cur_dir, entry]
+				if dir.current_is_dir():
+					stack.append(full_path)
+				else:
+					var matches_ext: bool = false
+					for ext: String in valid_exts:
+						if entry.ends_with(ext):
+							matches_ext = true
+							break
+					if matches_ext:
+						files_scanned += 1
+						var low_path: String = full_path.to_lower()
+						for term: String in forbidden_terms:
+							if low_path.contains(term):
+								violations.append("%s [path:%s]" % [full_path, term])
+						var raw_text: String = FileAccess.get_file_as_string(full_path)
+						var low_text: String = raw_text.to_lower()
+						for term: String in forbidden_terms:
+							if low_text.contains(term):
+								violations.append("%s [content:%s]" % [full_path, term])
+			entry = dir.get_next()
+		dir.list_dir_end()
+
+	# Also audit active UI label tables at runtime.
+	for title_str: String in AlertIndicatorUI.ALERT_TITLES:
+		var low_title: String = title_str.to_lower()
+		for term: String in forbidden_terms:
+			if low_title.contains(term):
+				violations.append("AlertIndicatorUI.ALERT_TITLES [ui:%s]" % term)
+
+	assert_true(
+		files_scanned >= 100 and violations.is_empty(),
+		"Wave 6 IP Zero-Leak Static Audit: 0 forbidden legacy IP terms across scripts/, scenes/, resources/, and active UI strings",
+		"scanned=%d violations=%s" % [files_scanned, ", ".join(violations.slice(0, 12))]
 	)

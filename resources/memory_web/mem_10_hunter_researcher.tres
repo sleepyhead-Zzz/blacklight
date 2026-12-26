@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_10_hunter_researcher"
+target_name = "Dr. Priya Nair"
+target_role = "Aegis Division Bio-Weapons Field Analyst"
+memory_title = "Hive Gestation & Apex Strain"
+memory_transcript = "Every Red Zone building encrusted in biomass acts as an organic gestation spire. Destroy the core spire before the thermal bloom peaks or it births armored Hunter brawlers—and deeper beneath the Red Core, an evolving Apex Strain predator capable of mimicking armored vehicles and hosts alike."
+connected_ids = Array[StringName]([&"mem_07_voss_aide", &"mem_09_alpha_handler", &"mem_12_apex_truth"])
+zone_id = &"red_infected_core"
+graph_position = Vector2(0.66, 0.56)
+ep_bonus = 2000
+lore_flag = &"lore_hunter_hives"

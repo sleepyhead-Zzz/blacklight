@@ -1,10 +1,11 @@
 class_name AttackHelicopter
 extends VehicleBase
 
-## Blackwatch AH-64D Apache attack helicopter controller.
-## Spins articulated MainRotor & TailRotor, pitches chin M230 GunPitch, flies with 3D hover/bank/pitch
-## physics in both AI Strike Team gunship patrol/strafe mode AND Player-piloted 3D flight mode
-## (WASD move, Space/Ctrl ascend/descend, LMB chain-gun/Hydra rockets, RMB Hellfire lock-on missile).
+## Aegis Division attack gunship controller.
+## Spins articulated MainRotor & TailRotor with translucent high-RPM RotorBlurDisc,
+## pitches chin M230 GunPitch, flies with 3D hover/bank/pitch physics in both AI Strike Team
+## patrol/strafe mode AND Player-piloted 3D flight mode (WASD move, Space/Ctrl ascend/descend,
+## LMB M230 chain-gun/Hydra rockets [primary_ammo = 400], RMB Hellfire lock-on missile [secondary_ammo = 16]).
 
 @export_group("Flight Dynamics")
 @export var cruise_speed: float = 28.0
@@ -24,6 +25,9 @@ extends VehicleBase
 @export_group("Rotors & Chin Gun")
 @export var main_rotor_rpm: float = 420.0
 @export var tail_rotor_rpm: float = 1400.0
+@export var rotor_blur_min_speed_scale: float = 0.28
+@export var rotor_blur_full_speed_scale: float = 0.78
+@export var rotor_blur_max_alpha: float = 0.64
 @export var gun_pitch_min_deg: float = -48.0
 @export var gun_pitch_max_deg: float = 12.0
 
@@ -60,13 +64,39 @@ var _rotor_speed_scale: float = 1.0
 var _main_rotor_total_spin_rad: float = 0.0
 var _tail_rotor_total_spin_rad: float = 0.0
 
+var _rotor_blur_disc: MeshInstance3D = null
+var _rotor_blur_material: StandardMaterial3D = null
+var _rotor_blur_texture: ImageTexture = null
+var _rotor_blur_alpha: float = 0.0
+
+
+func _init() -> void:
+	primary_ammo_max = 400
+	secondary_ammo_max = 16
+
 
 func _ready() -> void:
+	# Normalize legacy swapped scene exports (aegis_heli.tscn previously had primary=16, secondary=400)
+	# so Primary (LMB M230 chaingun/Hydra rockets) = 400 and Secondary (RMB Hellfire missiles) = 16.
+	if primary_ammo_max < secondary_ammo_max and primary_ammo_max <= 32 and secondary_ammo_max >= 100:
+		var tmp: int = primary_ammo_max
+		primary_ammo_max = secondary_ammo_max
+		secondary_ammo_max = tmp
 	super._ready()
 	_patrol_center = global_position
+	_setup_rotor_blur_disc()
+	_update_rotor_blur_disc(1.0)
+
+
+func _exit_tree() -> void:
+	_rotor_blur_material = null
+	_rotor_blur_texture = null
+	_rotor_blur_disc = null
+	super._exit_tree()
 
 
 func _physics_process(delta: float) -> void:
+	_tick_vehicle_lifecycle(delta)
 	_chaingun_cd_timer = maxf(_chaingun_cd_timer - delta, 0.0)
 	_missile_cd_timer = maxf(_missile_cd_timer - delta, 0.0)
 
@@ -76,6 +106,7 @@ func _physics_process(delta: float) -> void:
 		_step_crash_descent(delta)
 		return
 
+	var speed_mult: float = get_damage_speed_multiplier()
 	var desired_vel: Vector3 = Vector3.ZERO
 	var aim_world: Vector3 = global_position - global_transform.basis.z * 50.0 + Vector3(0.0, -6.0, 0.0)
 	var want_primary: bool = false
@@ -100,7 +131,7 @@ func _physics_process(delta: float) -> void:
 
 		var forward_cmd: float = -_pilot_move_input.y
 		var strafe_cmd: float = _pilot_move_input.x
-		desired_vel = fwd * (forward_cmd * cruise_speed) + right * (strafe_cmd * strafe_speed)
+		desired_vel = fwd * (forward_cmd * cruise_speed * speed_mult) + right * (strafe_cmd * strafe_speed * speed_mult)
 		desired_vel.y = _pilot_vertical_input * vertical_speed
 
 		want_primary = _pilot_fire_primary
@@ -108,7 +139,7 @@ func _physics_process(delta: float) -> void:
 		_locked_missile_target = _find_missile_lock_target(aim_world)
 	elif ai_enabled and _hijacker == null:
 		var ai_cmd: Dictionary = _compute_ai_flight(delta)
-		desired_vel = ai_cmd["desired_vel"] as Vector3
+		desired_vel = (ai_cmd["desired_vel"] as Vector3) * speed_mult
 		aim_world = ai_cmd["aim_world"] as Vector3
 		want_primary = bool(ai_cmd["fire_primary"])
 		want_secondary = bool(ai_cmd["fire_secondary"])
@@ -144,6 +175,131 @@ func _physics_process(delta: float) -> void:
 		fire_hellfire_missile(aim_world, _locked_missile_target)
 
 
+func _setup_rotor_blur_disc() -> void:
+	var parent_node: Node3D = _main_rotor if (_main_rotor != null and is_instance_valid(_main_rotor)) else _model_root
+	if parent_node == null:
+		return
+
+	var existing: MeshInstance3D = parent_node.get_node_or_null("RotorBlurDisc") as MeshInstance3D
+	if existing != null:
+		_rotor_blur_disc = existing
+		return
+
+	var radius: float = 6.75
+	if _main_rotor is MeshInstance3D:
+		var mi: MeshInstance3D = _main_rotor as MeshInstance3D
+		var exact_r: float = _measure_rotor_tip_radius(mi.mesh)
+		if exact_r > 1.5:
+			radius = clampf(exact_r, 3.8, 7.6)
+		else:
+			var aabb: AABB = mi.get_aabb()
+			var diag_span: float = Vector2(aabb.size.x, aabb.size.z).length() * 0.5
+			if diag_span > 1.5:
+				radius = clampf(diag_span, 3.8, 7.6)
+
+	_rotor_blur_texture = _build_rotor_blur_texture()
+
+	_rotor_blur_material = StandardMaterial3D.new()
+	_rotor_blur_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_rotor_blur_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_rotor_blur_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_rotor_blur_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_rotor_blur_material.render_priority = 1
+	_rotor_blur_material.albedo_texture = _rotor_blur_texture
+	_rotor_blur_material.albedo_color = Color(0.92, 0.94, 0.96, 0.0)
+	_rotor_blur_material.emission_enabled = false
+
+	var quad := QuadMesh.new()
+	quad.size = Vector2(radius * 2.0, radius * 2.0)
+
+	var disc := MeshInstance3D.new()
+	disc.name = "RotorBlurDisc"
+	disc.mesh = quad
+	disc.material_override = _rotor_blur_material
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	disc.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	disc.position = Vector3(0.0, 0.06, 0.0) if parent_node == _main_rotor else Vector3(0.0, 3.22, 0.0)
+	parent_node.add_child(disc)
+	_rotor_blur_disc = disc
+
+
+func _measure_rotor_tip_radius(mesh: Mesh) -> float:
+	if mesh == null:
+		return 0.0
+	var max_r_sq: float = 0.0
+	var surf_count: int = mesh.get_surface_count()
+	for s: int in range(surf_count):
+		var arrays: Array = mesh.surface_get_arrays(s)
+		if arrays.size() <= Mesh.ARRAY_VERTEX:
+			continue
+		var verts_v: Variant = arrays[Mesh.ARRAY_VERTEX]
+		if not (verts_v is PackedVector3Array):
+			continue
+		var verts: PackedVector3Array = verts_v as PackedVector3Array
+		for v: Vector3 in verts:
+			var r_sq: float = v.x * v.x + v.z * v.z
+			if r_sq > max_r_sq:
+				max_r_sq = r_sq
+	return sqrt(max_r_sq)
+
+
+func _build_rotor_blur_texture() -> ImageTexture:
+	const SIZE: int = 256
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var half: float = float(SIZE - 1) * 0.5
+	for y: int in range(SIZE):
+		var dy: float = (float(y) - half) / half
+		for x: int in range(SIZE):
+			var dx: float = (float(x) - half) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			if r > 1.0 or r < 0.08:
+				img.set_pixel(x, y, Color(0.18, 0.19, 0.20, 0.0))
+				continue
+			# Smooth hollow hub inner fade and crisp feathered outer blade tip edge.
+			var inner_fade: float = smoothstep(0.08, 0.17, r)
+			var outer_fade: float = 1.0 - smoothstep(0.94, 1.0, r)
+			# 4-blade wide swept angular motion-blur wedges (continuous unit-circle vector, zero atan seam).
+			var ux: float = dx / maxf(r, 0.001)
+			var ux2: float = ux * ux
+			var cos4: float = 8.0 * ux2 * ux2 - 8.0 * ux2 + 1.0
+			var blade_arc: float = 0.5 + 0.5 * cos4
+			# Secondary subtle 8-lobe harmonic for realistic high-RPM shutter sweep.
+			var cos8: float = 2.0 * cos4 * cos4 - 1.0
+			var shimmer: float = 0.5 + 0.5 * cos8
+			var streak_alpha: float = 0.44 + 0.44 * pow(blade_arc, 1.15) + 0.10 * shimmer
+			# Concentric motion tracks + restrained thin matte tactical blade-tip stripe (zero glow/halo).
+			var inner_ring: float = smoothstep(0.22, 0.27, r) * (1.0 - smoothstep(0.30, 0.36, r))
+			var mid_ring: float = smoothstep(0.56, 0.60, r) * (1.0 - smoothstep(0.63, 0.68, r))
+			var tip_ring: float = smoothstep(0.925, 0.945, r) * (1.0 - smoothstep(0.96, 0.98, r))
+			# Daylight-calibrated matte gunmetal-grey disc so it reads cleanly against both sky & dark buildings.
+			var base_shade: float = lerpf(0.28, 0.12, blade_arc) + mid_ring * 0.05 - inner_ring * 0.04
+			var shade_r: float = clampf(base_shade + tip_ring * 0.16, 0.08, 0.42)
+			var shade_g: float = clampf(base_shade + tip_ring * 0.15, 0.08, 0.40)
+			var shade_b: float = clampf(base_shade * 1.03 + tip_ring * 0.09, 0.09, 0.36)
+			var alpha: float = clampf(
+				inner_fade * outer_fade * (streak_alpha * 0.88 + tip_ring * 0.22 + mid_ring * 0.12),
+				0.0,
+				1.0
+			)
+			img.set_pixel(x, y, Color(shade_r, shade_g, shade_b, alpha))
+	return ImageTexture.create_from_image(img)
+
+
+func _update_rotor_blur_disc(delta: float) -> void:
+	if _rotor_blur_disc == null or not is_instance_valid(_rotor_blur_disc) or _rotor_blur_material == null:
+		return
+	var norm_speed: float = clampf(
+		(_rotor_speed_scale - rotor_blur_min_speed_scale) / maxf(rotor_blur_full_speed_scale - rotor_blur_min_speed_scale, 0.05),
+		0.0,
+		1.0
+	)
+	var target_alpha: float = norm_speed * clampf(rotor_blur_max_alpha, 0.05, 0.88)
+	var blend: float = clampf(delta * 6.0, 0.0, 1.0)
+	_rotor_blur_alpha = lerpf(_rotor_blur_alpha, target_alpha, blend)
+	_rotor_blur_material.albedo_color = Color(0.92, 0.94, 0.96, _rotor_blur_alpha)
+	_rotor_blur_disc.visible = _rotor_blur_alpha > 0.01
+
+
 func _spin_rotors(delta: float) -> void:
 	if _is_dead:
 		_rotor_speed_scale = maxf(_rotor_speed_scale - delta * 0.65, 0.0)
@@ -158,6 +314,7 @@ func _spin_rotors(delta: float) -> void:
 		var tail_step: float = (tail_rotor_rpm * TAU / 60.0) * _rotor_speed_scale * delta
 		_tail_rotor.rotate_x(tail_step)
 		_tail_rotor_total_spin_rad += absf(tail_step)
+	_update_rotor_blur_disc(delta)
 
 
 func _on_vehicle_destroyed(_killer: Node) -> void:
@@ -233,8 +390,8 @@ func _compute_ai_flight(delta: float) -> Dictionary:
 	if _ai_target != null and is_instance_valid(_ai_target):
 		var dist: float = global_position.distance_to(_ai_target.global_position)
 		if dist <= ai_engage_range + 16.0:
-			fire_primary = true
-			fire_secondary = true
+			fire_primary = primary_ammo > 0
+			fire_secondary = secondary_ammo > 0
 
 	return {
 		"desired_vel": desired_vel,
@@ -280,11 +437,14 @@ func get_muzzle_world_position() -> Vector3:
 func fire_primary_gun_or_rocket(aim_world: Vector3) -> OrdnanceProjectile:
 	if _is_dead:
 		return null
+	if primary_ammo <= 0:
+		_chaingun_cd_timer = maxf(chaingun_cooldown, 0.25)
+		_try_emit_dry_click(get_muzzle_world_position())
+		return null
 	_chaingun_cd_timer = chaingun_cooldown
 	_chaingun_burst_counter += 1
 	_shots_fired_primary += 1
-	if secondary_ammo > 0:
-		secondary_ammo = maxi(secondary_ammo - 1, 0)
+	primary_ammo = maxi(primary_ammo - 1, 0)
 
 	var origin: Vector3 = get_muzzle_world_position()
 	var dir: Vector3 = (aim_world - origin).normalized() if origin.distance_squared_to(aim_world) > 1.0 else -global_transform.basis.z.normalized()
@@ -319,10 +479,13 @@ func fire_primary_gun_or_rocket(aim_world: Vector3) -> OrdnanceProjectile:
 func fire_hellfire_missile(aim_world: Vector3, lock_target: Node3D = null) -> OrdnanceProjectile:
 	if _is_dead:
 		return null
+	if secondary_ammo <= 0:
+		_missile_cd_timer = minf(missile_cooldown, 0.35)
+		_try_emit_dry_click(get_muzzle_world_position())
+		return null
 	_missile_cd_timer = missile_cooldown
 	_shots_fired_missiles += 1
-	if primary_ammo > 0:
-		primary_ammo = maxi(primary_ammo - 1, 0)
+	secondary_ammo = maxi(secondary_ammo - 1, 0)
 
 	var origin: Vector3 = get_muzzle_world_position() + global_transform.basis.x * (1.2 if (_shots_fired_missiles % 2 == 0) else -1.2)
 	var target_pos: Vector3 = lock_target.global_position + Vector3(0.0, 1.0, 0.0) if (lock_target != null and is_instance_valid(lock_target)) else aim_world
@@ -350,3 +513,11 @@ func get_main_rotor_spin_rad() -> float:
 
 func get_tail_rotor_spin_rad() -> float:
 	return _tail_rotor_total_spin_rad
+
+
+func get_rotor_blur_disc() -> MeshInstance3D:
+	return _rotor_blur_disc
+
+
+func get_rotor_blur_alpha() -> float:
+	return _rotor_blur_alpha

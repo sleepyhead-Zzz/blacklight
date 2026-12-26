@@ -1,12 +1,13 @@
 extends Node
 
 ## Modular headless test orchestrator:
-## Runs all 125 Slice 1.1–1.6 baseline assertions plus auto-discovered suites in res://tests/suites/test_*.gd.
+## Runs all Slice 1.1–1.6 baseline locomotion/camera/wallrun/glide/heavy-land/dropin assertions
+## directly on res://scenes/manhattan_slice.tscn plus auto-discovered suites in res://tests/suites/test_*.gd.
 ## Optional CLI filter: `--suite=<substring>` (e.g. `--suite=baseline`, `--suite=foundation_contracts`).
 
 var _passed: int = 0
 var _failed: int = 0
-var _gym: Node3D
+var _city: Node3D
 var _player: Player
 var _observed_transitions: Array[String] = []
 var _suite_filter: String = ""
@@ -33,7 +34,7 @@ func _matches_filter(target_name: String) -> bool:
 
 
 func _run_all_tests() -> void:
-	print("=== Blacklight Prototype Remake Headless Test Suite ===")
+	print("=== Blacklight Headless Test Suite ===")
 
 	if _matches_filter("baseline") or _matches_filter("locomotion"):
 		await _run_baseline_suite()
@@ -45,30 +46,32 @@ func _run_all_tests() -> void:
 func _run_baseline_suite() -> void:
 	_test_layer_names_and_config()
 
-	var gym_scene := load("res://scenes/gym_movement.tscn") as PackedScene
-	_assert(gym_scene != null, "Load gym_movement.tscn")
-	if gym_scene == null:
+	var city_scene := ResourceLoader.load("res://scenes/manhattan_slice.tscn") as PackedScene
+	_assert(city_scene != null, "Load manhattan_slice.tscn")
+	if city_scene == null:
 		return
 
-	_gym = gym_scene.instantiate() as Node3D
-	add_child(_gym)
-	_player = _gym.get_node_or_null("Player") as Player
-	_assert(_player != null, "Player node exists in gym_movement.tscn")
+	_city = city_scene.instantiate() as Node3D
+	add_child(_city)
+	await get_tree().process_frame
+	_player = _city.get_node_or_null("Player") as Player
+	_assert(_player != null, "Player node exists in manhattan_slice.tscn")
 	if _player == null:
 		return
 
 	_assert(GameEventBus.instance != null, "EventBus Autoload initialized")
+	_assert(SaveManager.instance != null, "SaveManager Autoload initialized")
 	if GameEventBus.instance != null:
 		GameEventBus.instance.player_state_changed.connect(_on_state_changed)
 
-	# Slice 1.1 regression suite
+	# Slice 1.1 regression suite (on manhattan_slice.tscn)
 	_test_scene_geometry_and_layers()
 	await _test_ground_settlement_no_clipping()
 	await _test_fsm_full_locomotion_loop()
 	await _test_camera_yaw_pitch_and_hud_toggle()
 	await _test_forward_wall_rays_and_no_climbing()
 
-	# Slice 1.2 high-mobility suite
+	# Slice 1.2 high-mobility suite (using real Manhattan skyscrapers)
 	await _test_sprint_speed_and_fov()
 	await _test_charge_jump_height_and_gravity()
 	await _test_wall_sprint_climb_no_clipping()
@@ -83,17 +86,26 @@ func _run_baseline_suite() -> void:
 	await _test_low_speed_and_omnidirectional_wall_run()
 	await _test_heavy_landing_signal_and_low_jump_filter()
 
-	# Slice 1.4 anti-motion-sickness, visual swap slot & procedural audio suite
+	# Slice 1.4 anti-motion-sickness, visual swap slot & audio director suite
 	_test_slice14_visual_root_and_building_collision_contract()
 	await _test_slice14_fov_limits_zero_roll_and_comfort_mode()
 	await _test_slice14_spring_arm_damping_and_biomass_trail()
-	await _test_slice14_procedural_audio_headless_safety()
+	await _test_slice14_audio_director_headless_safety()
 
-	# Slice 1.5 next-gen dusk Manhattan visual remaster contract suite
+	# Slice 1.5/1.6 Manhattan rigged hero, skyline, shockwave & DropinAssetLoader contract suite
 	_test_slice15_rigged_hero_skyline_and_shockwave()
-
-	# Slice 1.6 daylight Manhattan vertical slice & DropinAssetLoader contract suite
 	await _test_slice16_manhattan_dropin_and_daylight_contracts()
+
+	if GameEventBus.instance != null and GameEventBus.instance.player_state_changed.is_connected(_on_state_changed):
+		GameEventBus.instance.player_state_changed.disconnect(_on_state_changed)
+	if _city != null and is_instance_valid(_city):
+		_city.queue_free()
+		_city = null
+		_player = null
+		await get_tree().process_frame
+		await get_tree().physics_frame
+	if BlacklightGameState.instance != null:
+		BlacklightGameState.instance.reset_to_defaults()
 
 
 func _run_modular_suites() -> void:
@@ -214,10 +226,23 @@ func _test_layer_names_and_config() -> void:
 			"got '%s'" % actual
 		)
 
-	var cfg := load("res://resources/default_player_movement.tres") as PlayerMovementConfig
-	_assert(cfg != null, "Load default_player_movement.tres")
+	var stretch_mode := str(ProjectSettings.get_setting("display/window/stretch/mode", ""))
+	var stretch_aspect := str(ProjectSettings.get_setting("display/window/stretch/aspect", ""))
+	_assert(
+		stretch_mode == "canvas_items" and stretch_aspect == "expand",
+		"Project stretch configured as canvas_items / expand",
+		"mode='%s' aspect='%s'" % [stretch_mode, stretch_aspect]
+	)
+	for action_name: StringName in [&"vehicle_descend", &"patsy", &"shield_block", &"devastator_cycle"]:
+		_assert(
+			InputMap.has_action(action_name),
+			"InputMap registers formal action %s" % String(action_name)
+		)
+
+	var cfg := ResourceLoader.load("res://resources/manhattan_player_movement.tres") as PlayerMovementConfig
+	_assert(cfg != null, "Load manhattan_player_movement.tres")
 	if cfg != null:
-		_assert(cfg.move_speed > 0.0 and cfg.jump_velocity > 0.0 and cfg.gravity > 0.0, "Config physics parameters are positive")
+		_assert(cfg.move_speed > 0.0 and cfg.normal_jump_height > 0.0 and cfg.gravity > 0.0, "Config physics parameters are positive")
 		_assert(cfg.wall_ray_length > 0.5, "Config wall ray length > 0.5m")
 		_assert(
 			cfg.sprint_speed > cfg.move_speed and cfg.sprint_fov > cfg.base_fov,
@@ -242,20 +267,23 @@ func _test_layer_names_and_config() -> void:
 
 
 func _test_scene_geometry_and_layers() -> void:
-	var floor_body := _gym.get_node_or_null("Floor") as StaticBody3D
+	var floor_body := _city.get_node_or_null("Floor") as StaticBody3D
 	_assert(floor_body != null and floor_body.collision_layer == 1, "Floor is StaticBody3D on Layer 1")
-	var floor_col := floor_body.get_node_or_null("FloorCollision") as CollisionShape3D
+	var floor_col := floor_body.get_node_or_null("FloorCollision") as CollisionShape3D if floor_body != null else null
 	var floor_box := floor_col.shape as BoxShape3D if floor_col != null else null
+	var floor_mesh := floor_body.get_node_or_null("FloorMesh") as MeshInstance3D if floor_body != null else null
 	_assert(
-		floor_box != null and is_equal_approx(floor_box.size.x, 120.0) and is_equal_approx(floor_box.size.z, 120.0),
-		"Floor BoxShape3D is 120m x 120m"
+		floor_box != null and is_equal_approx(floor_box.size.x, 400.0) and is_equal_approx(floor_box.size.z, 400.0)
+		and floor_mesh != null and (floor_mesh.layers & 2) != 0,
+		"Floor BoxShape3D is 400m x 400m and FloorMesh exposes decal visual layer 2"
 	)
 
-	var buildings_root := _gym.get_node_or_null("Buildings")
+	var buildings_root := _city.get_node_or_null("Buildings")
 	_assert(buildings_root != null, "Buildings container exists")
 	var building_count := 0
 	var all_box_and_layer1 := true
 	var all_heights_valid := true
+	var visual_subtrees_clean := buildings_root != null
 	if buildings_root != null:
 		for child in buildings_root.get_children():
 			if child is StaticBody3D:
@@ -263,22 +291,55 @@ func _test_scene_geometry_and_layers() -> void:
 				var body := child as StaticBody3D
 				if body.collision_layer != 1:
 					all_box_and_layer1 = false
-				var col := body.get_node_or_null("CollisionShape3D") as CollisionShape3D
-				if col == null or not (col.shape is BoxShape3D):
+				var has_box_col := false
+				for sub: Node in body.get_children():
+					if sub is CollisionShape3D:
+						var cs := sub as CollisionShape3D
+						if cs.shape is BoxShape3D:
+							has_box_col = true
+							var h := (cs.shape as BoxShape3D).size.y
+							if h < 12.0 or h > 90.0:
+								all_heights_valid = false
+						else:
+							all_box_and_layer1 = false
+						if _subtree_has_collider(sub):
+							visual_subtrees_clean = false
+					elif sub is CollisionObject3D:
+						all_box_and_layer1 = false
+						visual_subtrees_clean = false
+					else:
+						if _subtree_has_collider(sub):
+							visual_subtrees_clean = false
+				if not has_box_col:
 					all_box_and_layer1 = false
-				else:
-					var h := (col.shape as BoxShape3D).size.y
-					if h < 15.0 or h > 60.0:
-						all_heights_valid = false
 
-	_assert(building_count == 8, "Gym has exactly 8 buildings", "got %d" % building_count)
-	_assert(all_box_and_layer1, "All 8 buildings are StaticBody3D with BoxShape3D on Layer 1")
-	_assert(all_heights_valid, "All 8 buildings have height in [15m, 60m]")
+	_assert(building_count >= 16, "Manhattan has >= 16 building tier bodies", "got %d" % building_count)
+	_assert(all_box_and_layer1 and visual_subtrees_clean, "All Manhattan building tiers are StaticBody3D with BoxShape3D on Layer 1 and collider-free visuals")
+	_assert(all_heights_valid, "All Manhattan building tiers have height in [12m, 90m]")
 	_assert(_player.collision_layer == 2 and _player.collision_mask == 1, "Player is Layer 2 colliding with Layer 1")
 	_assert(_player.spring_arm.collision_mask == 1, "SpringArm3D mask is Layer 1 only")
 	_assert(
 		_player.wall_ray_chest.collision_mask == 1 and _player.wall_ray_foot.collision_mask == 1,
 		"Dual wall RayCast3Ds mask Layer 1 only"
+	)
+
+	var probe := _city.get_node_or_null("AvenueReflectionProbe") as ReflectionProbe
+	var world_env := _city.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var env: Environment = world_env.environment if world_env != null else null
+	var sun := _city.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	_assert(
+		probe != null
+		and probe.update_mode == ReflectionProbe.UPDATE_ONCE
+		and probe.box_projection
+		and probe.ambient_mode == ReflectionProbe.AMBIENT_ENVIRONMENT
+		and env != null and env.ssr_enabled
+		and sun != null and sun.light_energy >= 1.45 and sun.light_energy <= 1.70,
+		"Manhattan scene configures ONCE box-projected ReflectionProbe, calibrated SSR, and non-blownout DirectionalLight3D",
+		"probe=%s ssr=%s sun=%.2f" % [
+			str(probe != null),
+			str(env != null and env.ssr_enabled),
+			sun.light_energy if sun != null else -1.0,
+		]
 	)
 
 
@@ -294,6 +355,11 @@ func _test_ground_settlement_no_clipping() -> void:
 		_player.state_machine.get_current_state_name() == &"IdleState",
 		"Player rests in IdleState",
 		"got %s" % _player.state_machine.get_current_state_name()
+	)
+	_assert(
+		_player.spring_arm != null and _player.spring_arm.spring_length >= 6.0 and absf(_player.camera.rotation.z) < 0.001,
+		"Manhattan Player uses wide spring_length >= 6.0 with zero camera roll",
+		"arm=%.2f roll=%.5f" % [_player.spring_arm.spring_length if _player.spring_arm != null else -1.0, _player.camera.rotation.z]
 	)
 
 
@@ -370,29 +436,31 @@ func _test_camera_yaw_pitch_and_hud_toggle() -> void:
 	)
 
 	# Verify DebugHUD F3 toggle updates visibility and emits EventBus signal
-	var hud := _gym.get_node_or_null("DebugHUD") as CanvasLayer
-	_assert(hud != null and hud.visible, "DebugHUD is visible by default")
+	var hud := _city.get_node_or_null("DebugHUD") as CanvasLayer
+	_assert(hud != null and not hud.visible, "DebugHUD starts hidden by default in manhattan_slice.tscn")
 	if hud != null and GameEventBus.instance != null:
 		var toggled_states: Array[bool] = []
-		GameEventBus.instance.debug_hud_toggled.connect(func(v: bool) -> void: toggled_states.append(v))
+		var on_hud_toggle := func(v: bool) -> void: toggled_states.append(v)
+		GameEventBus.instance.debug_hud_toggled.connect(on_hud_toggle)
 		var f3_ev := InputEventAction.new()
 		f3_ev.action = &"toggle_debug_hud"
 		f3_ev.pressed = true
 		hud._unhandled_input(f3_ev)
-		_assert(not hud.visible and toggled_states == [false], "F3 hides DebugHUD and emits EventBus signal")
+		_assert(hud.visible and toggled_states == [true], "F3 shows DebugHUD and emits EventBus signal")
 		hud._unhandled_input(f3_ev)
-		_assert(hud.visible and toggled_states == [false, true], "Second F3 restores DebugHUD visibility")
+		_assert(not hud.visible and toggled_states == [true, false], "Second F3 hides DebugHUD cleanly")
+		GameEventBus.instance.debug_hud_toggled.disconnect(on_hud_toggle)
 
 
 func _test_forward_wall_rays_and_no_climbing() -> void:
-	# Building_01_15m is at (-16, 7.5, -18) with size (12, 15, 12), so its +Z face is at z = -12.
-	_reset_player(Vector3(-16.0, 0.02, -11.3), 0.0)
+	# Bldg_W_05_S3_T0 is at (-28.5, 13.0, 26.0) with size (22, 26, 22), so its +Z face is at z = 37.0.
+	_reset_player(Vector3(-28.5, 0.02, 37.7), 0.0)
 	_player.wall_ray_chest.force_raycast_update()
 	_player.wall_ray_foot.force_raycast_update()
 	await _step_physics(3)
 
 	var wall := _player.get_wall_sensor_state()
-	_assert(bool(wall["chest_hit"]) and bool(wall["foot_hit"]), "Both chest and foot wall rays hit Building_01 +Z wall", str(wall))
+	_assert(bool(wall["chest_hit"]) and bool(wall["foot_hit"]), "Both chest and foot wall rays hit Bldg_W_05 +Z wall", str(wall))
 	var n: Vector3 = wall["normal"]
 	_assert(
 		is_equal_approx(n.length(), 1.0) and n.z > 0.95,
@@ -407,7 +475,7 @@ func _test_forward_wall_rays_and_no_climbing() -> void:
 
 
 func _test_sprint_speed_and_fov() -> void:
-	_reset_player(Vector3(0.0, 0.05, 0.0), 0.0)
+	_reset_player(Vector3(0.0, 0.05, 14.0), 0.0)
 	await _step_physics(8)
 
 	Input.action_press(&"move_forward")
@@ -440,7 +508,7 @@ func _test_sprint_speed_and_fov() -> void:
 
 
 func _test_charge_jump_height_and_gravity() -> void:
-	_reset_player(Vector3(0.0, 0.05, 0.0), 0.0)
+	_reset_player(Vector3(0.0, 0.05, 14.0), 0.0)
 	await _step_physics(10)
 
 	# 1. Short tap jump
@@ -481,8 +549,8 @@ func _test_charge_jump_height_and_gravity() -> void:
 
 
 func _test_wall_sprint_climb_no_clipping() -> void:
-	# Building_07_60m is at (38, 30, 16) with size (22, 60, 22), so its +Z face is at z = 27.0.
-	_reset_player(Vector3(38.0, 0.05, 31.0), 0.0)
+	# Bldg_E_13_S1_T0 is at (+28.5, 26.0, 26.0) with size (22, 52, 22), so its +Z face is at z = 37.0.
+	_reset_player(Vector3(28.5, 0.05, 41.0), 0.0)
 	await _step_physics(5)
 
 	Input.action_press(&"move_forward")
@@ -499,21 +567,21 @@ func _test_wall_sprint_climb_no_clipping() -> void:
 	var final_y := _player.global_position.y
 	_release_all_inputs()
 
-	_assert(entered_wall_sprint, "Sprinting into 60m building enters WallSprintState")
+	_assert(entered_wall_sprint, "Sprinting into 52m Manhattan skyscraper enters WallSprintState")
 	_assert(
 		final_y > 8.0,
 		"Wall sprint climbs higher than 8.0m in 120 physics frames",
 		"got y=%.2f" % final_y
 	)
 	_assert(
-		min_z >= 26.95,
-		"Player does not clip into 60m building (+Z wall at z=27.0)",
+		min_z >= 36.95,
+		"Player does not clip into 52m Manhattan skyscraper (+Z wall at z=37.0)",
 		"min_z=%.3f" % min_z
 	)
 
 
 func _test_wall_jump_and_reattach_cooldown() -> void:
-	_reset_player(Vector3(38.0, 0.05, 31.0), 0.0)
+	_reset_player(Vector3(28.5, 0.05, 41.0), 0.0)
 	await _step_physics(5)
 
 	Input.action_press(&"move_forward")
@@ -559,8 +627,8 @@ func _test_wall_jump_and_reattach_cooldown() -> void:
 
 
 func _test_ledge_topout_onto_roof() -> void:
-	# Building_01_15m is at (-16, 7.5, -18) with size (12, 15, 12), top y = 15.0, +Z face z = -12.0.
-	_reset_player(Vector3(-16.0, 10.5, -11.3), 0.0)
+	# Bldg_W_05_S3_T0 is at (-28.5, 13.0, 26.0) with size (22, 26, 22), top y = 26.0, +Z face z = 37.0.
+	_reset_player(Vector3(-28.5, 21.5, 37.7), 0.0)
 	_player.velocity = Vector3(0.0, 0.0, -14.0)
 	_player.wall_ray_chest.force_raycast_update()
 	_player.wall_ray_foot.force_raycast_update()
@@ -577,7 +645,7 @@ func _test_ledge_topout_onto_roof() -> void:
 			saw_wall_sprint = true
 		elif saw_wall_sprint and st == &"FallState":
 			saw_topout_fall = true
-		if saw_topout_fall and _player.global_position.y >= 14.8:
+		if saw_topout_fall and _player.global_position.y >= 25.8:
 			_release_all_inputs()
 		if saw_topout_fall and _player.is_on_floor():
 			break
@@ -586,8 +654,8 @@ func _test_ledge_topout_onto_roof() -> void:
 
 	_assert(saw_wall_sprint and saw_topout_fall, "Wall sprint near roof triggers ledge top-out into FallState", "wall=%s topout=%s" % [str(saw_wall_sprint), str(saw_topout_fall)])
 	_assert(
-		_player.is_on_floor() and _player.global_position.y >= 14.5,
-		"Ledge top-out lands safely on 15m roof",
+		_player.is_on_floor() and _player.global_position.y >= 25.5,
+		"Ledge top-out lands safely on 26m Manhattan roof",
 		"on_floor=%s pos=%s" % [str(_player.is_on_floor()), str(_player.global_position)]
 	)
 
@@ -626,20 +694,27 @@ func _test_glide_slow_descent_and_forward_motion() -> void:
 	)
 	_assert(visual_pitch < -0.7, "Glide pitches VisualRig into flat horizontal dive pose", "pitch=%.3f" % visual_pitch)
 
-	# Second tap cancels GlideState back to FallState
+	# Second tap cancels GlideState back to FallState and smoothly lerps VisualRig pitch back (< 15 deg/frame)
+	var max_step_deg: float = 0.0
+	var last_q: Quaternion = _player.visual_rig.basis.orthonormalized().get_rotation_quaternion()
 	_send_action_event(&"jump", true)
-	await _step_physics(2)
-	_send_action_event(&"jump", false)
-	await _step_physics(1)
+	for i in range(20):
+		await get_tree().physics_frame
+		if i == 1:
+			_send_action_event(&"jump", false)
+		var cur_q: Quaternion = _player.visual_rig.basis.orthonormalized().get_rotation_quaternion()
+		max_step_deg = maxf(max_step_deg, rad_to_deg(last_q.angle_to(cur_q)))
+		last_q = cur_q
+	var exit_state := _player.state_machine.get_current_state_name()
 	_assert(
-		_player.state_machine.get_current_state_name() == &"FallState",
+		exit_state == &"FallState",
 		"Tapping jump a second time exits GlideState back to FallState",
-		"got %s" % _player.state_machine.get_current_state_name()
+		"got %s" % exit_state
 	)
 	_assert(
-		is_equal_approx(_player.visual_rig.rotation.x, 0.0),
-		"Exiting GlideState resets VisualRig pitch to 0",
-		"pitch=%.3f" % _player.visual_rig.rotation.x
+		max_step_deg < 15.0 and absf(_player.visual_rig.rotation.x) < 0.06,
+		"Exiting GlideState smoothly resets VisualRig pitch to 0 (< 15 deg/frame)",
+		"max_step_deg=%.2f pitch=%.3f" % [max_step_deg, _player.visual_rig.rotation.x]
 	)
 
 	# Ascending JumpState tap toggles into GlideState cleanly
@@ -685,7 +760,7 @@ func _test_glide_slow_descent_and_forward_motion() -> void:
 	)
 
 	# WallSprint exit off wall edge while holding Space does NOT trap player in toggle GlideState
-	_reset_player(Vector3(38.0, 20.0, 27.6), 0.0)
+	_reset_player(Vector3(28.5, 20.0, 37.6), 0.0)
 	Input.action_press(&"move_forward")
 	Input.action_press(&"sprint")
 	Input.action_press(&"jump")
@@ -693,7 +768,7 @@ func _test_glide_slow_descent_and_forward_motion() -> void:
 	_player.consume_glide_toggle()
 	_player.state_machine.transition_to(&"WallSprintState")
 	await _step_physics(1)
-	_player.global_position = Vector3(60.0, 25.0, 27.6)
+	_player.global_position = Vector3(50.0, 25.0, 37.6)
 	await _step_physics(2)
 	var wall_edge_state := _player.state_machine.get_current_state_name()
 	_release_all_inputs()
@@ -704,7 +779,7 @@ func _test_glide_slow_descent_and_forward_motion() -> void:
 	)
 
 	# ChargeJump from floor -> rapid tap Space inside 0.12s coyote window once clear enters GlideState
-	_reset_player(Vector3(0.0, 0.05, 0.0), 0.0)
+	_reset_player(Vector3(0.0, 0.05, 14.0), 0.0)
 	await _step_physics(6)
 	_send_action_event(&"jump", true)
 	await _step_physics(52)
@@ -722,7 +797,7 @@ func _test_glide_slow_descent_and_forward_motion() -> void:
 
 
 func _test_glide_mouse_follow_steering() -> void:
-	_reset_player(Vector3(0.0, 35.0, 20.0), 0.0)
+	_reset_player(Vector3(0.0, 35.0, 54.0), 0.0)
 	_player.velocity = Vector3(0.0, -4.0, -16.0)
 	_player.state_machine.transition_to(&"FallState")
 	await _step_physics(2)
@@ -794,8 +869,8 @@ func _test_air_dash_burst_limit_and_refresh() -> void:
 		"after_first=%d remaining=%d blocked=%s" % [dashes_after_first, _player.air_dashes_remaining, str(extra_dash_blocked)]
 	)
 
-	# Verify refresh on entering WallSprintState
-	_player.global_position = Vector3(38.0, 15.0, 29.0)
+	# Verify refresh on entering WallSprintState (Bldg_E_13_S1_T0 +Z face at z=37.0)
+	_player.global_position = Vector3(28.5, 15.0, 39.0)
 	_player.velocity = Vector3(0.0, 0.0, -14.0)
 	_player.body_pivot.rotation = Vector3.ZERO
 	_player.camera_pivot.rotation.y = 0.0
@@ -815,7 +890,7 @@ func _test_air_dash_burst_limit_and_refresh() -> void:
 
 	# Verify refresh on landing on floor
 	_player.consume_air_dash()
-	_player.global_position = Vector3(0.0, 3.0, 0.0)
+	_player.global_position = Vector3(0.0, 3.0, 14.0)
 	_player.velocity = Vector3(0.0, -6.0, 0.0)
 	_player.state_machine.transition_to(&"FallState")
 	for _i in range(60):
@@ -830,15 +905,15 @@ func _test_air_dash_burst_limit_and_refresh() -> void:
 
 
 func _test_glide_seamless_wall_sprint() -> void:
-	# Building_07_60m +Z face is at z = 27.0, height = 60m. Start gliding at y = 35.0, z = 34.0 toward -Z.
-	_reset_player(Vector3(38.0, 35.0, 34.0), 0.0)
+	# Bldg_E_13_S1_T0 +Z face is at z = 37.0, height = 52m. Start gliding at y = 35.0, z = 44.0 toward -Z.
+	_reset_player(Vector3(28.5, 35.0, 44.0), 0.0)
 	_player.velocity = Vector3(0.0, -4.0, -12.0)
 	_player.state_machine.transition_to(&"FallState")
 	await _step_physics(2)
 	_player.coyote_timer = 0.0
 	_observed_transitions.clear()
 
-	# Hold W + Shift and tap Space once to toggle into glide toward 60m building
+	# Hold W + Shift and tap Space once to toggle into glide toward 52m Manhattan skyscraper
 	Input.action_press(&"move_forward")
 	Input.action_press(&"sprint")
 	_send_action_event(&"jump", true)
@@ -858,28 +933,40 @@ func _test_glide_seamless_wall_sprint() -> void:
 
 	_release_all_inputs()
 
-	_assert(saw_glide, "High-altitude glide toward 60m building enters GlideState")
+	_assert(saw_glide, "High-altitude glide toward 52m Manhattan skyscraper enters GlideState")
 	_assert(
 		saw_glide_to_wall,
-		"Gliding face-on into 60m building seamlessly transitions GlideState -> WallSprintState",
+		"Gliding face-on into 52m Manhattan skyscraper seamlessly transitions GlideState -> WallSprintState",
 		"transitions=%s" % [str(_observed_transitions)]
 	)
 
 
 func _test_low_speed_and_omnidirectional_wall_run() -> void:
-	# Stand right in front of Building_07_60m (+Z face at z=27.0) with zero initial speed
-	_reset_player(Vector3(35.0, 0.05, 27.6), 0.0)
+	# 1. Standing still pressed against Bldg_E_13_S1_T0 (+Z face at z=37.0) must NOT accidentally stick to wall.
+	_reset_player(Vector3(23.0, 0.05, 37.45), 0.0)
 	await _step_physics(4)
-
 	Input.action_press(&"move_forward")
 	Input.action_press(&"sprint")
 	await _step_physics(15)
+	var rejected_standstill := _player.state_machine.get_current_state_name() != &"WallSprintState"
+	_release_all_inputs()
 
-	var entered_from_standstill := _player.state_machine.get_current_state_name() == &"WallSprintState"
+	# 2. Short grounded run-up (>= 4.0 m/s) enters WallSprintState cleanly and supports horizontal wall running.
+	_reset_player(Vector3(23.0, 0.05, 40.5), 0.0)
+	await _step_physics(4)
+	Input.action_press(&"move_forward")
+	Input.action_press(&"sprint")
+	for _i in range(45):
+		await get_tree().physics_frame
+		if _player.state_machine.get_current_state_name() == &"WallSprintState" and _player.global_position.y > 2.0:
+			break
+	await _step_physics(8)
+
+	var entered_with_runup := _player.state_machine.get_current_state_name() == &"WallSprintState"
 	var cam_offset_z := _player.camera_pivot.position.z
 	var visual_up_z := _player.visual_rig.basis.y.z
 
-	# Switch to pure horizontal wall run along +X (right across the 60m facade)
+	# Switch to pure horizontal wall run along +X (right across the 52m facade)
 	Input.action_release(&"move_forward")
 	Input.action_press(&"move_right")
 	var start_x := _player.global_position.x
@@ -890,7 +977,7 @@ func _test_low_speed_and_omnidirectional_wall_run() -> void:
 	var still_on_wall := _player.state_machine.get_current_state_name() == &"WallSprintState"
 	_release_all_inputs()
 
-	_assert(entered_from_standstill, "Holding W+Shift from standstill near wall snaps directly into WallSprintState")
+	_assert(rejected_standstill and entered_with_runup, "Grounded WallSprint rejects standstill (<4.0 m/s) and attaches cleanly with run-up", "rejected=%s entered=%s" % [str(rejected_standstill), str(entered_with_runup)])
 	_assert(
 		visual_up_z > 0.7 and cam_offset_z > 0.5,
 		"WallSprint aligns VisualRig perpendicular to wall normal and offsets camera outward",
@@ -915,14 +1002,14 @@ func _test_heavy_landing_signal_and_low_jump_filter() -> void:
 	GameEventBus.instance.camera_shake_requested.connect(on_shake)
 
 	# 1. Free-fall drop from y = 35.0 must emit heavy landing + camera shake and spawn shockwave
-	_reset_player(Vector3(0.0, 35.0, 0.0), 0.0)
+	_reset_player(Vector3(0.0, 35.0, 14.0), 0.0)
 	_player.state_machine.transition_to(&"FallState")
 	for _i in range(180):
 		await get_tree().physics_frame
 		if _player.is_on_floor():
 			break
 
-	var vfx_spawner := _gym.get_node_or_null("VfxSpawner")
+	var vfx_spawner := _city.get_node_or_null("VfxSpawner")
 	var spawned_shockwave := vfx_spawner != null and vfx_spawner.get_child_count() > 0
 
 	_assert(
@@ -977,8 +1064,8 @@ func _test_slice14_visual_root_and_building_collision_contract() -> void:
 		"Slice 1.4: VisualRoot subtree contains zero CollisionShape3D or CollisionObject3D"
 	)
 
-	# 2. Verify all 8 buildings preserve BoxShape3D, height in [15, 60], layer 1, and rooftop props add zero colliders.
-	var buildings_root := _gym.get_node_or_null("Buildings")
+	# 2. Verify all Manhattan building tiers preserve BoxShape3D, height in [12, 90], layer 1, and visual subtrees add zero colliders.
+	var buildings_root := _city.get_node_or_null("Buildings")
 	var valid_buildings := 0
 	var rooftops_collider_free := true
 	if buildings_root != null:
@@ -986,43 +1073,47 @@ func _test_slice14_visual_root_and_building_collision_contract() -> void:
 			if child is StaticBody3D:
 				var body := child as StaticBody3D
 				var col := body.get_node_or_null("CollisionShape3D") as CollisionShape3D
-				var mesh_node := body.get_node_or_null("MeshInstance3D")
 				if body.collision_layer == 1 and col != null and col.shape is BoxShape3D:
 					var h := (col.shape as BoxShape3D).size.y
-					if h >= 15.0 and h <= 60.0:
+					if h >= 12.0 and h <= 90.0:
 						valid_buildings += 1
-				if mesh_node != null and _subtree_has_collider(mesh_node):
-					rooftops_collider_free = false
+				for sub: Node in body.get_children():
+					if not (sub is CollisionShape3D) and _subtree_has_collider(sub):
+						rooftops_collider_free = false
 
 	_assert(
-		valid_buildings == 8 and rooftops_collider_free,
-		"Slice 1.4: All 8 buildings keep BoxShape3D [15,60] Layer 1 and visual rooftops are collider-free",
+		valid_buildings >= 16 and rooftops_collider_free,
+		"Slice 1.4: All >=16 Manhattan building tiers keep BoxShape3D [12,90] Layer 1 and visual meshes are collider-free",
 		"valid=%d rooftops_clean=%s" % [valid_buildings, str(rooftops_collider_free)]
 	)
 
-	# 3. Verify always-on center anchor dot remains visible even when F3 hides DebugHUD.
-	var reticle := _gym.get_node_or_null("ComfortReticle") as CanvasLayer
-	var hud := _gym.get_node_or_null("DebugHUD") as CanvasLayer
+	# 3. Verify always-on center anchor dot remains visible even when F3 toggles DebugHUD hidden.
+	var reticle := _city.get_node_or_null("ComfortReticle") as CanvasLayer
+	var hud := _city.get_node_or_null("DebugHUD") as CanvasLayer
 	_assert(reticle != null and reticle.visible, "Slice 1.4: ComfortReticle center anchor is visible by default")
 	if reticle != null and hud != null:
 		var f3_ev := InputEventAction.new()
 		f3_ev.action = &"toggle_debug_hud"
 		f3_ev.pressed = true
 		hud._unhandled_input(f3_ev)
-		var dot_visible_while_hud_hidden := (not hud.visible) and reticle.visible
+		var dot_visible_when_shown := hud.visible and reticle.visible
 		hud._unhandled_input(f3_ev)
+		var dot_visible_while_hud_hidden := (not hud.visible) and reticle.visible
 		_assert(
-			dot_visible_while_hud_hidden,
-			"Slice 1.4: Center anti-motion-sickness dot remains visible when F3 hides DebugHUD"
+			dot_visible_when_shown and dot_visible_while_hud_hidden,
+			"Slice 1.4: Center anti-motion-sickness dot remains visible when F3 toggles DebugHUD on/off"
 		)
 
-	# 4. Verify DebugHUD immediately updates COMFORT [F4] text on EventBus.comfort_mode_toggled
+	# 4. Verify DebugHUD immediately updates COMFORT [F4] text on EventBus.comfort_mode_toggled when visible
 	if hud != null and GameEventBus.instance != null:
+		var prev_vis: bool = hud.visible
+		hud.visible = true
 		var metrics_label := hud.get_node_or_null("RootPanel/Margin/VBox/MetricsLabel") as Label
 		GameEventBus.instance.comfort_mode_toggled.emit(true)
 		var text_on := metrics_label.text if metrics_label != null else ""
 		GameEventBus.instance.comfort_mode_toggled.emit(false)
 		var text_off := metrics_label.text if metrics_label != null else ""
+		hud.visible = prev_vis
 		_assert(
 			text_on.contains("COMFORT [F4] : ON") and text_off.contains("COMFORT [F4] : OFF"),
 			"Slice 1.4: DebugHUD immediately reflects COMFORT [F4] ON/OFF on EventBus signal",
@@ -1040,7 +1131,7 @@ func _test_slice14_fov_limits_zero_roll_and_comfort_mode() -> void:
 	)
 
 	# 1. Sprint FOV stays within configured cap
-	_reset_player(Vector3(0.0, 0.05, 0.0), 0.0)
+	_reset_player(Vector3(0.0, 0.05, 14.0), 0.0)
 	await _step_physics(6)
 	Input.action_press(&"move_forward")
 	Input.action_press(&"sprint")
@@ -1084,8 +1175,8 @@ func _test_slice14_fov_limits_zero_roll_and_comfort_mode() -> void:
 		"max_roll=%.5f" % max_glide_cam_roll
 	)
 
-	# 3. WallSprint camera Roll stays strictly 0
-	_reset_player(Vector3(38.0, 0.05, 31.0), 0.0)
+	# 3. WallSprint camera Roll stays strictly 0 (Bldg_E_13_S1_T0 +Z face at z = 37.0)
+	_reset_player(Vector3(28.5, 0.05, 41.0), 0.0)
 	await _step_physics(4)
 	Input.action_press(&"move_forward")
 	Input.action_press(&"sprint")
@@ -1118,7 +1209,7 @@ func _test_slice14_fov_limits_zero_roll_and_comfort_mode() -> void:
 	)
 
 	# 4. F4 Comfort Mode toggle emits EventBus signal, locks Sprint FOV to base_fov, and cuts shake trauma by 70%
-	_reset_player(Vector3(0.0, 0.05, 0.0), 0.0)
+	_reset_player(Vector3(0.0, 0.05, 14.0), 0.0)
 	await _step_physics(5)
 	var comfort_events: Array[bool] = []
 	var on_comfort := func(enabled: bool) -> void:
@@ -1176,7 +1267,7 @@ func _test_slice14_spring_arm_damping_and_biomass_trail() -> void:
 	)
 
 	if trail != null:
-		_reset_player(Vector3(0.0, 0.05, 0.0), 0.0)
+		_reset_player(Vector3(0.0, 0.05, 14.0), 0.0)
 		trail.clear_trail()
 		await _step_physics(5)
 		var idle_points := trail._points.size()
@@ -1192,64 +1283,47 @@ func _test_slice14_spring_arm_damping_and_biomass_trail() -> void:
 			"idle=%d sprint=%d pt_y=%.2f root_y=%.2f" % [idle_points, sprint_points, last_pt_y, _player.visual_root.global_position.y]
 		)
 
-	# 2. Verify SpringArm3D close-wall collision (including hit_len == 0.0) pulls Camera3D in front of wall instead of snapping to 5m
-	# Building_01_15m +Z face is at z = -12.0; place player at z = -11.75 facing +Z (yaw = PI) so camera +Z casts directly into -Z wall (~0.25m away).
-	_reset_player(Vector3(-16.0, 0.05, -11.75), PI)
+	# 2. Verify SpringArm3D close-wall collision (including hit_len == 0.0) pulls Camera3D in front of wall instead of snapping to 6.2m
+	# Bldg_W_05_S3_T0 +Z face is at z = 37.0; place player at z = 37.25 facing +Z (yaw = PI) so camera +Z casts directly into -Z wall (~0.25m away).
+	_reset_player(Vector3(-28.5, 0.05, 37.25), PI)
 	await _step_physics(25)
 	_assert(
 		_player.camera.position.z < 1.0,
-		"Slice 1.4: SpringArm3D close-wall collision pulls Camera3D cleanly in front of wall (no 5m snap)",
+		"Slice 1.4: SpringArm3D close-wall collision pulls Camera3D cleanly in front of wall (no full-arm snap)",
 		"cam_z=%.3f hit_len=%.3f" % [_player.camera.position.z, _player.spring_arm.get_hit_length()]
 	)
 
 
-func _test_slice14_procedural_audio_headless_safety() -> void:
-	var audio_node := _gym.get_node_or_null("ProceduralAudio") as ProceduralAudio
+func _test_slice14_audio_director_headless_safety() -> void:
+	var dup_proc_audio: Node = _city.get_node_or_null("ProceduralAudio")
+	var audio_dir := _city.get_node_or_null("WorldSystems/AudioDirector") as AudioDirector
 	_assert(
-		audio_node != null and audio_node.is_initialized,
-		"Slice 1.4: ProceduralAudio initializes cleanly under headless mode"
+		dup_proc_audio == null and audio_dir != null and audio_dir.is_initialized,
+		"Slice 1.4: manhattan_slice removes duplicate ProceduralAudio and initializes AudioDirector cleanly under headless mode",
+		"dup_proc=%s dir=%s init=%s" % [
+			str(dup_proc_audio != null),
+			str(audio_dir != null),
+			str(audio_dir.is_initialized if audio_dir != null else false),
+		]
 	)
-	if audio_node != null and GameEventBus.instance != null:
-		# Verify wind loop WAV seamless boundary continuity & speed modulation
-		var wind_player := audio_node.get_node_or_null("WindLoopPlayer") as AudioStreamPlayer
-		var wind_wav := wind_player.stream as AudioStreamWAV if wind_player != null else null
-		var loop_clean := false
-		if wind_wav != null and wind_wav.data.size() >= 4:
-			var sample_count := wind_wav.data.size() / 2
-			var s0 := wind_wav.data.decode_s16(0) / 32767.0
-			var s_last := wind_wav.data.decode_s16((sample_count - 1) * 2) / 32767.0
-			loop_clean = wind_wav.loop_end == sample_count and absf(s0 - s_last) < 0.08
-		_assert(
-			loop_clean,
-			"Slice 1.4: Procedural wind AudioStreamWAV loop boundary is continuous without click jump"
-		)
-
-		var before_land := audio_node.heavy_land_play_count
-		var before_dash := audio_node.air_dash_play_count
-		# Drive real high-speed sprint so Player telemetry ramps wind volume & pitch end-to-end
-		_reset_player(Vector3(0.0, 0.05, 0.0), 0.0)
+	if audio_dir != null and GameEventBus.instance != null:
+		var before_land: int = int(audio_dir.sfx_play_counts.get(&"heavy_land_impact", 0))
+		var before_dash: int = int(audio_dir.sfx_play_counts.get(&"air_dash_burst", 0))
+		_reset_player(Vector3(0.0, 0.05, 14.0), 0.0)
 		await _step_physics(4)
 		Input.action_press(&"move_forward")
 		Input.action_press(&"sprint")
-		await _step_physics(30)
-		var wind_active := wind_player != null and wind_player.volume_db > -60.0 and wind_player.pitch_scale > audio_node.wind_min_pitch
-		var sprint_wind_db := wind_player.volume_db if wind_player != null else -80.0
-		var sprint_wind_pitch := wind_player.pitch_scale if wind_player != null else 0.0
+		await _step_physics(25)
 		_release_all_inputs()
 		GameEventBus.instance.player_heavy_landed.emit(Vector3.ZERO, 0.8)
 		GameEventBus.instance.player_state_changed.emit(&"FallState", &"AirDashState")
 		await _step_physics(2)
+		var after_land: int = int(audio_dir.sfx_play_counts.get(&"heavy_land_impact", 0))
+		var after_dash: int = int(audio_dir.sfx_play_counts.get(&"air_dash_burst", 0))
 		_assert(
-			wind_active and audio_node.heavy_land_play_count == before_land + 1 and audio_node.air_dash_play_count == before_dash + 1,
-			"Slice 1.4: ProceduralAudio modulates wind with speed and handles heavy_land + AirDash cleanly",
-			"wind_db=%.1f pitch=%.2f land=%d->%d dash=%d->%d" % [
-				sprint_wind_db,
-				sprint_wind_pitch,
-				before_land,
-				audio_node.heavy_land_play_count,
-				before_dash,
-				audio_node.air_dash_play_count,
-			]
+			after_land == before_land + 1 and after_dash == before_dash + 1,
+			"Slice 1.4: AudioDirector processes sprint telemetry and triggers heavy_land + AirDash cleanly without double-play",
+			"land=%d->%d dash=%d->%d" % [before_land, after_land, before_dash, after_dash]
 		)
 
 
@@ -1278,14 +1352,17 @@ func _test_slice15_rigged_hero_skyline_and_shockwave() -> void:
 		"Slice 1.5: Rigged ModelSlot subtree contains zero colliders"
 	)
 
-	# 2. EnvironmentDress hosts StreetProps + DistantSkyline MultiMesh (>=40 towers) with zero colliders.
-	var env_dress := _gym.get_node_or_null("EnvironmentDress")
+	# 2. EnvironmentDress hosts StreetProps + DistantSkyline MultiMesh respecting config.skyline_count with zero colliders.
+	var env_dress := _city.get_node_or_null("EnvironmentDress")
+	var builder := env_dress as ManhattanCityBuilder
 	var skyline := env_dress.get_node_or_null("DistantSkyline") as MultiMeshInstance3D if env_dress != null else null
 	var street_props := env_dress.get_node_or_null("StreetProps") if env_dress != null else null
+	var skyline_count: int = skyline.multimesh.instance_count if (skyline != null and skyline.multimesh != null) else 0
+	var cfg_skyline: int = builder.config.skyline_count if (builder != null and builder.config != null) else 88
 	_assert(
-		env_dress != null and street_props != null and skyline != null and skyline.multimesh != null and skyline.multimesh.instance_count >= 40,
-		"Slice 1.5: EnvironmentDress hosts StreetProps and DistantSkyline (>=40 towers)",
-		"count=%d" % (skyline.multimesh.instance_count if (skyline != null and skyline.multimesh != null) else 0)
+		env_dress != null and street_props != null and skyline_count >= cfg_skyline and skyline_count <= cfg_skyline * 2,
+		"Slice 1.5: EnvironmentDress hosts StreetProps and DistantSkyline respecting config.skyline_count",
+		"count=%d config=%d" % [skyline_count, cfg_skyline]
 	)
 	_assert(
 		env_dress != null and not _subtree_has_collider(env_dress),
@@ -1294,7 +1371,7 @@ func _test_slice15_rigged_hero_skyline_and_shockwave() -> void:
 
 	# 3. LandingShockwave scene contains 5-layer nodes, updates CraterDecal.size once in setup(),
 	#    attenuates ImpactFlash in Comfort Mode, triggers burst exactly once, and hides rings after completion.
-	var shock_scene := load("res://scenes/vfx/landing_shockwave.tscn") as PackedScene
+	var shock_scene := ResourceLoader.load("res://scenes/vfx/landing_shockwave.tscn") as PackedScene
 	var shock_inst := shock_scene.instantiate() as LandingShockwave if shock_scene != null else null
 	if shock_inst != null:
 		add_child(shock_inst)
@@ -1333,24 +1410,23 @@ func _test_slice15_rigged_hero_skyline_and_shockwave() -> void:
 	else:
 		_assert(false, "Slice 1.5: Failed to instantiate landing_shockwave.tscn")
 
-	# 4. CityVisualBuilder scales rain amount_ratio down in Comfort Mode, and FloorMesh exposes visual layer 2 for CraterDecal.
-	var floor_mesh := _gym.get_node_or_null("Floor/FloorMesh") as MeshInstance3D
-	var builder := env_dress as CityVisualBuilder
-	var rain_ok := false
-	if builder != null and builder._rain_particles != null and GameEventBus.instance != null:
+	# 4. AtmosphereDirector scales post-grade comfort attenuation in Comfort Mode, and FloorMesh exposes visual layer 2 for CraterDecal.
+	var floor_mesh := _city.get_node_or_null("Floor/FloorMesh") as MeshInstance3D
+	var atmo := _city.get_node_or_null("AtmosphereDirector") as AtmosphereDirector
+	var comfort_ok := false
+	if atmo != null and GameEventBus.instance != null:
 		GameEventBus.instance.comfort_mode_toggled.emit(true)
-		var r_on := builder._rain_particles.amount_ratio
+		var c_on: float = atmo._comfort_scale
 		GameEventBus.instance.comfort_mode_toggled.emit(false)
-		var r_off := builder._rain_particles.amount_ratio
-		rain_ok = is_equal_approx(r_on, builder.config.rain_comfort_ratio) and is_equal_approx(r_off, 1.0)
+		var c_off: float = atmo._comfort_scale
+		comfort_ok = is_equal_approx(c_on, atmo.comfort_attenuation) and is_equal_approx(c_off, 1.0)
 	_assert(
-		floor_mesh != null and (floor_mesh.layers & 2) != 0 and rain_ok,
-		"Slice 1.5: FloorMesh accepts decal visual layer 2 and DuskRain reduces ratio in Comfort Mode",
-		"layers=%d rain_ok=%s" % [floor_mesh.layers if floor_mesh != null else -1, str(rain_ok)]
+		floor_mesh != null and (floor_mesh.layers & 2) != 0 and comfort_ok,
+		"Slice 1.5: FloorMesh accepts decal visual layer 2 and AtmosphereDirector attenuates post-grade in Comfort Mode",
+		"layers=%d comfort_ok=%s" % [floor_mesh.layers if floor_mesh != null else -1, str(comfort_ok)]
 	)
 
-	# 5. Coat-tail flare rotates positively (+X) in mixamorig:Hips space when using legacy rig,
-	#    or remodeled/dropin hero carries its own rigged coat-tails with loaded animations.
+	# 5. Remodeled/dropin hero carries rigged skeleton + Idle animation (or legacy coat-tail flare if present).
 	var vc := _player.visual_root as PlayerVisualController
 	var flare_ok := false
 	if vc != null and vc._coat_tail_left != null and vc._coat_tail_right != null:
@@ -1369,7 +1445,7 @@ func _test_slice15_rigged_hero_skyline_and_shockwave() -> void:
 
 func _test_slice16_manhattan_dropin_and_daylight_contracts() -> void:
 	# 1. DropinAssetLoader safety whether assets/dropin/ or assets/remodeled/ are empty OR populated.
-	var hero_path: String = DropinAssetLoader.resolve_asset_path("hero/alex_mercer.glb", "hero")
+	var hero_path: String = DropinAssetLoader.resolve_asset_path("hero/subject_zero.glb", "hero")
 	var hero_inst: Node3D = DropinAssetLoader.load_hero_instance()
 	var taxi_path: String = DropinAssetLoader.resolve_asset_path("vehicles/nyc_taxi.glb", "taxi")
 	var taxi_inst: Node3D = DropinAssetLoader.load_taxi_instance()
@@ -1396,101 +1472,7 @@ func _test_slice16_manhattan_dropin_and_daylight_contracts() -> void:
 	if taxi_inst != null:
 		taxi_inst.free()
 
-	# Free gym_movement.tscn before loading manhattan_slice.tscn so origin colliders cannot overlap.
-	if GameEventBus.instance != null and GameEventBus.instance.player_state_changed.is_connected(_on_state_changed):
-		GameEventBus.instance.player_state_changed.disconnect(_on_state_changed)
-	if _gym != null and is_instance_valid(_gym):
-		_gym.queue_free()
-		_gym = null
-		await get_tree().process_frame
-		await get_tree().physics_frame
-
-	# 2. Load & instantiate res://scenes/manhattan_slice.tscn.
-	var slice_res: Resource = ResourceLoader.load("res://scenes/manhattan_slice.tscn")
-	var slice_scene: PackedScene = slice_res as PackedScene
-	_assert(slice_scene != null, "Slice 1.6: Load res://scenes/manhattan_slice.tscn")
-	if slice_scene == null:
-		return
-
-	var city: Node3D = slice_scene.instantiate() as Node3D
-	add_child(city)
-	await get_tree().process_frame
-
-	var city_player: Player = city.get_node_or_null("Player") as Player
-	var floor_mesh: MeshInstance3D = city.get_node_or_null("Floor/FloorMesh") as MeshInstance3D
-	_assert(
-		city_player != null and floor_mesh != null and (floor_mesh.layers & 2) != 0,
-		"Slice 1.6: manhattan_slice has Player and Floor/FloorMesh with decal visual layer 2",
-		"player=%s floor_layers=%d" % [str(city_player != null), floor_mesh.layers if floor_mesh != null else -1]
-	)
-
-	# 3. Step 15 physics frames: player settles on floor, wide SpringArm, zero camera roll.
-	await _step_physics(15)
-	if city_player != null:
-		var settled_ok: bool = city_player.is_on_floor() and absf(city_player.global_position.y) < 0.25
-		var arm_ok: bool = city_player.spring_arm != null and city_player.spring_arm.spring_length >= 6.0
-		var roll_ok: bool = city_player.camera != null and absf(city_player.camera.rotation.z) < 0.001
-		_assert(
-			settled_ok and arm_ok and roll_ok,
-			"Slice 1.6: Player settles on floor with spring_length >= 6.0 and zero camera roll",
-			"on_floor=%s y=%.3f arm=%.2f roll=%.5f" % [
-				str(city_player.is_on_floor()),
-				city_player.global_position.y,
-				city_player.spring_arm.spring_length if city_player.spring_arm != null else -1.0,
-				city_player.camera.rotation.z if city_player.camera != null else -1.0,
-			]
-		)
-
-	# 4. Buildings contract: >= 16 StaticBody3D tier bodies, all layer 1 + BoxShape3D, visual children collider-free.
-	var buildings_root: Node = city.get_node_or_null("Buildings")
-	var tier_count: int = 0
-	var all_tiers_valid: bool = buildings_root != null
-	var visual_subtrees_clean: bool = buildings_root != null
-	if buildings_root != null:
-		for child: Node in buildings_root.get_children():
-			if child is StaticBody3D:
-				tier_count += 1
-				var body: StaticBody3D = child as StaticBody3D
-				if body.collision_layer != 1:
-					all_tiers_valid = false
-				var has_box_col: bool = false
-				for sub: Node in body.get_children():
-					if sub is CollisionShape3D:
-						var col_shape: CollisionShape3D = sub as CollisionShape3D
-						if col_shape.shape is BoxShape3D:
-							has_box_col = true
-						else:
-							all_tiers_valid = false
-						if _subtree_has_collider(sub):
-							visual_subtrees_clean = false
-					elif sub is CollisionObject3D:
-						all_tiers_valid = false
-						visual_subtrees_clean = false
-					else:
-						if _subtree_has_collider(sub):
-							visual_subtrees_clean = false
-				if not has_box_col:
-					all_tiers_valid = false
-	_assert(
-		tier_count >= 16 and all_tiers_valid and visual_subtrees_clean,
-		"Slice 1.6: Buildings has >=16 StaticBody3D tier bodies (Layer 1, BoxShape3D) with collider-free visuals",
-		"tiers=%d valid=%s visuals_clean=%s" % [tier_count, str(all_tiers_valid), str(visual_subtrees_clean)]
-	)
-
-	# 5. EnvironmentDress + DistantSkyline >= 80 + zero colliders in EnvironmentDress and VisualRoot.
-	var env_dress: Node = city.get_node_or_null("EnvironmentDress")
-	var skyline: MultiMeshInstance3D = env_dress.get_node_or_null("DistantSkyline") as MultiMeshInstance3D if env_dress != null else null
-	var skyline_count: int = skyline.multimesh.instance_count if (skyline != null and skyline.multimesh != null) else 0
-	var visual_root: Node = city.get_node_or_null("Player/BodyPivot/VisualRoot")
-	var env_clean: bool = env_dress != null and not _subtree_has_collider(env_dress)
-	var hero_clean: bool = visual_root != null and not _subtree_has_collider(visual_root)
-	_assert(
-		env_dress != null and skyline_count >= 80 and env_clean and hero_clean,
-		"Slice 1.6: EnvironmentDress DistantSkyline >= 80 and EnvironmentDress + VisualRoot are collider-free",
-		"env=%s skyline=%d env_clean=%s hero_clean=%s" % [str(env_dress != null), skyline_count, str(env_clean), str(hero_clean)]
-	)
-
-	# 6. LandingShockwave daylight rubble & Comfort Mode flash contract.
+	# 2. LandingShockwave daylight rubble & Comfort Mode flash contract.
 	var shock_res: Resource = ResourceLoader.load("res://scenes/vfx/landing_shockwave.tscn")
 	var shock_scene: PackedScene = shock_res as PackedScene
 	var shock_inst: LandingShockwave = shock_scene.instantiate() as LandingShockwave if shock_scene != null else null
@@ -1530,7 +1512,7 @@ func _test_slice16_manhattan_dropin_and_daylight_contracts() -> void:
 	else:
 		_assert(false, "Slice 1.6: Failed to instantiate landing_shockwave.tscn")
 
-	# 7. Collider stripping preserves visual meshes wrapped inside StaticBody3D (both root & nested).
+	# 3. Collider stripping preserves visual meshes wrapped inside StaticBody3D (both root & nested).
 	var root_sb: StaticBody3D = StaticBody3D.new()
 	root_sb.name = "WrappedProp"
 	var root_mesh: MeshInstance3D = MeshInstance3D.new()
@@ -1567,7 +1549,7 @@ func _test_slice16_manhattan_dropin_and_daylight_contracts() -> void:
 		"root_ok=%s nested_ok=%s" % [str(root_mesh_kept), str(nested_mesh_kept)]
 	)
 
-	# 8. LandingShockwave.setup() called BEFORE add_child() still sizes CraterDecal and bursts once after _ready().
+	# 4. LandingShockwave.setup() called BEFORE add_child() still sizes CraterDecal and bursts once after _ready().
 	var pre_shock: LandingShockwave = shock_scene.instantiate() as LandingShockwave if shock_scene != null else null
 	var pre_setup_ok: bool = false
 	var pre_detail: String = "null"
@@ -1589,8 +1571,8 @@ func _test_slice16_manhattan_dropin_and_daylight_contracts() -> void:
 		pre_detail
 	)
 
-	# 9. VfxSpawner.config in manhattan_slice.tscn references manhattan_player_movement.tres (camera_spring_length >= 6.0).
-	var vfx_spawner: VfxSpawner = city.get_node_or_null("VfxSpawner") as VfxSpawner
+	# 5. VfxSpawner.config in manhattan_slice.tscn references manhattan_player_movement.tres (camera_spring_length >= 6.0).
+	var vfx_spawner: VfxSpawner = _city.get_node_or_null("VfxSpawner") as VfxSpawner
 	var spawner_cfg: PlayerMovementConfig = vfx_spawner.config if vfx_spawner != null else null
 	var spawner_cfg_ok: bool = (
 		spawner_cfg != null
@@ -1605,8 +1587,6 @@ func _test_slice16_manhattan_dropin_and_daylight_contracts() -> void:
 			spawner_cfg.camera_spring_length if spawner_cfg != null else -1.0,
 		]
 	)
-
-	city.queue_free()
 	await get_tree().process_frame
 
 

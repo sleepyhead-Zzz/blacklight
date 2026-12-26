@@ -24,6 +24,9 @@ var _throw_hit_ids: Dictionary = {}
 var _saved_collision_layer: int = 32
 var _saved_collision_mask: int = 37
 var _is_destroyed: bool = false
+var _proximity_shape: SphereShape3D = null
+var _proximity_query: PhysicsShapeQueryParameters3D = null
+var _proximity_shape_alloc_count: int = 0
 
 
 func _ready() -> void:
@@ -36,7 +39,36 @@ func _ready() -> void:
 	add_to_group(&"damageable")
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
+	_ensure_proximity_query()
 	_mount_visual_if_needed()
+
+
+func _exit_tree() -> void:
+	if body_entered.is_connected(_on_body_entered):
+		body_entered.disconnect(_on_body_entered)
+	_proximity_query = null
+	_proximity_shape = null
+
+
+func _ensure_proximity_query() -> void:
+	if _proximity_shape == null:
+		_proximity_shape = SphereShape3D.new()
+		_proximity_shape_alloc_count += 1
+	_proximity_shape.radius = 2.2 if is_heavy_object else 1.05
+	if _proximity_query == null:
+		_proximity_query = PhysicsShapeQueryParameters3D.new()
+		_proximity_query.shape = _proximity_shape
+		_proximity_query.collision_mask = 4 # Layer 3: Enemy
+	if is_inside_tree():
+		_proximity_query.exclude = [get_rid()]
+
+
+func get_cached_proximity_shape() -> SphereShape3D:
+	return _proximity_shape
+
+
+func get_proximity_shape_alloc_count() -> int:
+	return _proximity_shape_alloc_count
 
 
 func _mount_visual_if_needed() -> void:
@@ -126,14 +158,9 @@ func _check_thrown_proximity_impact(speed: float) -> void:
 	var world: World3D = get_world_3d()
 	if world == null or world.direct_space_state == null:
 		return
-	var sphere := SphereShape3D.new()
-	sphere.radius = 2.2 if is_heavy_object else 1.05
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = sphere
-	query.transform = global_transform
-	query.collision_mask = 4 # Layer 3: Enemy
-	query.exclude = [get_rid()]
-	var hits: Array[Dictionary] = world.direct_space_state.intersect_shape(query, 8)
+	_ensure_proximity_query()
+	_proximity_query.transform = global_transform
+	var hits: Array[Dictionary] = world.direct_space_state.intersect_shape(_proximity_query, 8)
 	for hit: Dictionary in hits:
 		var collider_v: Variant = hit.get("collider", null)
 		if collider_v is Node:

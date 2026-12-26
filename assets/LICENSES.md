@@ -19,7 +19,7 @@ Source: https://polyhaven.com/ (via `https://api.polyhaven.com/`)
   - Remodeled NYC & Biomass PBR composites (`asphalt_nyc_*`, `sidewalk_nyc_*`, `rooftop_tar_*`, `facade_brick_nyc_*`, `facade_limestone_nyc_*`, `facade_curtainwall_nyc_*`, `biomass_tissue_*`) and packed character/vehicle/prop PBR maps derived from: `asphalt_04`, `concrete_pavement_02`, `brick_wall_005`, `concrete_wall_008`, `gravel_road`, `fabric_leather_01`, `denim_fabric`, `fabric_pattern_05`, `metal_plate_02`, `rusty_metal_02`, `rusty_painted_metal`, `painted_metal_shutter`, `corrugated_iron_02`, `bark_platanus`, `brown_mud_02`.
 - **3D Street & Environment Props (`assets/models/props/` & remodeled in `assets/remodeled/{props,characters}/`)**:
   - Baseline 1K glTF props: `concrete_road_barrier`, `concrete_road_barrier_02`, `covered_car`, `fire_hydrant`, `flood_lights`, `metal_trash_can`, `old_military_crate`, `Barrel_01`
-  - Remodeled CC0 bases: `tree_small_02` (`nyc_tree_01.glb`), `island_tree_01` (`nyc_tree_02.glb`), `modular_fire_escape` (`nyc_fire_escape.glb`), `exterior_aircon_unit` & `modular_airduct_circular_01` (`nyc_rooftop_hvac.glb`), `street_lamp_01` (`nyc_street_lamp.glb`), `fire_hydrant` (`nyc_hydrant.glb`), `old_military_crate` (`nyc_throwable_crate.glb`), `boulder_01` (`hive_wall_growth.glb`, `hive_core_spire.glb`), `concrete_road_barrier` (`checkpoint_barricade.glb`), `cement_bag` (`checkpoint_sandbags.glb`), `flood_lights` (`checkpoint_watchtower.glb`), `bolt_action_rifle_7_62` (`blackwatch_rifle.glb`).
+  - Remodeled CC0 bases: `tree_small_02` (`nyc_tree_01.glb`), `island_tree_01` (`nyc_tree_02.glb`), `modular_fire_escape` (`nyc_fire_escape.glb`), `exterior_aircon_unit` & `modular_airduct_circular_01` (`nyc_rooftop_hvac.glb`), `street_lamp_01` (`nyc_street_lamp.glb`), `fire_hydrant` (`nyc_hydrant.glb`), `old_military_crate` (`nyc_throwable_crate.glb`), `boulder_01` (`hive_wall_growth.glb`, `hive_core_spire.glb`), `concrete_road_barrier` (`checkpoint_barricade.glb`), `cement_bag` (`checkpoint_sandbags.glb`), `flood_lights` (`checkpoint_watchtower.glb`), `bolt_action_rifle_7_62` (`aegis_rifle.glb`).
 
 ---
 
@@ -27,8 +27,8 @@ Source: https://polyhaven.com/ (via `https://api.polyhaven.com/`)
 Source: https://projects.blender.org/blender/blender-assets (`ready/online/base_meshes/`)
 
 - `human_base_meshes__body-realistic-male.blend` & `human_base_meshes__realistic.blend`:
-  - Remodeled into `assets/remodeled/hero/alex_mercer.glb` (`tools/remodel_assets/build_hero.py`)
-  - Remodeled into `assets/remodeled/characters/blackwatch/{blackwatch_trooper,blackwatch_commander,blackwatch_heavy}.glb`, `hunter/hunter_brawler.glb`, `walker/walker_civilian.glb`, `civilian/{civilian_m1,civilian_m2}.glb` (`tools/remodel_assets/build_characters.py`)
+  - Remodeled into `assets/remodeled/hero/subject_zero.glb` (`tools/remodel_assets/build_hero.py`)
+  - Remodeled into `assets/remodeled/characters/aegis/{aegis_trooper,aegis_commander,aegis_heavy}.glb`, `hunter/hunter_brawler.glb`, `walker/walker_civilian.glb`, `civilian/{civilian_m1,civilian_m2}.glb` (`tools/remodel_assets/build_characters.py`)
 - `human_base_meshes__body-realistic-female.blend`:
   - Remodeled into `assets/remodeled/characters/civilian/{civilian_f1,civilian_f2}.glb` (`tools/remodel_assets/build_characters.py`)
 
@@ -38,7 +38,7 @@ Source: https://projects.blender.org/blender/blender-assets (`ready/online/base_
 Source: https://quaternius.com/ (local license copy at `assets/dropin/animations/LICENSE_UAL_CC0.txt`)
 
 - `assets/dropin/animations/AnimationLibrary_Godot_Standard.gltf` + `.bin` — 53-joint `DEF-*` humanoid armature and 46 standard locomotion/combat/interaction animations.
-- Shared 53-joint `DEF-*` armature used as the unified skeleton for `alex_mercer.glb`, all 10 rigged NPCs under `assets/remodeled/characters/`, and the 18 custom Prototype action clips in `assets/remodeled/animations/prototype_actions.glb` (`tools/remodel_assets/build_animations.py`).
+- Shared 53-joint `DEF-*` armature used as the unified skeleton for `subject_zero.glb`, all 10 rigged NPCs under `assets/remodeled/characters/`, and the 18 custom Blacklight action clips in `assets/remodeled/animations/zero_actions.glb` (`tools/remodel_assets/build_animations.py`).
 
 ---
 
@@ -53,11 +53,8 @@ Source: https://ambientcg.com/
 ## 5. OpenGameArt (CC0 1.0 Universal — Public Domain)
 Source: https://opengameart.org/
 
-- **3D Base Models (Remodeled via `build_characters.py` & `build_vehicles.py`)**:
+- **3D Base Models (Remodeled via `build_characters.py`)**:
   - `hazmat-zombie` (`hazmat.blend`, https://opengameart.org/content/hazmat-zombie) → `assets/remodeled/characters/walker/walker_hazmat.glb`
-  - `lowpoly-cars` (`Car Pack.zip`, https://opengameart.org/content/lowpoly-cars) → `assets/remodeled/vehicles/{nyc_taxi,nyc_sedan,nyc_suv,nyc_van,nypd_cruiser}.glb`
-  - `tank-3` (`Tank.blend`, https://opengameart.org/content/tank-3) → `assets/remodeled/vehicles/{blackwatch_tank,blackwatch_apc}.glb`
-  - `helicopter-4` (`helicopter_0.zip`, https://opengameart.org/content/helicopter-4) → `assets/remodeled/vehicles/blackwatch_heli.glb`
 - **Audio Stems (40 Mastered 44.1kHz Stereo `.wav` Files in `assets/audio/{sfx,ambience}/` via `tools/remodel_assets/build_audio.py`)**:
   - `explosion-0` (https://opengameart.org/content/explosion-0)
   - `synthesized-explosion` (https://opengameart.org/content/synthesized-explosion)
@@ -79,7 +76,9 @@ Source: https://github.com/mrdoob/three.js
 
 ---
 
-## 7. Project-Authored & Procedurally Generated Assets (Project-Owned)
+## 7. Project-Authored & Procedurally Generated Assets (CC0 1.0 Universal — Project-Owned)
+- **Procedurally Generated Vehicles & Aegis Military Hardware (`tools/remodel_assets/build_vehicles.py`)**:
+  - `assets/remodeled/vehicles/{nyc_taxi,nyc_sedan,nyc_suv,nyc_van,nypd_cruiser,aegis_apc,aegis_tank,aegis_heli}.glb` — Original procedural CC0 geometry generated directly via headless Blender `bmesh` (with Poly Haven CC0 PBR surface maps `metal_plate_02`, `rusty_metal_02`, `rusty_painted_metal`, `painted_metal_shutter`; no OpenGameArt vehicle meshes are bundled).
 - **Biomass Weapons, Armor, Modular NYC Buildings & Additional Street/Checkpoint Props**:
   - `assets/remodeled/weapons/{claws_l,claws_r,blade_r,hammerfist_l,hammerfist_r,whipfist_arm,whipfist_segment,shield_l,armor_carapace,groundspike_cluster}.glb` (`tools/remodel_assets/build_weapons.py`)
   - `assets/remodeled/buildings/{nyc_bldg_brownstone,nyc_bldg_midtown_office,nyc_bldg_artdeco_tower,nyc_bldg_industrial_loft}.glb` (`tools/remodel_assets/build_buildings.py`)

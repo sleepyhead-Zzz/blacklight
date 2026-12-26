@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_06_ashvale_archivist"
+target_name = "Dr. Walter Klein"
+target_role = "Ashvale Bio-Containment Archivist"
+memory_title = "Ashvale Incident — 1974"
+memory_transcript = "Blacklight was not born in New Manhattan. In 1974, a classified biological field trial devastated the isolated mining town of Ashvale. When the pathogen mutated beyond control, Aegis Division razed the valley—and extracted the sole asymptomatic survivor, designated Subject Alpha, into Helix BioCorp custody."
+connected_ids = Array[StringName]([&"mem_03_helix_virologist", &"mem_09_alpha_handler"])
+zone_id = &"green_midtown"
+graph_position = Vector2(0.42, 0.86)
+ep_bonus = 1600
+lore_flag = &"lore_ashvale_1974"

@@ -12,7 +12,7 @@ const ALERT_TITLES: PackedStringArray = [
 	"ALERT // PATROLS",
 	"HUNTED // APC RESPONSE",
 	"STRIKE TEAM",
-	"BLACKWATCH LOCKDOWN",
+	"AEGIS LOCKDOWN",
 ]
 
 var alert_level: int = 0

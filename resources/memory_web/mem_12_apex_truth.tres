@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WebNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/web_node_definition.gd" id="1_web"]
+
+[resource]
+script = ExtResource("1_web")
+node_id = &"mem_12_apex_truth"
+target_name = "Capt. Cole"
+target_role = "Aegis Division Special Operations Lead"
+memory_title = "The Truth of Subject Zero"
+memory_transcript = "The real Kael Vance died bleeding on the Midtown Terminal floor. When Blacklight Strain BL-09 entered his corpse, it replicated his body down to the last synapse and absorbed his fractured memories. You aren't a man infected by Blacklight—you ARE Blacklight, wearing Kael Vance's ghost."
+connected_ids = Array[StringName]([&"mem_09_alpha_handler", &"mem_10_hunter_researcher", &"mem_11_aerosol_officer"])
+zone_id = &"red_infected_core"
+graph_position = Vector2(0.88, 0.54)
+ep_bonus = 3000
+lore_flag = &"lore_truth_of_zero"

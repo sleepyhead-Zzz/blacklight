@@ -86,10 +86,10 @@ func _check_ual_skeleton(root: Node) -> Dictionary:
 
 func _test_hero_and_rigged_characters_contract() -> void:
 	var rigged_paths: PackedStringArray = [
-		"res://assets/remodeled/hero/alex_mercer.glb",
-		"res://assets/remodeled/characters/blackwatch/blackwatch_trooper.glb",
-		"res://assets/remodeled/characters/blackwatch/blackwatch_commander.glb",
-		"res://assets/remodeled/characters/blackwatch/blackwatch_heavy.glb",
+		"res://assets/remodeled/hero/subject_zero.glb",
+		"res://assets/remodeled/characters/aegis/aegis_trooper.glb",
+		"res://assets/remodeled/characters/aegis/aegis_commander.glb",
+		"res://assets/remodeled/characters/aegis/aegis_heavy.glb",
 		"res://assets/remodeled/characters/hunter/hunter_brawler.glb",
 		"res://assets/remodeled/characters/walker/walker_civilian.glb",
 		"res://assets/remodeled/characters/walker/walker_hazmat.glb",
@@ -125,12 +125,12 @@ func _test_hero_and_rigged_characters_contract() -> void:
 			break
 	assert_true(
 		all_ok,
-		"ArtContract: alex_mercer.glb + all 10 rigged NPCs load with 53 DEF-* bones, 0 colliders, 0.0 idle emission",
+		"ArtContract: subject_zero.glb + all 10 rigged NPCs load with 53 DEF-* bones, 0 colliders, 0.0 idle emission",
 		detail
 	)
 
-	# Also verify Blackwatch rifle weapon prop loads collider-free and non-emissive.
-	var rifle_path: String = "res://assets/remodeled/characters/blackwatch/blackwatch_rifle.glb"
+	# Also verify Aegis rifle weapon prop loads collider-free and non-emissive.
+	var rifle_path: String = "res://assets/remodeled/characters/aegis/aegis_rifle.glb"
 	var rifle_ok: bool = false
 	if ResourceLoader.exists(rifle_path):
 		var rpack: PackedScene = ResourceLoader.load(rifle_path) as PackedScene
@@ -139,11 +139,11 @@ func _test_hero_and_rigged_characters_contract() -> void:
 			if rinst != null:
 				rifle_ok = not subtree_has_collider(rinst) and not _has_non_zero_emission(rinst)
 				rinst.free()
-	assert_true(rifle_ok, "ArtContract: blackwatch_rifle.glb loads cleanly with 0 colliders and 0.0 emission")
+	assert_true(rifle_ok, "ArtContract: aegis_rifle.glb loads cleanly with 0 colliders and 0.0 emission")
 
 
 func _test_animations_and_weapons_contract() -> void:
-	var anim_path: String = "res://assets/remodeled/animations/prototype_actions.glb"
+	var anim_path: String = "res://assets/remodeled/animations/zero_actions.glb"
 	var anim_ok: bool = false
 	var anim_detail: String = "missing"
 	if ResourceLoader.exists(anim_path):
@@ -161,7 +161,7 @@ func _test_animations_and_weapons_contract() -> void:
 				anim_ok = bool(skel_chk["ok"]) and clip_count >= 18 and not subtree_has_collider(ainst)
 				anim_detail = "skel=%s clips=%d" % [String(skel_chk["reason"]), clip_count]
 				ainst.free()
-	assert_true(anim_ok, "ArtContract: prototype_actions.glb exposes 53 DEF-* bones and >= 18 Prototype clips", anim_detail)
+	assert_true(anim_ok, "ArtContract: zero_actions.glb exposes 53 DEF-* bones and >= 18 Prototype clips", anim_detail)
 
 	var weapon_paths: PackedStringArray = [
 		"res://assets/remodeled/weapons/claws_l.glb",
@@ -205,9 +205,9 @@ func _test_vehicles_articulation_and_collider_free_contract() -> void:
 		{"path": "res://assets/remodeled/vehicles/nyc_suv.glb", "nodes": ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]},
 		{"path": "res://assets/remodeled/vehicles/nyc_van.glb", "nodes": ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]},
 		{"path": "res://assets/remodeled/vehicles/nypd_cruiser.glb", "nodes": ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]},
-		{"path": "res://assets/remodeled/vehicles/blackwatch_apc.glb", "nodes": ["Wheel_FL1", "Wheel_FR1", "Wheel_RL2", "Wheel_RR2", "TurretYaw", "GunPitch", "MuzzlePoint", "HijackSocket"]},
-		{"path": "res://assets/remodeled/vehicles/blackwatch_tank.glb", "nodes": ["TurretYaw", "GunPitch", "BarrelMuzzle", "HijackSocket"]},
-		{"path": "res://assets/remodeled/vehicles/blackwatch_heli.glb", "nodes": ["MainRotor", "TailRotor", "GunPitch", "MuzzlePoint", "HijackSocket"]},
+		{"path": "res://assets/remodeled/vehicles/aegis_apc.glb", "nodes": ["Wheel_FL1", "Wheel_FR1", "Wheel_RL2", "Wheel_RR2", "TurretYaw", "GunPitch", "MuzzlePoint", "HijackSocket"]},
+		{"path": "res://assets/remodeled/vehicles/aegis_tank.glb", "nodes": ["TurretYaw", "GunPitch", "BarrelMuzzle", "HijackSocket"]},
+		{"path": "res://assets/remodeled/vehicles/aegis_heli.glb", "nodes": ["MainRotor", "TailRotor", "GunPitch", "MuzzlePoint", "HijackSocket"]},
 	]
 	var all_ok: bool = true
 	var detail: String = ""

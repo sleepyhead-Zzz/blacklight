@@ -1,4 +1,4 @@
-[gd_scene load_steps=30 format=3]
+[gd_scene load_steps=33 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Resource" path="res://resources/default_player_movement.tres" id="2_config"]
@@ -25,6 +25,9 @@
 [ext_resource type="Script" path="res://scripts/player/states/devastator_state.gd" id="23_devastator"]
 [ext_resource type="Script" path="res://scripts/player/states/grab_state.gd" id="24_grab"]
 [ext_resource type="Script" path="res://scripts/vfx/contact_shadow.gd" id="25_contact_shadow"]
+[ext_resource type="Script" path="res://scripts/player/components/disguise_stealth_component.gd" id="26_disguise"]
+[ext_resource type="Script" path="res://scripts/player/states/consume_state.gd" id="27_consume"]
+[ext_resource type="Script" path="res://scripts/player/states/vehicle_hijack_state.gd" id="28_hijack"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4
@@ -80,6 +83,9 @@ script = ExtResource("19_target")
 [node name="HitstopController" type="Node" parent="."]
 script = ExtResource("20_hitstop")
 
+[node name="DisguiseStealthComponent" type="Node" parent="."]
+script = ExtResource("26_disguise")
+
 [node name="ContactShadow" type="Node3D" parent="."]
 script = ExtResource("25_contact_shadow")
 shadow_size = Vector2(1.08, 1.08)
@@ -125,6 +131,21 @@ collision_mask = 1
 [node name="WallRayFoot" type="RayCast3D" parent="BodyPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
 target_position = Vector3(0, 0, -1.15)
+collision_mask = 1
+
+[node name="WallRayCornerL" type="RayCast3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+target_position = Vector3(-1.35, 0, -0.85)
+collision_mask = 1
+
+[node name="WallRayCornerR" type="RayCast3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+target_position = Vector3(1.35, 0, -0.85)
+collision_mask = 1
+
+[node name="LedgeDownRay" type="RayCast3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
+target_position = Vector3(0, -1.65, 0)
 collision_mask = 1
 
 [node name="CameraPivot" type="Node3D" parent="."]
@@ -186,3 +207,9 @@ script = ExtResource("23_devastator")
 
 [node name="GrabState" type="Node" parent="StateMachine"]
 script = ExtResource("24_grab")
+
+[node name="ConsumeState" type="Node" parent="StateMachine"]
+script = ExtResource("27_consume")
+
+[node name="VehicleHijackState" type="Node" parent="StateMachine"]
+script = ExtResource("28_hijack")

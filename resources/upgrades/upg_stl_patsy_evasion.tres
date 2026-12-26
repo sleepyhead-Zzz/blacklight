@@ -6,8 +6,8 @@
 script = ExtResource("1_upg")
 upgrade_id = &"upg_stl_patsy_evasion"
 category = &"Disguise"
-display_name = "Blackwatch Cover Protocol"
-description = "Reduces Blackwatch suspicion buildup by 30% while disguised and speeds Alert Evasion decay by +30%."
+display_name = "Aegis Cover Protocol"
+description = "Reduces Aegis suspicion buildup by 30% while disguised and speeds Alert Evasion decay by +30%."
 ep_cost = 1900
 prerequisite_ids = Array[StringName]([&"upg_stl_stealth_consume"])
 unlocks_power_id = &""

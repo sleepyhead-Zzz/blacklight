@@ -1,12 +1,12 @@
 class_name EntityStatsConfig
 extends Resource
 
-## Data-driven stats and AI sensing parameters for NPC archetypes (Civilians, Blackwatch, Walkers, Hunters).
+## Data-driven stats and AI sensing parameters for NPC archetypes (Civilians, Aegis Division, Walkers, Hunters).
 
 @export_group("Identity")
 @export var archetype_id: StringName = &"civilian"
 @export var display_name: String = "Civilian"
-@export var faction: StringName = &"civilian" ## &"civilian", &"blackwatch", &"infected"
+@export var faction: StringName = &"civilian" ## &"civilian", &"aegis", &"infected"
 @export var model_rel_path: String = ""
 
 @export_group("Vitals & Rewards")

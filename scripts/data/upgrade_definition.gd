@@ -1,7 +1,7 @@
 class_name UpgradeDefinition
 extends Resource
 
-## Data-driven EP upgrade entry for Prototype progression tree.
+## Data-driven EP upgrade entry for Blacklight progression tree.
 
 @export var upgrade_id: StringName = &""
 @export var category: StringName = &"Combat" ## &"Movement", &"Combat", &"Powers", &"Survivability", &"Disguise", &"Vehicles"

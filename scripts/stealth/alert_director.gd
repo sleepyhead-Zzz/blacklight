@@ -1,14 +1,14 @@
 class_name AlertDirector
 extends Node
 
-## Prototype Blackwatch Alert Escalation, Line-of-Sight Tracking, Evasion, and Strike Team Director.
+## Blacklight Aegis Division Alert Escalation, Line-of-Sight Tracking, Evasion, and Strike Team Director.
 ## Alert Levels:
 ##   0 = Clear
 ##   1 = Suspicious (local investigation)
-##   2 = Alert (Blackwatch foot patrols hostile)
-##   3 = Hunted (APCs + reinforcements)
-##   4 = Strike Team (Helicopters + Commanders)
-##   5 = Full Lockdown (Tanks + Apache Gunships)
+##   2 = Alert (Aegis foot patrols hostile)
+##   3 = Hunted (IFVs + reinforcements)
+##   4 = Strike Team (Gunships + Commanders)
+##   5 = Full Lockdown (MBTs + Aegis Gunships)
 
 static var instance: AlertDirector
 
@@ -26,7 +26,7 @@ signal evasion_progress_changed(progress: float, is_evading: bool)
 @export var heat_cover_blown: float = 40.0
 @export var heat_overt_consume: float = 45.0
 @export var heat_viral_detector: float = 55.0
-@export var heat_blackwatch_kill: float = 24.0
+@export var heat_aegis_kill: float = 24.0
 @export var heat_civilian_kill_witnessed: float = 14.0
 @export var heat_vehicle_hijack: float = 50.0
 @export var heat_vehicle_destroyed: float = 45.0
@@ -34,19 +34,25 @@ signal evasion_progress_changed(progress: float, is_evading: bool)
 @export var heat_military_base_destroyed: float = 90.0
 
 @export_group("LoS, Evasion & Strike Team Timers")
-@export var los_sight_range: float = 42.0
+@export var los_sight_range: float = 32.0
+@export var los_fov_deg: float = 135.0
+@export var los_peripheral_range: float = 4.5
+@export var los_scan_interval: float = 0.10
 @export var los_world_mask: int = 1
 @export var los_break_grace_sec: float = 1.4
 @export var base_evasion_duration: float = 6.0
 @export var evasion_duration_per_level: float = 2.0
 @export var disguised_evasion_speed_mult: float = 1.65
-@export var unseen_disguise_clear_bonus: float = 1.0 ## 1.0 = instant clean evade on unseen fresh disguise swap
+@export var unseen_disguise_clear_bonus: float = 0.45 ## Accelerates remaining evasion bar by 45% once per evasion cycle
+@export var search_investigation_duration: float = 8.0
+@export var search_notify_radius: float = 55.0
 @export var strike_team_interval_l3: float = 22.0
 @export var strike_team_interval_l4: float = 16.0
 @export var strike_team_interval_l5: float = 11.0
 @export var suspicion_passive_decay_per_sec: float = 6.0
 
 var alert_level: int = 0
+var ambient_alert_floor: int = 0
 var heat_score: float = 0.0
 var player_in_los: bool = false
 var time_since_last_seen: float = 0.0
@@ -55,9 +61,18 @@ var is_evading: bool = false
 var evasion_progress: float = 0.0
 var strike_team_eta: float = 0.0
 var strike_team_dispatch_count: int = 0
+var last_search_dispatch_count: int = 0
 
 var _forced_los_override: int = -1 # -1=auto, 0=unseen, 1=seen
 var _tracked_player: Node3D = null
+var _evasion_swap_bonus_used: bool = false
+var _compromised_disguise_id: StringName = &""
+var _patsy_grace_timer: float = 0.0
+var _search_dispatched_for_break: bool = false
+var _was_in_los: bool = false
+var _standalone_los_accum: float = 0.0
+var _standalone_los_cached: bool = false
+var _standalone_los_dirty: bool = true
 
 
 func _enter_tree() -> void:
@@ -67,6 +82,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_connect_events()
+	_sync_initial_district_floor()
 	_sync_to_game_state(false)
 
 
@@ -92,6 +108,8 @@ func _connect_events() -> void:
 		bus.devastator_triggered.connect(_on_devastator_triggered)
 	if not bus.landmark_destroyed.is_connected(_on_landmark_destroyed):
 		bus.landmark_destroyed.connect(_on_landmark_destroyed)
+	if not bus.zone_entered.is_connected(_on_zone_entered):
+		bus.zone_entered.connect(_on_zone_entered)
 	if not bus.player_died.is_connected(_on_player_died):
 		bus.player_died.connect(_on_player_died)
 
@@ -112,6 +130,8 @@ func _disconnect_events() -> void:
 		bus.devastator_triggered.disconnect(_on_devastator_triggered)
 	if bus.landmark_destroyed.is_connected(_on_landmark_destroyed):
 		bus.landmark_destroyed.disconnect(_on_landmark_destroyed)
+	if bus.zone_entered.is_connected(_on_zone_entered):
+		bus.zone_entered.disconnect(_on_zone_entered)
 	if bus.player_died.is_connected(_on_player_died):
 		bus.player_died.disconnect(_on_player_died)
 
@@ -125,18 +145,66 @@ func set_los_override(mode: int) -> void:
 	_forced_los_override = mode
 	if mode == 0:
 		player_in_los = false
+		_standalone_los_cached = false
+		_standalone_los_dirty = false
 	elif mode == 1:
 		player_in_los = true
+		_standalone_los_cached = true
+		_standalone_los_dirty = false
+	else:
+		_standalone_los_dirty = true
+
+
+func set_ambient_alert_floor(floor_level: int) -> void:
+	ambient_alert_floor = clampi(floor_level, 0, 5)
+	if alert_level < ambient_alert_floor:
+		alert_level = ambient_alert_floor
+		heat_score = maxf(heat_score, _min_heat_for_level(ambient_alert_floor))
+		_sync_to_game_state(true)
+
+
+func grant_patsy_evasion_buffer(grace_sec: float = 2.5, evasion_boost: float = 0.15) -> void:
+	_patsy_grace_timer = maxf(_patsy_grace_timer, maxf(grace_sec, 0.0))
+	if alert_level >= 1 and alert_level <= 2 and evasion_boost > 0.0:
+		time_since_last_seen = maxf(time_since_last_seen, los_break_grace_sec)
+		if alert_level == 2:
+			is_evading = true
+			var rem: float = maxf(1.0 - evasion_progress, 0.0)
+			evasion_progress = clampf(evasion_progress + rem * clampf(evasion_boost, 0.0, 0.5), 0.0, 0.99)
+			evasion_progress_changed.emit(evasion_progress, true)
 
 
 func reset_alert() -> void:
+	ambient_alert_floor = 0
 	alert_level = 0
 	heat_score = 0.0
+	player_in_los = false
+	_was_in_los = false
+	time_since_last_seen = 0.0
+	is_evading = false
+	evasion_progress = 0.0
+	strike_team_eta = 0.0
+	_evasion_swap_bonus_used = false
+	_compromised_disguise_id = &""
+	_patsy_grace_timer = 0.0
+	_search_dispatched_for_break = false
+	_sync_to_game_state(true)
+	if GameEventBus.instance != null:
+		GameEventBus.instance.stealth_state_changed.emit(&"clear", 0.0)
+	evasion_progress_changed.emit(0.0, false)
+
+
+func _drop_to_ambient_floor() -> void:
+	alert_level = ambient_alert_floor
+	heat_score = _min_heat_for_level(ambient_alert_floor)
 	player_in_los = false
 	time_since_last_seen = 0.0
 	is_evading = false
 	evasion_progress = 0.0
 	strike_team_eta = 0.0
+	_evasion_swap_bonus_used = false
+	_compromised_disguise_id = &""
+	_search_dispatched_for_break = false
 	_sync_to_game_state(true)
 	if GameEventBus.instance != null:
 		GameEventBus.instance.stealth_state_changed.emit(&"clear", 0.0)
@@ -145,41 +213,63 @@ func reset_alert() -> void:
 
 func _physics_process(delta: float) -> void:
 	var player_node: Node3D = _resolve_player()
-	player_in_los = check_player_witnessed(player_node)
+	_patsy_grace_timer = maxf(_patsy_grace_timer - delta, 0.0)
+
+	# Enforce active district ambient_alert_floor so alert never decays below the zone baseline.
+	if alert_level < ambient_alert_floor:
+		set_ambient_alert_floor(ambient_alert_floor)
+
+	var prev_in_los: bool = _was_in_los
+	player_in_los = _query_authoritative_los(player_node, delta)
+	_was_in_los = player_in_los
 
 	if alert_level <= 0:
 		if heat_score > 0.0 and not player_in_los:
 			heat_score = maxf(heat_score - suspicion_passive_decay_per_sec * delta, 0.0)
 		return
 
-	if player_in_los:
+	var effective_in_los: bool = player_in_los and _patsy_grace_timer <= 0.0
+	if effective_in_los:
 		time_since_last_seen = 0.0
+		_search_dispatched_for_break = false
+		_record_compromised_disguise(player_node)
 		if player_node != null:
 			last_known_position = player_node.global_position
 		if is_evading:
 			is_evading = false
 			evasion_progress = 0.0
+			_evasion_swap_bonus_used = false
 			evasion_progress_changed.emit(0.0, false)
 			if BlacklightGameState.instance != null:
 				BlacklightGameState.instance.set_stealth_state(&"compromised", 1.0)
 		_tick_strike_team(delta)
 	else:
 		time_since_last_seen += delta
+		if prev_in_los and alert_level >= 1 and not _search_dispatched_for_break:
+			_dispatch_search_investigation(last_known_position, search_investigation_duration)
 		if alert_level == 1:
-			# Level 1 (Suspicious) cools down naturally when unseen.
+			if ambient_alert_floor >= 1:
+				# Inside a hostile floor>=1 district (e.g. red_infected_core): hold at floor level.
+				heat_score = maxf(heat_score - suspicion_passive_decay_per_sec * 1.5 * delta, _min_heat_for_level(ambient_alert_floor))
+				return
+			# Level 1 (Suspicious) cools down naturally when unseen in floor-0 districts.
 			heat_score = maxf(heat_score - suspicion_passive_decay_per_sec * 1.5 * delta, 0.0)
 			if heat_score < heat_level_1:
-				reset_alert()
+				_drop_to_ambient_floor()
 				return
 		elif time_since_last_seen >= los_break_grace_sec:
 			if not is_evading:
 				is_evading = true
+				_evasion_swap_bonus_used = false
+				if not _search_dispatched_for_break:
+					_dispatch_search_investigation(last_known_position, search_investigation_duration)
 				if BlacklightGameState.instance != null:
 					BlacklightGameState.instance.set_stealth_state(&"evading", 0.5)
 			var duration: float = maxf(base_evasion_duration + float(alert_level - 2) * evasion_duration_per_level, 0.05)
 			var speed_mult: float = 1.0
 			if BlacklightGameState.instance != null and BlacklightGameState.instance.is_disguised:
 				speed_mult = disguised_evasion_speed_mult
+			speed_mult *= maxf(UpgradeManager.get_modifier_value(&"evasion_speed_mult", 1.0), 0.1)
 			evasion_progress = clampf(evasion_progress + (delta * speed_mult) / duration, 0.0, 1.0)
 			evasion_progress_changed.emit(evasion_progress, true)
 			if evasion_progress >= 1.0:
@@ -210,28 +300,33 @@ func dispatch_strike_team() -> void:
 
 func complete_evasion() -> void:
 	var prev_level: int = alert_level
-	reset_alert()
+	_drop_to_ambient_floor()
 	if prev_level >= 2 and is_inside_tree():
 		for n: Node in get_tree().get_nodes_in_group("disguise_stealth_component"):
 			if n.has_method("clear_compromise"):
 				n.call("clear_compromise")
 
 
-func notify_unseen_disguise_swap(_disguise_id: StringName) -> bool:
-	## Prototype signature escape: swapping into a fresh/stored disguise while out of enemy LoS
-	## rapidly advances or completes Evasion and drops Alert to 0!
-	if alert_level <= 0:
+func notify_unseen_disguise_swap(disguise_id: StringName) -> bool:
+	## Realistic Alert Evasion: swapping to a DIFFERENT disguise while unseen during Evading
+	## accelerates the remaining evasion bar by unseen_disguise_clear_bonus (45%) once per
+	## evasion cycle, and NEVER 1-frame clears Alert 5 to 0.
+	if alert_level < 2 or not is_evading or _evasion_swap_bonus_used:
+		return false
+	if disguise_id == &"" or disguise_id == &"zero":
+		return false
+	if _compromised_disguise_id != &"" and disguise_id == _compromised_disguise_id:
 		return false
 	var player_node: Node3D = _resolve_player()
 	if check_player_witnessed(player_node):
 		return false
-	evasion_progress = clampf(evasion_progress + unseen_disguise_clear_bonus, 0.0, 1.0)
-	if evasion_progress >= 1.0:
-		complete_evasion()
-		return true
-	is_evading = true
+
+	var bonus_ratio: float = clampf(unseen_disguise_clear_bonus, 0.0, 0.95)
+	var remaining: float = maxf(1.0 - evasion_progress, 0.0)
+	evasion_progress = clampf(evasion_progress + remaining * bonus_ratio, 0.0, 0.99)
+	_evasion_swap_bonus_used = true
 	evasion_progress_changed.emit(evasion_progress, true)
-	return false
+	return true
 
 
 func report_cover_blown(world_pos: Vector3, _reason: StringName = &"compromised") -> void:
@@ -239,6 +334,9 @@ func report_cover_blown(world_pos: Vector3, _reason: StringName = &"compromised"
 	time_since_last_seen = 0.0
 	is_evading = false
 	evasion_progress = 0.0
+	_evasion_swap_bonus_used = false
+	_search_dispatched_for_break = false
+	_record_compromised_disguise(_resolve_player())
 	add_heat(heat_cover_blown, world_pos, 2)
 
 
@@ -247,6 +345,9 @@ func report_viral_detector_trigger(detector_pos: Vector3, player_pos: Vector3) -
 	time_since_last_seen = 0.0
 	is_evading = false
 	evasion_progress = 0.0
+	_evasion_swap_bonus_used = false
+	_search_dispatched_for_break = false
+	_record_compromised_disguise(_resolve_player())
 	add_heat(heat_viral_detector, player_pos, 2)
 	if GameEventBus.instance != null:
 		GameEventBus.instance.sfx_requested.emit(&"strike_team_klaxon", detector_pos, 1.0)
@@ -258,6 +359,9 @@ func report_player_spotted(player_pos: Vector3, heat_delta: float = 15.0) -> voi
 	last_known_position = player_pos
 	is_evading = false
 	evasion_progress = 0.0
+	_evasion_swap_bonus_used = false
+	_search_dispatched_for_break = false
+	_record_compromised_disguise(_resolve_player())
 	add_heat(heat_delta, player_pos, 1)
 
 
@@ -268,7 +372,7 @@ func add_heat(amount: float, world_pos: Vector3 = Vector3.ZERO, min_level: int =
 		last_known_position = world_pos
 
 	var computed_level: int = _compute_level_from_heat(heat_score)
-	var target_level: int = maxi(computed_level, clampi(min_level, 0, 5))
+	var target_level: int = maxi(maxi(computed_level, clampi(min_level, 0, 5)), ambient_alert_floor)
 	if target_level > alert_level:
 		var prev_level: int = alert_level
 		alert_level = target_level
@@ -276,6 +380,9 @@ func add_heat(amount: float, world_pos: Vector3 = Vector3.ZERO, min_level: int =
 		time_since_last_seen = 0.0
 		is_evading = false
 		evasion_progress = 0.0
+		_evasion_swap_bonus_used = false
+		_search_dispatched_for_break = false
+		_record_compromised_disguise(_resolve_player())
 		if alert_level >= 3 and prev_level < 3:
 			strike_team_eta = _get_strike_team_interval(alert_level)
 			dispatch_strike_team()
@@ -311,10 +418,38 @@ func check_player_witnessed(player_node: Node3D = null, ignore_node: Node = null
 	if _forced_los_override == 1:
 		return true
 	var p: Node3D = player_node if player_node != null else _resolve_player()
+	var stealth_comp: DisguiseStealthComponent = _resolve_stealth_component(p)
+	if stealth_comp != null:
+		return bool(stealth_comp.get_witness_state(ignore_node != null, ignore_node).get("witnessed", false))
+	return _direct_check_player_witnessed(p, ignore_node)
+
+
+func _query_authoritative_los(player_node: Node3D, delta: float) -> bool:
+	if _forced_los_override == 0:
+		return false
+	if _forced_los_override == 1:
+		return true
+	# Reuse DisguiseStealthComponent's authoritative 10Hz witness cache (zero duplicate raycasts).
+	var stealth_comp: DisguiseStealthComponent = _resolve_stealth_component(player_node)
+	if stealth_comp != null:
+		return bool(stealth_comp.get_witness_state(false).get("witnessed", false))
+	# Standalone fallback (e.g. unit tests without DisguiseStealthComponent) also throttled to 10Hz.
+	var interval: float = maxf(los_scan_interval, 0.02)
+	_standalone_los_accum += delta
+	if _standalone_los_dirty or _standalone_los_accum >= interval:
+		_standalone_los_accum = fmod(_standalone_los_accum, interval)
+		_standalone_los_dirty = false
+		_standalone_los_cached = _direct_check_player_witnessed(player_node, null)
+	return _standalone_los_cached
+
+
+func _direct_check_player_witnessed(p: Node3D, ignore_node: Node = null) -> bool:
 	if p == null or not is_inside_tree():
 		return false
 
 	var max_dist_sq: float = los_sight_range * los_sight_range
+	var peripheral_dist_sq: float = los_peripheral_range * los_peripheral_range
+	var cos_half_fov: float = cos(deg_to_rad(los_fov_deg * 0.5))
 	var p_eye: Vector3 = p.global_position + Vector3(0.0, 1.4, 0.0)
 	var space_state: PhysicsDirectSpaceState3D = null
 	var world: World3D = p.get_world_3d()
@@ -322,7 +457,7 @@ func check_player_witnessed(player_node: Node3D = null, ignore_node: Node = null
 		space_state = world.direct_space_state
 
 	var seen: Dictionary = {}
-	for grp: String in ["blackwatch", "faction_blackwatch", "ai_actor"]:
+	for grp: String in ["aegis", "faction_aegis", "ai_actor"]:
 		for n: Node in get_tree().get_nodes_in_group(grp):
 			if n == ignore_node or n == p or not (n is Node3D):
 				continue
@@ -333,14 +468,34 @@ func check_player_witnessed(player_node: Node3D = null, ignore_node: Node = null
 			if grp == "ai_actor":
 				if not n.has_method("get_faction"):
 					continue
-				if StringName(str(n.call("get_faction"))) != &"blackwatch":
+				if StringName(str(n.call("get_faction"))) != &"aegis":
 					continue
 			if n.has_method("is_dead") and bool(n.call("is_dead")):
 				continue
+			if n.has_method("is_patsy_framed") and bool(n.call("is_patsy_framed")):
+				continue
+			if n.has_method("is_patsy") and bool(n.call("is_patsy")):
+				continue
 			var n3d: Node3D = n as Node3D
 			var n_eye: Vector3 = n3d.global_position + Vector3(0.0, 1.5, 0.0)
-			if n_eye.distance_squared_to(p_eye) > max_dist_sq:
+			var to_player: Vector3 = p_eye - n_eye
+			var dist_sq: float = to_player.length_squared()
+			if dist_sq > max_dist_sq:
 				continue
+			if dist_sq > 0.01:
+				var forward: Vector3 = Vector3.ZERO
+				if n3d.has_method("get_body_forward"):
+					var fwd_v: Variant = n3d.call("get_body_forward")
+					if fwd_v is Vector3:
+						forward = fwd_v as Vector3
+				if forward.length_squared() < 0.001:
+					forward = -n3d.global_transform.basis.z
+				forward.y = 0.0
+				var horiz: Vector3 = Vector3(to_player.x, 0.0, to_player.z)
+				if forward.length_squared() > 0.001 and horiz.length_squared() > 0.001:
+					if forward.normalized().dot(horiz.normalized()) < cos_half_fov:
+						if dist_sq > peripheral_dist_sq:
+							continue
 			if space_state != null:
 				var exclude_rids: Array[RID] = []
 				if p is CollisionObject3D:
@@ -353,6 +508,77 @@ func check_player_witnessed(player_node: Node3D = null, ignore_node: Node = null
 					continue
 			return true
 	return false
+
+
+func _dispatch_search_investigation(search_pos: Vector3, duration: float) -> void:
+	_search_dispatched_for_break = true
+	last_search_dispatch_count = 0
+	if not is_inside_tree():
+		return
+	var max_dist_sq: float = search_notify_radius * search_notify_radius
+	var seen: Dictionary = {}
+	for grp: String in ["aegis", "faction_aegis", "ai_actor"]:
+		for n: Node in get_tree().get_nodes_in_group(grp):
+			if not (n is Node3D):
+				continue
+			var nid: int = n.get_instance_id()
+			if seen.has(nid):
+				continue
+			seen[nid] = true
+			if grp == "ai_actor":
+				if not n.has_method("get_faction"):
+					continue
+				if StringName(str(n.call("get_faction"))) != &"aegis":
+					continue
+			if n.has_method("is_dead") and bool(n.call("is_dead")):
+				continue
+			var u3d: Node3D = n as Node3D
+			if u3d.global_position.distance_squared_to(search_pos) > max_dist_sq:
+				continue
+			if u3d.has_method("set_search_investigation"):
+				u3d.call("set_search_investigation", search_pos, duration)
+				last_search_dispatch_count += 1
+
+
+func _record_compromised_disguise(player_node: Node3D) -> void:
+	var stealth_comp: DisguiseStealthComponent = _resolve_stealth_component(player_node)
+	if stealth_comp != null:
+		_compromised_disguise_id = stealth_comp.active_disguise_id
+	elif BlacklightGameState.instance != null:
+		_compromised_disguise_id = BlacklightGameState.instance.active_disguise_id
+
+
+func _resolve_stealth_component(player_node: Node3D = null) -> DisguiseStealthComponent:
+	if player_node != null and is_instance_valid(player_node):
+		var direct: Node = player_node.get_node_or_null("DisguiseStealthComponent")
+		if direct is DisguiseStealthComponent:
+			return direct as DisguiseStealthComponent
+	if is_inside_tree():
+		for n: Node in get_tree().get_nodes_in_group("disguise_stealth_component"):
+			if n is DisguiseStealthComponent:
+				return n as DisguiseStealthComponent
+	return null
+
+
+func _sync_initial_district_floor() -> void:
+	if DistrictManager.instance != null and DistrictManager.instance.current_district != null:
+		set_ambient_alert_floor(DistrictManager.instance.current_district.ambient_alert_floor)
+
+
+func _on_zone_entered(zone_id: StringName, _zone_type: StringName, _display_name: String) -> void:
+	var resolved_floor: int = 0
+	var cfg: DistrictConfig = null
+	if DistrictManager.instance != null:
+		cfg = DistrictManager.instance.get_district_by_id(zone_id)
+		if cfg == null and DistrictManager.instance.current_district != null and DistrictManager.instance.current_district.zone_id == zone_id:
+			cfg = DistrictManager.instance.current_district
+	if cfg == null and zone_id != &"":
+		var res_path: String = "res://resources/world/districts/%s.tres" % String(zone_id)
+		if ResourceLoader.exists(res_path):
+			cfg = ResourceLoader.load(res_path) as DistrictConfig
+	if cfg != null:
+		resolved_floor = cfg.ambient_alert_floor
+	set_ambient_alert_floor(resolved_floor)
 
 
 func _compute_level_from_heat(heat: float) -> int:
@@ -449,9 +675,9 @@ func _on_entity_killed(
 	if player_node != null and killer != null and killer != player_node:
 		return
 	var arch_str: String = String(archetype_id).to_lower()
-	var is_bw: bool = arch_str.contains("blackwatch") or (entity != null and entity.is_in_group("blackwatch"))
-	if is_bw:
-		add_heat(heat_blackwatch_kill, world_pos, 2)
+	var is_aegis: bool = arch_str.contains("aegis") or (entity != null and (entity.is_in_group("aegis") or entity.is_in_group("faction_aegis")))
+	if is_aegis:
+		add_heat(heat_aegis_kill, world_pos, 2)
 	elif arch_str.contains("civilian") and check_player_witnessed(player_node):
 		add_heat(heat_civilian_kill_witnessed, world_pos, 1)
 
@@ -477,4 +703,4 @@ func _on_landmark_destroyed(_landmark_id: StringName, landmark_type: StringName,
 
 
 func _on_player_died() -> void:
-	reset_alert()
+	_drop_to_ambient_floor()
